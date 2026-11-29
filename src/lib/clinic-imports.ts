@@ -68,6 +68,7 @@ export async function readClinicImport(id: string): Promise<void> {
   try {
     const site = await scrapeSite(row.source_url);
     const profile = await buildProfile(site);
+    delete profile.noEsSalud;
     await sql`update clinic_imports set status = 'pending', pages = ${json(site.pages)}, profile = ${json(profile)} where id = ${id} and status = 'reading'`;
   } catch {
     await sql`update clinic_imports set status = 'error', error = 'No se pudo leer la web. Revisá la URL y volvé a intentar.' where id = ${id} and status = 'reading'`;

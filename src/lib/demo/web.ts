@@ -9,7 +9,7 @@ import type { Clinic } from "../types";
 import { hostOf } from "./flow";
 import type { ManualClinic } from "./website";
 import { createDemoHandoff } from "./handoff";
-import { demoDynamicVariables, type DemoSession } from "./session";
+import { demoDynamicVariables, demoErrorReason, type DemoSession } from "./session";
 
 // Demo en el navegador (/probar-demo → /probar-demo/sesion/<token>): la misma
 // lectura de la web y la misma clínica temporal que por WhatsApp,
@@ -26,7 +26,7 @@ export type WebDemoMode = "chat" | "voz";
 /** website: la web leída ("" sin web). nombre: el consultorio de una demo sin web. */
 export type WebDemoState =
   | { status: "analizando"; website: string; nombre?: string }
-  | { status: "error"; website: string; nombre?: string }
+  | { status: "error"; website: string; nombre?: string; motivo?: "poco_texto" | "no_salud" }
   | { status: "terminada"; website: string; nombre?: string }
   | {
       status: "lista";
@@ -132,7 +132,10 @@ export async function webDemoState(token: string): Promise<WebDemoState | null> 
   const website = session.website;
   const sinWeb = session.manual_name ? { nombre: session.manual_name } : {};
   if (session.status === "analizando") return { status: "analizando", website, ...sinWeb };
-  if (session.status === "error") return { status: "error", website, ...sinWeb };
+  if (session.status === "error") {
+    const motivo = demoErrorReason(session.error);
+    return { status: "error", website, ...sinWeb, ...(motivo ? { motivo } : {}) };
+  }
   if (session.status === "terminada") return { status: "terminada", website, ...sinWeb };
   const clinic = await demoClinic(session.clinic_id);
   if (!clinic) return { status: "error", website, ...sinWeb };

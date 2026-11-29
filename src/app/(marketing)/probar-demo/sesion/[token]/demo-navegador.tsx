@@ -86,6 +86,14 @@ export function DemoNavegador({ token }: { token: string }) {
     return (
       state?.nombre ? (
         <Aviso titulo="No pudimos preparar la demo">Probá de nuevo en un rato o armala con la web del consultorio.</Aviso>
+      ) : state?.status === "error" && state.motivo === "no_salud" ? (
+        <Aviso titulo={`${hostOf(state.website)} no parece un consultorio`}>
+          La demo arma una recepcionista para consultorios y clínicas de salud. Probala con la web de tu consultorio o, si no tiene, con su nombre.
+        </Aviso>
+      ) : state?.status === "error" && state.motivo === "poco_texto" ? (
+        <Aviso titulo={`${hostOf(state.website)} casi no tiene texto`}>
+          Para armar la demo necesitamos servicios, profesionales o contacto. Probá con otra página de la web o armala con el nombre del consultorio.
+        </Aviso>
       ) : (
         <Aviso titulo={`No pudimos leer ${state ? hostOf(state.website) : "tu web"}`}>
           Puede que la página no responda o que no muestre texto que podamos leer. Revisá la dirección o probá con otra.

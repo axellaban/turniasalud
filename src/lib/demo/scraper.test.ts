@@ -35,6 +35,11 @@ describe("htmlToText", () => {
     expect(text).not.toContain("color:red");
     expect(links).toEqual(["/equipo"]);
   });
+  it("sigue los botones de una portada que navegan por JavaScript", () => {
+    const html = `<h1>QUALICON</h1><button onclick="location.href='/Qualicon/landing_page.html'">Saber más</button>
+      <div onclick='window.location = "/contacto"'>Contacto</div><button onclick="alert(1)">x</button>`;
+    expect(htmlToText(html).links).toEqual(["/Qualicon/landing_page.html", "/contacto"]);
+  });
   it("tolera teléfonos con escapes incompletos", () => {
     expect(htmlToText('<a href="tel:+54%">Llamar</a>').text).toContain("Teléfono: +54%");
   });

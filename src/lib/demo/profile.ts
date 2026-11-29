@@ -50,15 +50,27 @@ export const Profile = z.object({
 
 export type DemoProfile = z.infer<typeof Profile>;
 
+/** Lo que pide la lectura de la web: la ficha y si de verdad es un consultorio de salud. */
+const WebProfile = Profile.extend({
+  es_salud: z
+    .boolean()
+    .optional()
+    .describe("true si es un consultorio, clínica o profesional de la salud (humana, odontológica, estética o veterinaria). false solo si es claramente de otro rubro"),
+});
+
+/** La ficha de la web. `noEsSalud`: la web es claramente de otro rubro (no se arma la demo). */
+export type WebProfileResult = DemoProfile & { noEsSalud?: true };
+
 const SYSTEM = `Leés el texto de la web de un consultorio, centro médico u odontológico de Argentina y armás su ficha para que una recepcionista virtual atienda a sus pacientes y dé turnos.
 Reglas:
+- Si la web es claramente de otro rubro (no es salud), marcá es_salud en false.
 - Usá solo datos que aparecen en la web. No inventes profesionales, direcciones, teléfonos, precios ni coberturas.
 - Si la web no lista tipos de turno, deducí prestaciones razonables de los servicios que ofrece (consulta de primera vez, control, la práctica principal), con duraciones habituales.
 - Las especialidades de profesionales y prestaciones tienen que coincidir textualmente para que se puedan cruzar.
 - Escribí en español rioplatense, claro y breve.`;
 
 /** Datos de la clínica a partir del texto de su web. */
-export async function buildProfile(site: ScrapeResult): Promise<DemoProfile> {
+export async function buildProfile(site: ScrapeResult): Promise<WebProfileResult> {
   if (!process.env.ANTHROPIC_API_KEY) return fallbackProfile(site);
   try {
     const client = new Anthropic({ timeout: 90_000, maxRetries: 1 });
@@ -68,7 +80,7 @@ export async function buildProfile(site: ScrapeResult): Promise<DemoProfile> {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       // Es una extracción: poco razonamiento alcanza y la persona está esperando en WhatsApp.
-      output_config: { effort: "low", format: betaZodOutputFormat(Profile) },
+      output_config: { effort: "low", format: betaZodOutputFormat(WebProfile) },
       system: SYSTEM,
       messages: [{ role: "user", content: `Web: ${site.url}\n\n${site.text}` }],
     });
@@ -76,7 +88,8 @@ export async function buildProfile(site: ScrapeResult): Promise<DemoProfile> {
       console.error("Demo: Claude no devolvió el perfil", response.stop_reason);
       return fallbackProfile(site);
     }
-    return sanitizeProfile(response.parsed_output, site);
+    const profile = sanitizeProfile(response.parsed_output, site);
+    return response.parsed_output.es_salud === false ? { ...profile, noEsSalud: true } : profile;
   } catch (e) {
     if (e instanceof Anthropic.APIError) console.error(`Demo: error de la API de Claude ${e.status}`, e.message);
     else console.error("Demo: no se pudo armar el perfil con Claude", e instanceof Error ? e.message : e);

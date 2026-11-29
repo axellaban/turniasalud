@@ -45,17 +45,27 @@ const PROFILE = {
 };
 
 const calls: string[] = [];
-async function fakeFetch(input: RequestInfo | URL): Promise<Response> {
+async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input instanceof Request ? input.url : input);
   calls.push(url);
   const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
   if (url === "https://odontonorte.com.ar/") {
-    return new Response("<html><head><title>Odonto Norte</title></head><body><p>Dra. Lara Fernández</p></body></html>", { headers: { "content-type": "text/html" } });
+    return new Response("<html><head><title>Odonto Norte</title></head><body><p>Dra. Lara Fernández</p><p>Odontología integral en Aráoz 2879: implantes, ortodoncia y limpiezas. Pedí tu turno por WhatsApp.</p></body></html>", { headers: { "content-type": "text/html" } });
+  }
+  // Portada de otro rubro: solo un botón que navega por JavaScript a la página con el texto.
+  if (url === "https://calidad-autos.com.ar/") {
+    return new Response(`<html><head><title>Calidad SAS</title></head><body><h1>CALIDAD SAS</h1><p>Gestión que asegura confianza</p><button onclick="location.href='/landing.html'">Saber más</button></body></html>`, { headers: { "content-type": "text/html" } });
+  }
+  if (url === "https://calidad-autos.com.ar/landing.html") {
+    return new Response("<html><body><p>Ofrecemos gestión de la calidad, aseguramiento metrológico y calibración de equipos para centros de diagnóstico automotor, con asesoría técnica y soporte continuo.</p></body></html>", { headers: { "content-type": "text/html" } });
+  }
+  if (url === "https://portada.com.ar/") {
+    return new Response("<html><head><title>Portada</title></head><body><h1>Próximamente</h1></body></html>", { headers: { "content-type": "text/html" } });
   }
   if (url.startsWith("https://api.anthropic.com/v1/messages")) {
     return json({
       id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5",
-      content: [{ type: "text", text: JSON.stringify(PROFILE) }],
+      content: [{ type: "text", text: JSON.stringify({ ...PROFILE, es_salud: !String(init?.body ?? "").includes("diagnóstico automotor") }) }],
       stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
     });
   }
@@ -191,6 +201,26 @@ describe.runIf(baseUrl)("Demo «Probá con tu web» en el navegador", () => {
     await runAfter();
     expect((await leer(t)).body).toEqual({ status: "error", website: "https://noexiste.com.ar/" });
     expect((await hablar("chat", t)).status).toBe(404);
+  });
+
+  it("una web de otro rubro o casi vacía no arma un consultorio falso, y la página dice por qué", async () => {
+    const otro = await pedir({ website: "calidad-autos.com.ar", via: "navegador" }, "190.1.1.2");
+    const t1 = ((await otro.json()) as { url: string }).url.split("/").pop()!;
+    const vacia = await pedir({ website: "portada.com.ar", via: "navegador" }, "190.1.1.3");
+    const t2 = ((await vacia.json()) as { url: string }).url.split("/").pop()!;
+    await runAfter();
+    // Siguió el botón «Saber más» de la portada y leyó la página con el texto.
+    expect(calls).toContain("https://calidad-autos.com.ar/landing.html");
+    expect((await leer(t1)).body).toEqual({ status: "error", website: "https://calidad-autos.com.ar/", motivo: "no_salud" });
+    expect((await leer(t2)).body).toEqual({ status: "error", website: "https://portada.com.ar/", motivo: "poco_texto" });
+    const sesiones = await sql`select clinic_id from demo_sessions where call_token in (${t1}, ${t2})`;
+    expect(sesiones.every((x) => x.clinic_id === null)).toBe(true);
+  });
+
+  it("descarta los pedidos de spam sin guardarlos", async () => {
+    const res = await pedir({ website: "odontonorte.com.ar", email: "domains@search-turniasalud.app", via: "navegador" }, "190.1.1.4");
+    expect(res.status).toBe(400);
+    expect(await sql`select id from leads where email = 'domains@search-turniasalud.app'`).toHaveLength(0);
   });
 
   it("el administrador borra un pedido de prueba con sus demos, sin tocar fichas conservadas", async () => {
