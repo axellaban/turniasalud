@@ -117,6 +117,11 @@ export function htmlToText(html: string): { title: string; text: string; links: 
     else if (/^https?:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(href)) extras.push(`WhatsApp: ${href}`);
     else links.push(href);
   }
+  // Portadas con un botón «Saber más» que navega por JavaScript (onclick="location.href='…'").
+  for (const m of html.matchAll(/\bonclick\s*=\s*(["'])([\s\S]*?)\1/gi)) {
+    const target = /location(?:\.href)?\s*=\s*['"]([^'"#][^'"]*)['"]/i.exec(decodeEntities(m[2]).replace(/\\(["'])/g, "$1"))?.[1];
+    if (target) links.push(target.trim());
+  }
 
   const body = html
     .replace(/<!--[\s\S]*?-->/g, " ")

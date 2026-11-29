@@ -11,6 +11,17 @@
 - **Link personalizado (24/10):** `/probar-demo?web=miclinica.com.ar` llega con la web escrita y el foco en el email; una dirección inválida se ignora. Es el link que se manda en la prospección a consultorios.
 - Probado con `src/test/demo-web.integration.test.ts` y **en producción el 24/10** con la web de Guerra–Mininni: lectura con Claude en 15 s (cuatro odontólogos y seis prestaciones), chat con respuesta real de Sofi al pedido de limpieza y voz conectada. La prueba encontró que el primer mensaje no se mandaba (arreglado en el PR #30). Quedó un interesado de prueba `prueba-claude@turnia.test` en Pedidos de demo: se puede borrar.
 
+## Webs que no son de un consultorio y spam (29/11/2026)
+
+- **Portadas con un botón «Saber más»:** la lectura sigue también los botones que navegan por JavaScript (`onclick="location.href=…"`), no solo los links.
+- **Web casi vacía** (menos de 80 caracteres de texto en todo el sitio): no se arma la demo. La página dice «casi no tiene texto» y propone armarla con el nombre del consultorio.
+- **Web de otro rubro:** la lectura marca `es_salud: false` y no se arma un consultorio falso. Pasó con una consultora de calidad para talleres, a la que Sofi le respondió sin datos. La página dice «no parece un consultorio».
+- **Spam en Pedidos de demo:** `src/lib/leads-spam.ts` descarta, en `/pedi-una-demo` y en `/probar-demo`, lo siguiente:
+  - los avisos falsos de dominios con nuestra marca (ej. `domains@search-turniasalud.app`);
+  - las casillas automáticas (`domains@`, `seo@`, `noreply@`);
+  - las ofertas de SEO o de dominios.
+  No se guardan ni avisan. Los que ya entraron se borran a mano con «Borrar pedido».
+
 ## Recorrido
 
 1. **Landing `/probar-demo`** (por chat; para el navegador ver arriba): web, email y el botón **Probar la demo**. Abre `wa.me/<número del chip de WAHA o DEMO_WHATSAPP_NUMBER>` con el mensaje «¡Hola! Quiero probar la demo de Turnia. Te paso mi web: https://…». Hay accesos en el header ("Probá con tu web") y en el hero de la home.
