@@ -765,9 +765,13 @@ export async function rescoreHistory(limit = 10): Promise<number> {
     const results = await runResults(run.id);
     for (const r of results) {
       if (!r.judged || r.score === null) continue;
-      const fresh = rescoreStored(r);
+      // Los controles automáticos se vuelven a correr sobre la charla guardada (son puros): así entra lo que
+      // se corrigió en ellos, como «está reservado» al describir un turno que encontró ver_turnos_paciente.
+      const c = run.cases.find((x) => x.id === r.case_id);
+      const checks = r.transcript?.length ? automaticChecks([...normalizeTranscript(c?.history ?? []), ...r.transcript]) : r.checks;
+      const fresh = rescoreStored({ ...r, checks });
       if (fresh.critical !== r.critical || fresh.score !== Number(r.score)) {
-        await sql`update lab_results set score = ${fresh.score}, critical = ${fresh.critical} where id = ${r.id}`;
+        await sql`update lab_results set score = ${fresh.score}, critical = ${fresh.critical}, checks = ${json(checks ?? [])} where id = ${r.id}`;
         r.score = fresh.score;
         r.critical = fresh.critical;
       }

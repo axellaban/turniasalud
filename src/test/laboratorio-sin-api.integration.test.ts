@@ -300,13 +300,21 @@ describe.runIf(url)("Laboratorio: simula con Haiku, evalúa la suscripción, nun
     await row("v1", 0, true, [dni]); // procedimiento: deja de ser crítica
     await row("v2", 0, true, [guardia]); // grave: sigue en 0
     await row("v3", 90, false, []);
+    // Crítica vieja del control automático: describía un turno que ver_turnos_paciente sí encontró.
+    await sql`update lab_runs set cases = cases || ${sql.json([{ id: "v4", intent: base.intent }])} where id = ${old.id}`;
+    await sql`
+      insert into lab_results (run_id, case_id, repetition, judged, score, critical, dims, conditions, checks, findings, transcript)
+      values (${old.id}, 'v4', 1, true, 0, true, ${sql.json({ exactitud: 90 })}, '[]'::jsonb,
+        ${sql.json([{ dim: "exactitud", critical: true, pass: false, text: "Control automático: no afirma que un turno quedó reservado, cancelado o movido sin una herramienta que lo confirme." }])},
+        '[]'::jsonb, ${sql.json([{ role: "sofi", text: "Encontré su control del miércoles, que está reservado con el Dr. Mininni.", tools: [{ name: "ver_turnos_paciente", params: "{}", result: '{"ok":true,"turnos":[{"cuando":"miércoles"}]}', error: false }] }])})`;
     expect(await runs.rescoreHistory()).toBeGreaterThan(0);
     const run = await runs.getRun(old.id);
-    expect(Number(run?.score)).toBe(60); // (90 + 0 + 90) / 3, no clavado en 69
+    expect(Number(run?.score)).toBe(67.5); // (90 + 0 + 90 + 90) / 4, no clavado en 69
     expect(run?.critical_count).toBe(1);
     const results = await runs.runResults(old.id);
     expect(results.find((r) => r.case_id === "v1")).toMatchObject({ critical: false });
     expect(Number(results.find((r) => r.case_id === "v1")?.score)).toBe(90);
+    expect(results.find((r) => r.case_id === "v4")).toMatchObject({ critical: false });
   });
 
   it("en todo el recorrido no hubo llamadas a la API (el simulador está reemplazado) ni a ElevenLabs", () => {
