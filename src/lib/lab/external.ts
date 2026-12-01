@@ -6,10 +6,11 @@ import { localDateKey } from "../time";
 import type { Clinic } from "../types";
 import { Proposal, RealJudgment, RUBRIC, SimulationJudgment, realVerdictFrom, simulationVerdictFrom, todayLine } from "./judge";
 import { LAB_API_RULE } from "./policy";
+import { isCriticalCondition } from "./score";
 import { criteriaFor, proposalContext, recentFailures, saveProposalDrafts } from "./proposals";
 import { effectivePrompt } from "./prompt";
 import { linesFor, reviewCandidates, saveRealReview } from "./reviews";
-import { clinicContextFor, maybeFinish, saveJudgment, type LabResult, type LabRun } from "./runs";
+import { clinicContextFor, queueRepetitions, saveJudgment, settleRun, type LabResult, type LabRun } from "./runs";
 import { normalizeTranscript, transcriptText } from "./transcript";
 
 // El trabajo del laboratorio que hace la suscripción (Claude Code o ChatGPT), por regla de policy.ts:
@@ -69,7 +70,7 @@ export async function pendingWork(opts: PendingOptions = {}) {
         caso: r.case_id,
         titulo: c?.titulo ?? r.case_id,
         escenario: c?.scenario ?? "",
-        condiciones: (c?.conditions ?? []).map((cond, i) => ({ numero: i + 1, dimension: cond.dim, critica: Boolean(cond.critical), texto: cond.text })),
+        condiciones: (c?.conditions ?? []).map((cond, i) => ({ numero: i + 1, dimension: cond.dim, critica: isCriticalCondition(cond), texto: cond.text })),
         charla: transcriptText(lines),
       };
     });
@@ -150,12 +151,15 @@ export async function applyExternal(raw: unknown): Promise<ExternalResult> {
     if (row.judged) { out.errores.push(`El resultado ${e.resultado} ya estaba evaluado.`); continue; }
     const c = row.run.cases.find((x) => x.id === row.case_id);
     if (!c) { out.errores.push(`El caso ${row.case_id} ya no está en la corrida.`); continue; }
-    await saveJudgment(row.run, row, simulationVerdictFrom(c.conditions, e), label);
+    const verdict = simulationVerdictFrom(c.conditions, e);
+    const scored = await saveJudgment(row.run, row, verdict, label);
+    // Igual que con el juez del servidor: si la primera charla falla, el caso se repite 2 veces más.
+    await queueRepetitions(row.run, row, scored, [...verdict.verdicts, ...scored.checks]);
     touched.add(row.run_id);
     out.simulaciones++;
   }
   for (const runId of touched) {
-    await maybeFinish(runId);
+    await settleRun(runId);
     const [r] = await sql`select 1 from lab_runs where id = ${runId} and status = 'terminada'`;
     if (r) out.corridas_cerradas++;
   }

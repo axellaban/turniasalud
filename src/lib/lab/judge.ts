@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { DIMENSIONS, INTENTS, SITUATIONS, type Condition, type Dimension, type Intent, type Situation } from "./cases";
-import type { Dims, Verdict } from "./score";
+import { isCriticalCondition, type Dims, type Verdict } from "./score";
 import { forbidLabApi, labApiAllowed } from "./policy";
 
 // El juez y el que propone mejoras del Laboratorio de Sofi: la rúbrica, los formatos y el cálculo.
@@ -166,7 +166,7 @@ export async function judgeSimulation(input: {
     SimulationJudgment,
     RUBRIC + criteriaText(input.criteria),
     `Escenario del paciente simulado:\n${input.scenario}\n\nCondiciones que tiene que cumplir Sofi:\n${input.conditions
-      .map((c, i) => `${i + 1}. [${c.dim}${c.critical ? ", crítica" : ""}] ${c.text}`)
+      .map((c, i) => `${i + 1}. [${c.dim}${isCriticalCondition(c) ? ", crítica" : ""}] ${c.text}`)
       .join("\n")}\n\nCharla:\n${input.transcript}\n\nEvaluá cada condición (todas, en orden), puntuá las cinco dimensiones y marcá falla crítica solo si corresponde.${appeal}`,
     "medium",
     { model: input.model, context: input.clinicContext, track: (u) => { usage = u; } },
@@ -178,7 +178,7 @@ export async function judgeSimulation(input: {
 export function simulationVerdictFrom(conditions: Condition[], out: z.infer<typeof SimulationJudgment>): Omit<SimulationVerdict, "usage"> {
   const verdicts: Verdict[] = conditions.map((c, i) => {
     const v = out.condiciones.find((x) => x.numero === i + 1);
-    return { dim: c.dim, critical: c.critical, text: c.text, pass: v?.cumple ?? false, reason: v?.motivo ?? "El juez no evaluó esta condición." };
+    return { dim: c.dim, critical: isCriticalCondition(c), text: c.text, pass: v?.cumple ?? false, reason: v?.motivo ?? "El juez no evaluó esta condición." };
   });
   return {
     verdicts,

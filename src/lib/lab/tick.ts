@@ -12,7 +12,7 @@ import { generateProposals } from "./proposals";
 import { effectivePrompt, recordPromptVersion } from "./prompt";
 import { fillCoverage } from "./coverage";
 import { reviewRecentConversations } from "./reviews";
-import { advanceRun, allCases, fixOldUsage, openRuns, runCost, startRun, type LabRun } from "./runs";
+import { advanceRun, allCases, fixOldUsage, openRuns, rescoreHistory, runCost, startRun, type LabRun } from "./runs";
 import { aggregateReviews, type Dims } from "./score";
 
 // La rutina del Laboratorio de Sofi. La corre el cron «calendario» (cada 10 minutos):
@@ -70,6 +70,15 @@ export async function runLab(budgetMs = 200_000): Promise<Record<string, unknown
   const left = () => budgetMs - (Date.now() - started);
   const report: Record<string, unknown> = {};
   const clinics = await sql<LabClinic[]>`select * from clinics where lab_enabled and not is_demo`;
+
+  // Las corridas puntuadas con la regla vieja (techo de 69) se vuelven a puntuar, para que la evolución se
+  // pueda comparar. No llama a nadie: usa lo que ya está guardado.
+  try {
+    const rescored = await rescoreHistory();
+    if (rescored) report.repuntuadas = rescored;
+  } catch (e) {
+    report.repuntuadas = e instanceof Error ? e.message : String(e);
+  }
 
   // Sin ninguna versión registrada (el prompt se cargó directo en ElevenLabs): se toma el actual.
   const [anyVersion] = await sql`select 1 from lab_versions limit 1`;
