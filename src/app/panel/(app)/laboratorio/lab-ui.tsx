@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge, PageHeader, Tabs } from "@/components/ui";
 import { DIMENSION_HELP, DIMENSION_LABEL, WEIGHTS, band, type Dims, type Verdict } from "@/lib/lab/score";
-import { DIMS, num } from "@/lib/lab/panel";
+import { DIMS, num, type RunProgress } from "@/lib/lab/panel";
+import type { LabRun } from "@/lib/lab/runs";
 import type { LabLine } from "@/lib/lab/transcript";
 import type { LabFinding } from "@/lib/lab/judge";
 
@@ -192,6 +193,14 @@ export const RUN_STATUS: Record<string, { label: string; tone: "gray" | "green" 
   terminada: { label: "Terminada", tone: "green" },
   error: { label: "Con error", tone: "red" },
 };
+
+/** El simulador conserva «corriendo» mientras espera a la evaluación con suscripción. */
+export function runStatus(run: Pick<LabRun, "status" | "engine"> & Pick<RunProgress, "pending_simulations" | "pending_evaluations">) {
+  if (run.engine === "simulador" && run.status === "corriendo" && !run.pending_simulations && run.pending_evaluations > 0) {
+    return { label: "Esperando evaluación", tone: "yellow" as const };
+  }
+  return RUN_STATUS[run.status];
+}
 
 export const KIND_LABEL: Record<string, string> = { bateria: "Batería", experimento: "Experimento", jugar: "Jugar de paciente", verificacion: "Verificación con producción" };
 

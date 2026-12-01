@@ -46,14 +46,18 @@ export async function pendingWork(opts: PendingOptions = {}) {
   const clinics = await sql<LabClinic[]>`select * from clinics where lab_enabled and not is_demo ${only ? sql`and id = ${only}` : sql``}`;
   const byId = new Map(clinics.map((c) => [c.id, c]));
 
-  const rows = await sql<Array<LabResult & { run: LabRun }>>`
-    select r.*, to_jsonb(l.*) as run from lab_results r join lab_runs l on l.id = r.run_id
+  // El total se cuenta antes del límite: contar la ventana de lectura hacía que
+  // «quedan 28» se repitiera después de cada carga, aunque ya se hubieran guardado.
+  const rows = await sql<Array<LabResult & { run: LabRun; pending_total: number }>>`
+    select r.*, to_jsonb(l.*) as run, count(*) over ()::int as pending_total
+    from lab_results r join lab_runs l on l.id = r.run_id
     where l.status in ('corriendo', 'puntuando') and not r.judged and coalesce(r.el_status, '') not in ('pendiente', 'simulando')
+      and exists (select 1 from jsonb_array_elements(coalesce(r.transcript, '[]'::jsonb)) line
+        where line->>'role' = 'sofi' and coalesce(line->>'text', '') <> '')
       ${only ? sql`and l.clinic_id = ${only}` : sql``}
-    order by l.created_at, r.case_id, r.repetition limit ${maxSim * 2 + 20}`;
-  const withSofi = rows.filter((r) => (r.transcript ?? []).some((l) => l.role === "sofi" && l.text));
-  const simulaciones = withSofi
-    .slice(0, maxSim)
+    order by l.created_at, l.id, r.case_id, r.repetition limit ${maxSim}`;
+  const totalSimulations = rows[0]?.pending_total ?? 0;
+  const simulaciones = rows
     .map((r) => {
       const c = r.run.cases.find((x) => x.id === r.case_id);
       const lines = [...normalizeTranscript(c?.history ?? []), ...r.transcript];
@@ -80,7 +84,7 @@ export async function pendingWork(opts: PendingOptions = {}) {
   }
 
   const propuestas = [];
-  const charlasPendientes = withSofi.length > simulaciones.length || candidates.length > charlas_reales.length || simulaciones.length > 0 || charlas_reales.length > 0;
+  const charlasPendientes = totalSimulations > 0 || candidates.length > charlas_reales.length || charlas_reales.length > 0;
   for (const clinic of opts.propuestasSoloAlFinal && charlasPendientes ? [] : clinics) {
     const today = localDateKey(new Date(), clinic.timezone);
     const due = clinic.lab_settings?.proposals_due || clinic.lab_settings?.last_proposals !== today;
@@ -113,7 +117,7 @@ export async function pendingWork(opts: PendingOptions = {}) {
     simulaciones,
     charlas_reales,
     propuestas,
-    quedan: { simulaciones: Math.max(0, withSofi.length - simulaciones.length), charlas_reales: Math.max(0, candidates.length - charlas_reales.length) },
+    quedan: { simulaciones: Math.max(0, totalSimulations - simulaciones.length), charlas_reales: Math.max(0, candidates.length - charlas_reales.length) },
     // Solo si hay propuestas para armar: las de capa prompt necesitan el texto exacto a reemplazar.
     prompt_actual: propuestas.length ? (await effectivePrompt()).prompt : null,
   };

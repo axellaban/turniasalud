@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Card, Empty, Field, Notice, inputClass } from "@/components/ui";
 import { getPanelClinic, requireAdmin } from "@/lib/panel-clinic";
 import { pendingWork, subscriptionPrompt } from "@/lib/lab/external";
+import { labRuns } from "@/lib/lab/panel";
+import { formatDateTime } from "@/lib/time";
 import { labApplySubscription } from "../../../lab-actions";
 import { CopyBox } from "../copy-box";
 import { LabForm } from "../lab-form";
@@ -18,7 +21,11 @@ const BATCH = { simulaciones: 8, reales: 4 };
 export default async function EvaluatePage() {
   await requireAdmin();
   const clinic = await getPanelClinic();
-  const work = await pendingWork({ clinicId: clinic.id, ...BATCH, propuestasSoloAlFinal: true });
+  const [work, runs] = await Promise.all([
+    pendingWork({ clinicId: clinic.id, ...BATCH, propuestasSoloAlFinal: true }),
+    labRuns(clinic.id),
+  ]);
+  const active = runs.filter((run) => ["corriendo", "puntuando"].includes(run.status));
   const total = work.simulaciones.length + work.charlas_reales.length + work.propuestas.length;
   return (
     <>
@@ -27,6 +34,23 @@ export default async function EvaluatePage() {
         title="Evaluar con tu suscripción"
         description="El simulador corre las charlas con Haiku (centavos, con tope) y la evaluación la hace tu Claude o tu ChatGPT con la suscripción, sin API: copiás el pedido, lo pegás en el chat y pegás acá la respuesta. ElevenLabs no se usa para pruebas."
       />
+      {active.length > 0 && <Card className="mb-5">
+        <h2 className="font-semibold text-brand-950">Avance de las corridas</h2>
+        <p className="mt-1 text-sm text-brand-900/70">Cada evaluación cargada queda guardada. El puntaje final aparece al completar la corrida.</p>
+        <ul className="mt-3 space-y-3">
+          {active.map((run) => <li key={run.id}>
+            <Link href={`/panel/laboratorio/corridas/${run.id}`} className="text-sm font-medium text-brand-700 hover:underline">
+              {run.label} · {formatDateTime(run.created_at, clinic.timezone)}
+            </Link>
+            <p className="text-sm text-brand-900/80">
+              {run.evaluated_count} de {run.result_count} evaluadas · {run.pending_evaluations} pendientes de evaluación
+              {run.pending_simulations > 0 && ` · ${run.pending_simulations} por simular`}
+              {run.skipped_count > 0 && ` · ${run.skipped_count} sin evaluación por error u omisión`}
+            </p>
+            <progress aria-label={`Evaluaciones de la corrida del ${formatDateTime(run.created_at, clinic.timezone)}`} value={run.evaluated_count} max={run.result_count || 1} className="mt-1 h-2 w-full accent-brand-600" />
+          </li>)}
+        </ul>
+      </Card>}
       {!total ? (
         <Empty>No hay nada para evaluar. Las charlas aparecen acá cuando el simulador termina una batería, un experimento o «Jugar de paciente», y las charlas reales cuando se cierran.</Empty>
       ) : (
@@ -37,6 +61,9 @@ export default async function EvaluatePage() {
               Esta tanda: {work.simulaciones.length} simulaciones, {work.charlas_reales.length} charlas reales
               {work.propuestas.length ? ` y propuestas de mejora` : ""}.
               {work.quedan.simulaciones + work.quedan.charlas_reales > 0 && ` Después quedan ${work.quedan.simulaciones + work.quedan.charlas_reales} más: van en la tanda siguiente.`}
+            </p>
+            <p className="mt-1 text-sm font-medium text-brand-950">
+              Total pendiente de evaluación: {work.simulaciones.length + work.quedan.simulaciones} simulaciones.
             </p>
             <p className="mt-2 text-sm text-brand-900/70">
               Pegalo en <strong>claude.ai</strong> o <strong>chatgpt.com</strong>, con tu cuenta, en un chat nuevo. Las charlas reales van sin teléfonos ni mails.
