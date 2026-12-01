@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card, Empty, Field, Notice, inputClass } from "@/components/ui";
+import { Card, Empty, Field, Notice, inputClass, secondaryButtonClass } from "@/components/ui";
 import { getPanelClinic, requireAdmin } from "@/lib/panel-clinic";
 import { pendingWork, subscriptionPrompt } from "@/lib/lab/external";
 import { labRuns } from "@/lib/lab/panel";
@@ -16,13 +16,16 @@ export const maxDuration = 300;
 
 // Regla (src/lib/lab/policy.ts): el laboratorio no usa la API con clave. Evaluar se hace con la suscripción:
 // se copia el pedido, se pega en Claude o ChatGPT y se pega acá la respuesta. Sin claves.
-const BATCH = { simulaciones: 8, reales: 4 };
+const BATCH_SIZES = [8, 20, 40, 100];
 
-export default async function EvaluatePage() {
+export default async function EvaluatePage({ searchParams }: PageProps<"/panel/laboratorio/evaluar">) {
   await requireAdmin();
+  const { tanda } = await searchParams;
+  const requested = typeof tanda === "string" ? Number(tanda) : 100;
+  const batchSize = BATCH_SIZES.includes(requested) ? requested : 100;
   const clinic = await getPanelClinic();
   const [work, runs] = await Promise.all([
-    pendingWork({ clinicId: clinic.id, ...BATCH, propuestasSoloAlFinal: true }),
+    pendingWork({ clinicId: clinic.id, simulaciones: batchSize, reales: 4, propuestasSoloAlFinal: true }),
     labRuns(clinic.id),
   ]);
   const active = runs.filter((run) => ["corriendo", "puntuando"].includes(run.status));
@@ -57,6 +60,14 @@ export default async function EvaluatePage() {
         <div className="grid gap-5 lg:grid-cols-2">
           <Card>
             <h2 className="font-semibold text-brand-950">1. Copiá el pedido</h2>
+            <form method="get" className="my-3 flex flex-wrap items-end gap-2">
+              <Field label="Simulaciones por pedido">
+                <select name="tanda" defaultValue={batchSize} className={inputClass}>
+                  {BATCH_SIZES.map((size) => <option key={size} value={size}>Hasta {size}</option>)}
+                </select>
+              </Field>
+              <button className={secondaryButtonClass}>Aplicar tamaño</button>
+            </form>
             <p className="mt-1 text-sm text-brand-900/70">
               Esta tanda: {work.simulaciones.length} simulaciones, {work.charlas_reales.length} charlas reales
               {work.propuestas.length ? ` y propuestas de mejora` : ""}.
@@ -69,7 +80,8 @@ export default async function EvaluatePage() {
               Pegalo en <strong>claude.ai</strong> o <strong>chatgpt.com</strong>, con tu cuenta, en un chat nuevo. Las charlas reales van sin teléfonos ni mails.
             </p>
             <div className="mt-3">
-              <CopyBox text={subscriptionPrompt(work)} />
+              <CopyBox text={subscriptionPrompt(work)} downloadName="turnia-pedido-evaluacion.txt" />
+              <p className="mt-2 text-sm text-brand-900/70">También podés descargar el pedido y adjuntarlo al chat. Si la respuesta se corta, elegí un tamaño menor; lo que ya cargaste queda guardado.</p>
             </div>
           </Card>
           <Card>

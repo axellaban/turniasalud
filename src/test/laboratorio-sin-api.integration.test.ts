@@ -227,6 +227,10 @@ describe.runIf(url)("Laboratorio: simula con Haiku, evalúa la suscripción, nun
     const first = await pending();
     expect(first.simulaciones).toHaveLength(8);
     expect(first.quedan.simulaciones).toBe(66); // 74, no los 36 de la ventana anterior.
+    const complete = await external.pendingWork({ clinicId: clinic.id, simulaciones: 100, reales: 0, propuestasSoloAlFinal: true });
+    expect(complete.simulaciones).toHaveLength(74);
+    expect(complete.quedan.simulaciones).toBe(0);
+    expect(new Set(complete.simulaciones.map((s) => s.resultado)).size).toBe(74);
     expect((await load(first)).simulaciones).toBe(8);
     const second = await pending();
     expect(second.quedan.simulaciones).toBe(58);
