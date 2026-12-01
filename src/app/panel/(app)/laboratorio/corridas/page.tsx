@@ -3,7 +3,7 @@ import { Badge, Card, Empty } from "@/components/ui";
 import { getPanelClinic, requireAdmin } from "@/lib/panel-clinic";
 import { formatDateTime } from "@/lib/time";
 import { labRuns } from "@/lib/lab/panel";
-import { KIND_LABEL, LabHeader, RUN_STATUS, RunLink, fmtScore, modelLabel, usageText } from "../lab-ui";
+import { KIND_LABEL, LabHeader, RunLink, fmtScore, modelLabel, runStatus, usageText } from "../lab-ui";
 
 export const metadata: Metadata = { title: "Corridas · Laboratorio de Sofi" };
 
@@ -33,7 +33,11 @@ export default async function RunsPage() {
                     <td className="px-5 py-3"><RunLink id={r.id}>{r.label}</RunLink><span className="block text-xs text-brand-900/60">{r.cases.length} casos × {r.repeat_count} · {modelLabel(r.agent_llm, r.engine)}</span>
                       {usageText(r.usage) && <span className="block text-xs text-brand-900/60">{usageText(r.usage)}</span>}</td>
                     <td className="px-3 py-3">{KIND_LABEL[r.kind]}</td>
-                    <td className="px-3 py-3"><Badge tone={RUN_STATUS[r.status]?.tone}>{RUN_STATUS[r.status]?.label}</Badge></td>
+                    <td className="px-3 py-3">
+                      <Badge tone={runStatus(r)?.tone}>{runStatus(r)?.label}</Badge>
+                      <span className="mt-1 block text-xs text-brand-900/65">{r.evaluated_count} de {r.result_count} evaluadas</span>
+                      {r.skipped_count > 0 && <span className="block text-xs text-brand-900/65">{r.skipped_count} sin puntaje</span>}
+                    </td>
                     <td className="px-3 py-3 font-semibold">{fmtScore(r.score)}{r.critical_count > 0 && <span className="ml-1 text-xs font-normal text-red-700">· {r.critical_count} crítica{r.critical_count === 1 ? "" : "s"}</span>}</td>
                     <td className="px-5 py-3 text-brand-900/70">{formatDateTime(r.created_at, clinic.timezone)}</td>
                   </tr>
@@ -43,7 +47,7 @@ export default async function RunsPage() {
           </div>
         </Card>
       ) : (
-        <Empty>Todavía no hay corridas. La primera batería corre esta noche, o la podés correr ahora desde Resumen.</Empty>
+        <Empty>Todavía no hay corridas. Podés lanzar una batería desde Resumen.</Empty>
       )}
     </>
   );

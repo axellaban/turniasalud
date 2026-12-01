@@ -175,10 +175,29 @@ export async function labCoverage(clinicId: string): Promise<{
   };
 }
 
-export async function labRuns(clinicId: string, kind?: string): Promise<LabRun[]> {
-  return sql<LabRun[]>`
-    select * from lab_runs where clinic_id = ${clinicId} ${kind ? sql`and kind = ${kind}` : sql``}
-    order by created_at desc limit 60`;
+export type RunProgress = {
+  result_count: number;
+  evaluated_count: number;
+  skipped_count: number;
+  pending_simulations: number;
+  pending_evaluations: number;
+};
+
+export async function labRuns(clinicId: string, kind?: string): Promise<Array<LabRun & RunProgress>> {
+  return sql<Array<LabRun & RunProgress>>`
+    select l.*, p.* from (
+      select * from lab_runs where clinic_id = ${clinicId} ${kind ? sql`and kind = ${kind}` : sql``}
+      order by created_at desc limit 60
+    ) l cross join lateral (
+      select count(*)::int as result_count,
+        count(*) filter (where judged and score is not null)::int as evaluated_count,
+        count(*) filter (where judged and score is null)::int as skipped_count,
+        count(*) filter (where not judged and el_status in ('pendiente', 'simulando'))::int as pending_simulations,
+        count(*) filter (where not judged and coalesce(el_status, '') not in ('pendiente', 'simulando')
+          and exists (select 1 from jsonb_array_elements(coalesce(transcript, '[]'::jsonb)) line
+            where line->>'role' = 'sofi' and coalesce(line->>'text', '') <> ''))::int as pending_evaluations
+      from lab_results where run_id = l.id
+    ) p order by l.created_at desc`;
 }
 
 export async function labProposals(clinicId: string): Promise<LabProposal[]> {

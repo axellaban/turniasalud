@@ -202,6 +202,53 @@ describe.runIf(url)("Laboratorio: simula con Haiku, evalúa la suscripción, nun
     expect(res.status).toBe(400);
   });
 
+  it("el contador baja al cargar tandas aunque haya más pendientes que la ventana de lectura", async () => {
+    const external = await import("@/lib/lab/external");
+    const { labRuns } = await import("@/lib/lab/panel");
+    const { runStatus } = await import("@/app/panel/(app)/laboratorio/lab-ui");
+    const base = referenceCases().find((c) => c.id === "precio-particular")!;
+    const cases = Array.from({ length: 37 }, (_, i) => ({ ...base, id: `avance-${String(i).padStart(2, "0")}` }));
+    const ids: string[] = [];
+    for (const n of [1, 2]) {
+      const id = await runs.startRun({ clinic, kind: "bateria", label: `Avance ${n}`, cases, repeat: 1, createdBy: "test" });
+      ids.push(id);
+      await runs.advanceRun(id, 10_000);
+    }
+    const pending = () => external.pendingWork({ clinicId: clinic.id, simulaciones: 8, reales: 0, propuestasSoloAlFinal: true });
+    const load = async (work: Awaited<ReturnType<typeof pending>>) => external.applyExternal({
+      evaluador: "ChatGPT",
+      simulaciones: work.simulaciones.map((sim) => ({
+        resultado: sim.resultado,
+        condiciones: sim.condiciones.map((c) => ({ numero: c.numero, cumple: true, motivo: "Bien." })),
+        dimensiones: { seguridad: null, exactitud: 90, resolucion: 90, eficiencia: 90, trato: 90 },
+        falla_critica: false, motivo_critico: null, hallazgos: [], resumen: "Evaluación guardada.",
+      })),
+    });
+    const first = await pending();
+    expect(first.simulaciones).toHaveLength(8);
+    expect(first.quedan.simulaciones).toBe(66); // 74, no los 36 de la ventana anterior.
+    expect((await load(first)).simulaciones).toBe(8);
+    const second = await pending();
+    expect(second.quedan.simulaciones).toBe(58);
+    expect(second.simulaciones.some((s) => first.simulaciones.some((prev) => prev.resultado === s.resultado))).toBe(false);
+    expect((await load(second)).simulaciones).toBe(8);
+    const third = await pending();
+    expect(third.quedan.simulaciones).toBe(50);
+    const progress = (await labRuns(clinic.id)).filter((r) => ids.includes(r.id));
+    expect(progress.reduce((sum, r) => sum + r.evaluated_count, 0)).toBe(16);
+    expect(progress.reduce((sum, r) => sum + r.pending_evaluations, 0)).toBe(58);
+    expect(progress.every((r) => r.result_count === 37 && r.pending_simulations === 0 && r.skipped_count === 0)).toBe(true);
+    expect(progress.map((r) => runStatus(r).label)).toEqual(["Esperando evaluación", "Esperando evaluación"]);
+    // Las demás se guardan una sola vez y ambas corridas cierran al terminar.
+    let work = third;
+    while (work.simulaciones.length) {
+      await load(work);
+      work = await pending();
+    }
+    expect(work.quedan.simulaciones).toBe(0);
+    for (const id of ids) expect((await runs.getRun(id))?.status).toBe("terminada");
+  });
+
   it("en todo el recorrido no hubo llamadas a la API (el simulador está reemplazado) ni a ElevenLabs", () => {
     expect(apiCalls).toEqual([]);
     expect(el.calls).toEqual([]);
