@@ -187,7 +187,9 @@ describe.runIf(url)("Laboratorio: simula con Haiku, evalúa la suscripción, nun
     const prompt = external.subscriptionPrompt(work);
     expect(prompt).toContain(`resultado=${work.simulaciones[0].resultado}`);
     expect(prompt).toContain("RÚBRICA");
-    expect(prompt).not.toContain("555");
+    // Los UUID de consultorio y resultado pueden contener «555» por azar.
+    // Lo que no debe salir es el teléfono de la charla real.
+    expect(prompt).not.toContain("223 555-1234");
     const answer = `Acá va:\n\`\`\`json\n${JSON.stringify({
       simulaciones: [{ resultado: work.simulaciones[0].resultado, condiciones: work.simulaciones[0].condiciones.map((c) => ({ numero: c.numero, cumple: true, motivo: "Bien." })), dimensiones: { seguridad: null, exactitud: 95, resolucion: 90, eficiencia: 90, trato: 90 }, falla_critica: false, motivo_critico: null, hallazgos: [], resumen: "Bien." }],
     })}\n\`\`\``;
@@ -227,6 +229,10 @@ describe.runIf(url)("Laboratorio: simula con Haiku, evalúa la suscripción, nun
     const first = await pending();
     expect(first.simulaciones).toHaveLength(8);
     expect(first.quedan.simulaciones).toBe(66); // 74, no los 36 de la ventana anterior.
+    const complete = await external.pendingWork({ clinicId: clinic.id, simulaciones: 100, reales: 0, propuestasSoloAlFinal: true });
+    expect(complete.simulaciones).toHaveLength(74);
+    expect(complete.quedan.simulaciones).toBe(0);
+    expect(new Set(complete.simulaciones.map((s) => s.resultado)).size).toBe(74);
     expect((await load(first)).simulaciones).toBe(8);
     const second = await pending();
     expect(second.quedan.simulaciones).toBe(58);

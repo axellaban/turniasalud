@@ -2,6 +2,7 @@
 
 ## Avance de las evaluaciones del laboratorio (1/12/2026)
 
+- Pedido de Axel: tandas más grandes. Evaluar prepara hasta 100 simulaciones por defecto (el máximo que admite la carga), con selector 8/20/40/100 y descarga del pedido completo como `.txt` para adjuntar al chat. No dispara simulaciones ni evaluaciones de pago.
 - Corregido el contador de simulaciones pendientes: se calcula sobre toda la cola antes de limitar la tanda. Antes repetía «quedan 28» al leer como máximo 36 resultados, aunque las evaluaciones sí se guardaban.
 - Evaluar muestra el avance por corrida (evaluadas, pendientes, por simular y omitidas); Corridas y su detalle distinguen «Esperando evaluación» de «Simulando». El puntaje final aparece al completar la corrida. La corrección no vuelve a simular ni evalúa mediante APIs.
 - Regresión con dos corridas de 37 charlas: después de dos cargas de ocho quedan 16 evaluadas y 58 pendientes; la cola excluye lo ya guardado y ambas corridas cierran al completar las evaluaciones. Proveedores simulados y Postgres local descartable.
