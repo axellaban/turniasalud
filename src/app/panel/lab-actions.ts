@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/clinic";
 import { getPanelClinic, requireAdmin } from "@/lib/panel-clinic";
 import { labJudgeConfigured } from "@/lib/lab/judge";
 import {
-  addCriterion, approveProposal, draftLabCase, generateProposals, proposeFromResult, rejectProposal, revertProposal, saveCase, startExperiment,
+  addCriterion, approveProposal, draftLabCase, generateProposals, markImplemented, proposeFromResult, rejectProposal, revertProposal, saveCase, startExperiment,
 } from "@/lib/lab/proposals";
 import { advanceRun, allCases, getRun, startRun } from "@/lib/lab/runs";
 import { fillCoverage } from "@/lib/lab/coverage";
@@ -152,6 +152,15 @@ export async function labRevert(_prev: LabFormState, form: FormData): Promise<La
   await requireAdmin();
   try {
     return done(await revertProposal(text(form, "mejora"), ACTOR));
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function labMarkImplemented(_prev: LabFormState, form: FormData): Promise<LabFormState> {
+  await requireAdmin();
+  try {
+    return done(await markImplemented(text(form, "mejora"), ACTOR));
   } catch (e) {
     return fail(e);
   }

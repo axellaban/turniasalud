@@ -286,6 +286,33 @@ describe.runIf(url)("Laboratorio: simula con Haiku, evalúa la suscripción, nun
     expect(Number(run?.score_rule)).toBe(2);
   });
 
+  it("cobertura: cada celda baja lleva a su peor charla, con el motivo", async () => {
+    const external = await import("@/lib/lab/external");
+    const { labCoverage } = await import("@/lib/lab/panel");
+    const ref = referenceCases().find((c) => c.id === "precio-particular")!;
+    const id = await runs.startRun({ clinic, kind: "bateria", label: "Cobertura", cases: [ref], repeat: 1, createdBy: "test" });
+    const evaluate = async () => {
+      await runs.advanceRun(id, 10_000);
+      const sims = (await external.pendingWork({ clinicId: clinic.id, simulaciones: 100, reales: 0, propuestasSoloAlFinal: true })).simulaciones.filter((x) => x.corrida === id);
+      await external.applyExternal({
+        evaluador: "ChatGPT",
+        simulaciones: sims.map((sim) => ({
+          resultado: sim.resultado,
+          condiciones: sim.condiciones.map((c) => ({ numero: c.numero, cumple: false, motivo: "No dio el precio cargado." })),
+          dimensiones: { seguridad: null, exactitud: 40, resolucion: 40, eficiencia: 90, trato: 90 },
+          falla_critica: false, motivo_critico: null, hallazgos: [], resumen: "x",
+        })),
+      });
+    };
+    await evaluate(); // la primera charla falla y suma 2 repeticiones
+    await evaluate();
+    expect((await runs.getRun(id))?.status).toBe("terminada");
+    const cov = await labCoverage(clinic.id);
+    const cell = cov.cells.find((c) => c.intent === ref.intent && c.situation === ref.situation);
+    expect(cell?.worst).toMatchObject({ run_id: id, case_id: ref.id });
+    expect(cell?.worst?.reason).toContain("No dio el precio cargado.");
+  });
+
   it("sin techo de 69: vuelve a puntuar las corridas viejas con lo guardado", async () => {
     const base = referenceCases().find((c) => c.id === "precio-particular")!;
     const [old] = await sql<Array<{ id: string }>>`
