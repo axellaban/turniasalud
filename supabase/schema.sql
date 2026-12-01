@@ -2588,3 +2588,9 @@ alter table lab_proposals add column if not exists analysis jsonb;
 -- (src/lib/lab/policy.ts). Evaluar lo hace Claude Code o ChatGPT con la suscripción por /api/lab/evaluaciones,
 -- con una clave de permiso «evaluar». Las claves de antes siguen siendo de solo lectura.
 alter table lab_access_tokens add column if not exists scope text not null default 'lectura';
+
+-- Laboratorio (1/12/2026): el puntaje de la corrida deja de tener techo de 69 (decisión de Axel: tiene que ser
+-- comparable de una batería a otra). score_rule = 2: puntuada sin techo y con las críticas de hoy (solo las
+-- graves). Las corridas anteriores las vuelve a puntuar rescoreHistory() (src/lib/lab/runs.ts), desde el cron,
+-- sin volver a evaluar nada: usa las notas y las condiciones guardadas.
+alter table lab_runs add column if not exists score_rule int;

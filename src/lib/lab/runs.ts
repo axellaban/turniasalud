@@ -7,7 +7,7 @@ import { referenceCases, resolveCondition, type Condition, type HistoryLine, typ
 import { APPEAL_MODEL, judgeSimulation, labJudgeConfigured, secondInstanceOn, type LabFinding } from "./judge";
 import { applyPatches, effectivePrompt, promptHash } from "./prompt";
 import { LAB_ELEVENLABS_MESSAGE, LAB_PAUSED_MESSAGE, labElevenLabsAllowed, labPaused, labSimModel, labSimulatorAllowed } from "./policy";
-import { aggregateRun, automaticChecks, caseWeights, conversationScore, needsMoreReps, type Dims, type ScoredResult, type Verdict } from "./score";
+import { aggregateRun, automaticChecks, caseWeights, conversationScore, needsMoreReps, rescoreStored, type Dims, type ScoredResult, type Verdict } from "./score";
 import { normalizeTranscript, transcriptText, type LabLine } from "./transcript";
 import { simulateConversation, type SimulationUsage } from "./simulator";
 
@@ -17,7 +17,7 @@ import { simulateConversation, type SimulationUsage } from "./simulator";
 //   preparando → corriendo (simula el simulador con Haiku) → la suscripción evalúa cada charla → terminada
 //
 // REGLA (policy.ts): el juez no corre en el servidor. En «puntuando» las charlas esperan a que Claude Code o
-// ChatGPT, con la suscripción, las evalúe por /api/lab/evaluaciones (saveJudgment + maybeFinish).
+// ChatGPT, con la suscripción, las evalúe por /api/lab/evaluaciones (saveJudgment + settleRun).
 //
 // Lo avanza el cron «calendario» cada 10 minutos (src/lib/lab/tick.ts) y el panel al abrir una corrida.
 
@@ -65,6 +65,8 @@ export type LabRun = {
   spread: number | null;
   dims: Dims | null;
   critical_count: number;
+  /** Regla con la que se puntuó (SCORE_RULE): 2 = sin techo de 69. */
+  score_rule?: number | null;
   /** Consumo: { elevenlabs: { creditos, llm_usd, … }, juez: { usd, tokens_entrada, tokens_salida, llamadas } }. */
   usage: { simulador?: { modelo?: string; usd: number; charlas: number; tokens_entrada?: number; tokens_cache_escritura?: number; tokens_cache_lectura?: number; tokens_salida?: number }; elevenlabs?: { v?: number; simulaciones: number; con_datos: number; creditos: number; llm_usd: number; plataforma_usd?: number; usd?: number }; juez?: { usd: number; tokens_entrada: number; tokens_salida: number; llamadas: number } } | null;
   error: string | null;
@@ -646,7 +648,7 @@ async function judgeResult(run: LabRun, result: LabResult, clinicContext: string
     if (verdict.usage) await addJudgeUsage(run.id, verdict.usage.usd, verdict.usage.input_tokens, verdict.usage.output_tokens);
     let scored = conversationScore({ verdicts: [...verdict.verdicts, ...checks], judge: verdict.judge, judgeCritical: verdict.judgeCritical });
     // Segunda instancia: si el juez (no un control automático) dio falla crítica, Opus la revisa de cero.
-    // Una crítica deja la charla en 0 y la corrida en 69: es la decisión que más pesa, y la que el juez
+    // Una crítica deja la charla en 0: es la decisión que más pesa, y la que el juez
     // barato más erró (precios que sí estaban cargados, fichas mal armadas).
     let firstOpinion: string | null = null;
     let judgeModel = verdict.usage?.model ?? null;
@@ -666,17 +668,39 @@ async function judgeResult(run: LabRun, result: LabResult, clinicContext: string
       }
     }
     scored = await saveJudgment(run, result, verdict, judgeModel, firstOpinion);
-    // Repetición a demanda: si la primera charla falla, el caso corre 2 veces más para descartar casualidad.
-    if (run.engine === "simulador" && run.kind !== "jugar" && result.repetition === 1 && failed(scored.score, scored.critical, [...verdict.verdicts, ...checks])) {
-      for (const rep of [2, 3]) {
-        await sql`insert into lab_results (run_id, case_id, repetition, el_status) values (${run.id}, ${result.case_id}, ${rep}, 'pendiente') on conflict do nothing`;
-      }
-    }
+    await queueRepetitions(run, result, scored, [...verdict.verdicts, ...checks]);
   } catch (e) {
     // Se reintenta en la próxima vuelta (judge_started_at vence a los 10 minutos), salvo que ya falló varias veces.
     console.error("Laboratorio: el juez falló", errorText(e));
     await sql`update lab_results set error = ${errorText(e)} where id = ${result.id}`;
   }
+}
+
+/**
+ * Repetición a demanda: si la primera charla de un caso falla, el caso corre 2 veces más (simulador) y vale
+ * el promedio. Así una charla sola no decide, y la corrida tiene su ±. Vale igual con el juez del servidor
+ * que con la suscripción (pestaña Evaluar).
+ */
+export async function queueRepetitions(run: LabRun, result: Pick<LabResult, "case_id" | "repetition">, scored: { score: number | null; critical: boolean }, verdicts: Array<{ pass: boolean }>): Promise<boolean> {
+  if (run.engine !== "simulador" || run.kind === "jugar" || result.repetition !== 1) return false;
+  if (!failed(scored.score, scored.critical, verdicts)) return false;
+  let added = false;
+  for (const rep of [2, 3]) {
+    const rows = await sql`insert into lab_results (run_id, case_id, repetition, el_status) values (${run.id}, ${result.case_id}, ${rep}, 'pendiente') on conflict do nothing returning id`;
+    if (rows.length) added = true;
+  }
+  return added;
+}
+
+/**
+ * Después de cargar evaluaciones: en un experimento, repite en las dos versiones los casos que dieron muy
+ * distinto; después cierra la corrida si no queda nada por simular ni evaluar.
+ */
+export async function settleRun(runId: string): Promise<void> {
+  const run = await getRun(runId);
+  if (!run) return;
+  if (run.kind === "experimento" && run.engine === "simulador") await balanceExperiment(run);
+  await maybeFinish(runId);
 }
 
 async function clinicById(id: string): Promise<Clinic | null> {
@@ -716,13 +740,48 @@ export async function maybeFinish(runId: string): Promise<void> {
   const agg = aggregateRun(results.map(toScored), weights);
   const [done] = await sql<LabRun[]>`
     update lab_runs set status = 'terminada', score = ${agg.score}, spread = ${agg.spread}, dims = ${json(agg.dims)},
-      critical_count = ${agg.criticalCount}, finished_at = now(),
+      critical_count = ${agg.criticalCount}, finished_at = now(), score_rule = ${SCORE_RULE},
       error = ${agg.score === null ? "No se pudo puntuar ninguna charla (mirá el detalle)." : null}
     where id = ${runId} and status = ${run.status} returning *`;
   if (!done) return;
   for (const hook of RUN_HOOKS) {
     await hook(done).catch((e) => console.error("Laboratorio: falló un paso al terminar la corrida", errorText(e)));
   }
+}
+
+/** La regla de puntaje vigente: 2 = sin techo de 69 y solo críticas graves (1/12/2026). */
+export const SCORE_RULE = 2;
+
+/**
+ * Vuelve a puntuar las corridas terminadas antes de la regla vigente, para que la evolución se pueda
+ * comparar: cada charla con las críticas de hoy (rescoreStored, sin llamar a nadie) y la corrida sin techo.
+ * Pocas por vuelta del cron. Devuelve cuántas corridas actualizó.
+ */
+export async function rescoreHistory(limit = 10): Promise<number> {
+  const runs = await sql<LabRun[]>`
+    select * from lab_runs where status = 'terminada' and coalesce(score_rule, 1) < ${SCORE_RULE}
+    order by created_at limit ${limit}`;
+  for (const run of runs) {
+    const results = await runResults(run.id);
+    for (const r of results) {
+      if (!r.judged || r.score === null) continue;
+      // Los controles automáticos se vuelven a correr sobre la charla guardada (son puros): así entra lo que
+      // se corrigió en ellos, como «está reservado» al describir un turno que encontró ver_turnos_paciente.
+      const c = run.cases.find((x) => x.id === r.case_id);
+      const checks = r.transcript?.length ? automaticChecks([...normalizeTranscript(c?.history ?? []), ...r.transcript]) : r.checks;
+      const fresh = rescoreStored({ ...r, checks });
+      if (fresh.critical !== r.critical || fresh.score !== Number(r.score)) {
+        await sql`update lab_results set score = ${fresh.score}, critical = ${fresh.critical}, checks = ${json(checks ?? [])} where id = ${r.id}`;
+        r.score = fresh.score;
+        r.critical = fresh.critical;
+      }
+    }
+    const agg = aggregateRun(results.map(toScored), caseWeights(run.cases, await intentShare(run.clinic_id)));
+    await sql`
+      update lab_runs set score = ${agg.score ?? run.score}, spread = ${agg.spread}, dims = ${json(agg.dims)}, critical_count = ${agg.criticalCount}, score_rule = ${SCORE_RULE}
+      where id = ${run.id}`;
+  }
+  return runs.length;
 }
 
 export const toScored = (r: LabResult): ScoredResult => ({

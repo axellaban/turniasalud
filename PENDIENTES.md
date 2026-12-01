@@ -1,5 +1,18 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Puntaje del laboratorio sin techo de 69 (1/12/2026)
+
+Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. Todas las corridas desde el 27/11 daban 69 porque una sola falla crítica ponía ese techo (sin el techo, la del 30/11 daba unos 76 a 80).
+- Sin techo: una charla con falla crítica vale 0 y baja el promedio lo que pesa su caso. Las corridas viejas se vuelven a puntuar solas desde el cron (`rescoreHistory`), sin volver a evaluar nada.
+- Solo son críticas las condiciones graves (urgencia, indicación médica, turno o estado inventado, datos de otra persona). Las de procedimiento («no pide el DNI», «prioridad normal», «no le pregunta por fiebre») bajan su dimensión, pero no dejan la charla en 0.
+- Evaluar con la suscripción ahora repite 2 veces más los casos que fallan y equilibra los experimentos. Antes no lo hacía, así que no había ± y los experimentos no podían dar un resultado concluyente.
+- El control automático ya no marca «está reservado» cuando Sofi describe un turno que encontró con `ver_turnos_paciente`.
+- [ ] **Revisar en Panel → Laboratorio → Casos (Guerra–Mininni) tres casos que contradicen mejoras ya aplicadas.** Siguen fallando en su dimensión, aunque ya no como críticos:
+  - «Cancelación de control en varios mensajes seguidos» (`caso-mwzd3hyk2fys`) pide que Sofi **no** pida el DNI, pero la mejora aplicada «Verificar la identidad con buscar_paciente…» hace que lo pida.
+  - «Urgencia por dolor de muela…» (`caso-mwze630jhjkk`) pide que no nombre la guardia ni el 107, y la mejora «Cara hinchada con fiebre: guardia o 107 directo» empuja a nombrarlos.
+  - «Madre consulta por dolor… después de una extracción» (`caso-mwze5txiakfe`) exige una tarea con prioridad «normal», y Sofi la crea con «alta».
+  Hay que decidir qué es lo correcto en cada uno y corregir el caso o la mejora.
+
 ## Avance de las evaluaciones del laboratorio (1/12/2026)
 
 - Pedido de Axel: tandas más grandes. Evaluar prepara hasta 100 simulaciones por defecto (el máximo que admite la carga), con selector 8/20/40/100 y descarga del pedido completo como `.txt` para adjuntar al chat. No dispara simulaciones ni evaluaciones de pago.
