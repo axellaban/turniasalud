@@ -6,7 +6,10 @@ import { formatDateTime } from "@/lib/time";
 import { findEvidence, labProposals } from "@/lib/lab/panel";
 import { MAX_ATTEMPTS, experimentSummary, type LabProposal } from "@/lib/lab/proposals";
 import { DIMENSION_LABEL } from "@/lib/lab/score";
-import { labApprove, labExperiment, labReject, labRevert } from "../../../lab-actions";
+import { implementationPrompt, nextStep, statusLabel } from "@/lib/lab/next-step";
+import { effectivePrompt, patchProblem } from "@/lib/lab/prompt";
+import { labApprove, labExperiment, labMarkImplemented, labReject, labRevert } from "../../../lab-actions";
+import { CopyBox } from "../copy-box";
 import { LabForm } from "../lab-form";
 import { LabHeader, fmtScore } from "../lab-ui";
 
@@ -26,14 +29,6 @@ const LAYER: Record<string, string> = {
   configuracion: "Configuración del panel",
 };
 
-const STATUS: Record<string, { label: string; tone: "gray" | "green" | "yellow" | "red" | "blue" }> = {
-  pendiente: { label: "Espera su sí", tone: "blue" },
-  probando: { label: "Probando", tone: "yellow" },
-  aprobada: { label: "Aprobada", tone: "green" },
-  aplicada: { label: "En Sofi", tone: "green" },
-  rechazada: { label: "Rechazada", tone: "gray" },
-  no_aplica: { label: "No aplica", tone: "gray" },
-};
 
 function LevelBadge({ level }: { level: LabProposal["level"] }) {
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${LEVEL[level].className}`}>{LEVEL[level].label}</span>;
@@ -48,13 +43,20 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
   const experiment = current?.experiment_run_id ? await experimentSummary(current.experiment_run_id) : null;
   const evidenceLinks = current ? await Promise.all(current.evidence.map((e) => findEvidence(clinic.id, e.cita).catch(() => null))) : [];
   const pending = proposals.filter((p) => p.status === "pendiente").length;
+  // Los cambios de prompt pendientes que ya no encajan en el prompt de hoy (otro cambio tocó ese texto).
+  const prompt = proposals.some((p) => p.status === "pendiente" && p.layer === "prompt") ? (await effectivePrompt()).prompt : null;
+  const problemOf = (p: LabProposal) =>
+    prompt && p.status === "pendiente" && p.layer === "prompt" ? patchProblem(prompt, { old_str: p.change.old_str ?? "", new_str: p.change.new_str ?? "" }) : null;
+  const labelOf = (p: LabProposal) => (problemOf(p) ? { label: "Ya no encaja", tone: "red" as const } : statusLabel(p));
+  const toProgram = proposals.filter((p) => p.status === "aprobada" && (p.layer === "herramienta" || p.layer === "configuracion")).length;
+  const step = current ? nextStep(current, { patchProblem: problemOf(current), experimentReady: Boolean(experiment?.ready) }) : null;
 
   return (
     <>
       <LabHeader
         current="/panel/laboratorio/mejoras"
         title="Mejoras"
-        description="Lo que propone Claude a partir de las fallas, ya probado en el laboratorio cuando es un cambio de prompt. Ustedes deciden; lo que rechazan queda en Criterios y no se vuelve a proponer."
+        description={`Lo que propone Claude a partir de las fallas, ya probado en el laboratorio cuando es un cambio de prompt. Ustedes deciden; lo que rechazan queda en Criterios y no se vuelve a proponer.${toProgram ? ` ${toProgram} aprobada${toProgram === 1 ? "" : "s"} todavía no ${toProgram === 1 ? "está" : "están"} en Sofi: falta programarla${toProgram === 1 ? "" : "s"}.` : ""}`}
         counts={{ "/panel/laboratorio/mejoras": pending }}
         actions={
           <div className="flex flex-wrap gap-1.5">
@@ -77,7 +79,7 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
                 >
                   <span className="flex items-center justify-between gap-2">
                     <LevelBadge level={p.level} />
-                    <Badge tone={STATUS[p.status]?.tone}>{STATUS[p.status]?.label}</Badge>
+                    <Badge tone={labelOf(p).tone}>{labelOf(p).label}</Badge>
                   </span>
                   <span className="mt-2 block font-semibold text-brand-950">{p.title}</span>
                   <span className="mt-1 block text-xs text-brand-900/60">{LAYER[p.layer]} · {formatDateTime(p.created_at, clinic.timezone)}</span>
@@ -93,10 +95,17 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
                   <LevelBadge level={current.level} />
                   <Badge>{LAYER[current.layer]}</Badge>
                   {current.dimension && <Badge>{DIMENSION_LABEL[current.dimension]}</Badge>}
-                  <Badge tone={STATUS[current.status]?.tone}>{STATUS[current.status]?.label}</Badge>
+                  <Badge tone={labelOf(current).tone}>{labelOf(current).label}</Badge>
                 </div>
                 <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-brand-950">{current.title}</h2>
               </div>
+
+              {step && (
+                <section className="rounded-2xl border border-brand-200 bg-brand-50/60 px-4 py-3">
+                  <p className="text-xs font-medium uppercase tracking-wider text-brand-900/65">Próximo paso</p>
+                  <p className="mt-1 text-sm text-brand-950">{step.text}</p>
+                </section>
+              )}
 
               {current.apply_error && <Notice tone="warning">{current.apply_error}</Notice>}
 
@@ -135,8 +144,8 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
                   <p className="whitespace-pre-wrap rounded-xl bg-[#f6f7fb] px-3 py-2 text-sm">{current.change.text}</p>
                 )}
                 {current.layer === "consultorio" && <p className="mt-1.5 text-xs text-brand-900/65">Se suma al final de las instrucciones de {clinic.name} (Configuración). Tiene efecto en la próxima charla.</p>}
-                {(current.layer === "herramienta" || current.layer === "configuracion") && (
-                  <p className="mt-1.5 text-xs text-brand-900/65">Toca código o datos del panel: al aprobarla queda en la lista para implementarla (por ejemplo, pedírselo a Claude Code con este texto).</p>
+                {(current.layer === "herramienta" || current.layer === "configuracion") && current.status === "pendiente" && (
+                  <p className="mt-1.5 text-xs text-brand-900/65">Toca código o configuración: aprobarla no la pone en Sofi. Queda en «Falta programar», con el pedido listo para Claude Code.</p>
                 )}
               </section>
 
@@ -171,7 +180,7 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
                   ) : (
                     <p className="mt-2 text-sm text-brand-900/70">Todavía no se probó.</p>
                   )}
-                  {current.status === "pendiente" && !current.apply_error?.startsWith("El texto") && (
+                  {current.status === "pendiente" && !current.apply_error?.startsWith("El texto") && !problemOf(current) && (
                     <LabForm action={labExperiment} submit={current.experiment_run_id ? "Probar de nuevo" : "Probar en el laboratorio"} pending="Armando el experimento…" button={`${secondaryButtonClass} mt-3`}>
                       <input type="hidden" name="mejora" value={current.id} />
                     </LabForm>
@@ -214,6 +223,27 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
                   </p>
                   <LabForm action={labRevert} submit="Quitar de Sofi" pending="Quitando…" button={dangerButtonClass} confirm="Sofi vuelve a la versión sin este cambio. ¿Seguimos?">
                     <input type="hidden" name="mejora" value={current.id} />
+                  </LabForm>
+                </section>
+              )}
+              {current.status === "aprobada" && (current.layer === "herramienta" || current.layer === "configuracion") && (
+                <section className="space-y-4 border-t border-brand-900/10 pt-5">
+                  <div>
+                    <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-brand-900/65">1. Pedido para Claude Code</p>
+                    <CopyBox text={implementationPrompt(current, clinic.name)} />
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-brand-900/65">2. Cuando esté publicada</p>
+                    <LabForm action={labMarkImplemented} submit="Ya está programada" pending="Guardando…" confirm="¿El cambio ya está publicado en producción?">
+                      <input type="hidden" name="mejora" value={current.id} />
+                    </LabForm>
+                  </div>
+                  <LabForm action={labReject} submit="Ya no la queremos" pending="Guardando…" button={dangerButtonClass} className="space-y-2">
+                    <input type="hidden" name="mejora" value={current.id} />
+                    <label className="block text-sm">
+                      <span className="font-medium">¿Por qué no?</span> <span className="text-brand-900/60">Queda en Criterios: el juez y Claude lo leen.</span>
+                      <textarea name="motivo" rows={2} className={`${inputClass} mt-1`} required />
+                    </label>
                   </LabForm>
                 </section>
               )}

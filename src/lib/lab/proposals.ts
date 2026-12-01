@@ -494,7 +494,7 @@ export async function approveProposal(id: string, actor: string, opts: { clinicC
     return "Aplicada: la regla ya está en las instrucciones del consultorio.";
   }
   await sql`update lab_proposals set status = 'aprobada', decided_by = ${actor}, decided_at = now() where id = ${id}`;
-  return "Aprobada. Toca código o configuración: queda en la lista para implementarla.";
+  return "Aprobada. Toca código o configuración: queda en «Falta programar» para implementarla, con el pedido listo para Claude Code.";
 }
 
 export async function rejectProposal(id: string, actor: string, reason: string): Promise<void> {
@@ -506,6 +506,16 @@ export async function rejectProposal(id: string, actor: string, reason: string):
     await tx`update lab_proposals set status = 'rechazada', decision_reason = ${why}, decided_by = ${actor}, decided_at = now() where id = ${id}`;
     await tx`insert into lab_criteria (clinic_id, text, proposal_id, created_by) values (${p.clinic_id}, ${`No proponer «${p.title}»: ${why}`}, ${id}, ${actor})`;
   });
+}
+
+/** Una mejora de código o configuración ya programada y publicada: pasa a «En Sofi». */
+export async function markImplemented(id: string, actor: string): Promise<string> {
+  const p = await getProposal(id);
+  if (!p) throw new Error("No encontré la mejora.");
+  if (p.layer !== "herramienta" && p.layer !== "configuracion") throw new Error("Solo las mejoras de código o configuración se marcan a mano.");
+  if (p.status !== "aprobada") throw new Error("Esa mejora no está esperando que la programen.");
+  await sql`update lab_proposals set status = 'aplicada', applied_at = now(), decided_by = coalesce(decided_by, ${actor}), apply_error = null where id = ${id} and status = 'aprobada'`;
+  return "Listo: quedó «En Sofi». La próxima batería ya la mide.";
 }
 
 /** Saca de Sofi una mejora ya aplicada. */

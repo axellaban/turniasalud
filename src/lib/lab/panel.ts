@@ -4,7 +4,7 @@ import { DIMENSIONS, INTENTS, SITUATIONS, VALID_CELLS, isValidCell, type Dimensi
 import type { LabFinding } from "./judge";
 import type { LabProposal } from "./proposals";
 import { allCases, type LabResult, type LabRun } from "./runs";
-import { aggregateReviews, type Dims, type RunAggregate } from "./score";
+import { aggregateReviews, type Dims, type RunAggregate, type Verdict } from "./score";
 
 // Lo que muestran las pantallas del Laboratorio de Sofi (Panel → Turnia → Laboratorio de Sofi).
 
@@ -110,7 +110,19 @@ export async function labOverview(clinicId: string): Promise<Overview> {
   };
 }
 
-export type CoverageCell = { intent: string; situation: string; cases: number; score: number | null; real: number };
+/** La charla que más baja una celda en la última batería, con el motivo, para ir directo a arreglarla. */
+export type CellWorst = { run_id: string; case_id: string; title: string; score: number; critical: boolean; reason: string | null };
+export type CoverageCell = { intent: string; situation: string; cases: number; score: number | null; real: number; worst?: CellWorst };
+
+type WorstRow = { case_id: string; score: string; critical: boolean; conditions: Verdict[] | null; checks: Verdict[] | null; findings: LabFinding[] | null };
+
+/** Por qué bajó una charla: la condición crítica que no cumplió, si no la primera que no cumplió, si no el primer hallazgo. Puro. */
+export function worstReason(r: Pick<WorstRow, "conditions" | "checks" | "findings">): string | null {
+  const failed = [...(r.conditions ?? []), ...(r.checks ?? [])].filter((v) => !v.pass);
+  const pick = failed.find((v) => v.critical) ?? failed[0];
+  if (pick) return pick.reason ? `${pick.text} → ${pick.reason}` : pick.text;
+  return r.findings?.[0]?.problema ?? null;
+}
 
 export async function labCoverage(clinicId: string): Promise<{
   cells: CoverageCell[];
@@ -122,6 +134,7 @@ export async function labCoverage(clinicId: string): Promise<{
   validCells: number;
   missingValid: number;
   uncoveredWithReal: CoverageCell[];
+  latestRunId: string | null;
 }> {
   const cases = await allCases(clinicId);
   const [latest] = await sql<Array<{ id: string }>>`
@@ -154,6 +167,19 @@ export async function labCoverage(clinicId: string): Promise<{
     const x = cells.get(k);
     if (x) x.score = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
   }
+  // La peor charla de cada celda que no llega a 85: qué caso es y por qué bajó.
+  const worstRows = latest
+    ? await sql<WorstRow[]>`
+        select case_id, score, critical, conditions, checks, findings from lab_results
+        where run_id = ${latest.id} and score is not null and score < 85 order by score`
+    : [];
+  for (const r of worstRows) {
+    const c = cases.find((x) => x.id === r.case_id);
+    if (!c) continue;
+    const x = cells.get(key(c.intent, c.situation));
+    if (!x || x.worst) continue;
+    x.worst = { run_id: latest?.id ?? "", case_id: r.case_id, title: c.titulo, score: Math.round(Number(r.score)), critical: r.critical, reason: worstReason(r) };
+  }
   for (const r of real) cell(r.intent, r.situation).real += r.n;
   const reviewed = real.reduce((a, r) => a + r.n, 0);
   const covered = real.filter((r) => (cells.get(key(r.intent, r.situation))?.cases ?? 0) > 0).reduce((a, r) => a + r.n, 0);
@@ -172,6 +198,7 @@ export async function labCoverage(clinicId: string): Promise<{
     validCells: VALID_CELLS.length,
     missingValid: valid.filter((c) => !c.cases).length,
     uncoveredWithReal: [...cells.values()].filter((c) => !c.cases && c.real > 0).sort((a, b) => b.real - a.real),
+    latestRunId: latest?.id ?? null,
   };
 }
 

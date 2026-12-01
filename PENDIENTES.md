@@ -13,6 +13,14 @@ Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. T
   - «Madre consulta por dolor… después de una extracción» (`caso-mwze5txiakfe`) exige una tarea con prioridad «normal», y Sofi la crea con «alta».
   Hay que decidir qué es lo correcto en cada uno y corregir el caso o la mejora.
 
+## Laboratorio: próximo paso de cada mejora y cobertura (1/12/2026)
+
+- Mejoras: cada una dice su próximo paso. Las de código o configuración aprobadas ahora dicen «Falta programar», con el pedido para Claude Code y el botón «Ya está programada». Un cambio de prompt que ya no encaja dice «Ya no encaja».
+- Cobertura: cada celda baja lleva a la charla que más la baja, y «Qué baja cada celda» lista el motivo.
+- [ ] **Armar casos con la suscripción.** Hoy armar un caso (Cobertura, Jugar con descripción, caso desde una charla real) usa la API y está bloqueado por la regla de costos. Falta sumarlo a la pestaña Evaluar, como las propuestas. Hoy solo falta «Otro · mensajes seguidos».
+- [ ] **Mensajes seguidos en el simulador.** El paciente simulado manda un mensaje por turno, así que «responde al conjunto en una sola respuesta» no se puede cumplir en el laboratorio. Hay que ver cómo llegan las ráfagas en producción (WAHA → ElevenLabs) y simularlas igual.
+- [ ] Las mejoras «Falta programar» del 28/11 y del 1/12 (validar fechas, actualizar pedidos, lista de espera por WhatsApp, «[slow]»).
+
 ## Avance de las evaluaciones del laboratorio (1/12/2026)
 
 - Pedido de Axel: tandas más grandes. Evaluar prepara hasta 100 simulaciones por defecto (el máximo que admite la carga), con selector 8/20/40/100 y descarga del pedido completo como `.txt` para adjuntar al chat. No dispara simulaciones ni evaluaciones de pago.

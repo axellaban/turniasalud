@@ -338,6 +338,20 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
     expect(back.agent_context).toBe("- Regla vieja.");
   });
 
+  it("una mejora de código aprobada queda «Falta programar» hasta que se marca como programada", async () => {
+    const [p] = await sql<Array<{ id: string }>>`
+      insert into lab_proposals (clinic_id, level, layer, title, why, change) values (${clinic.id}, 'B', 'herramienta', 'Validar fechas', 'x', ${sql.json({ text: "Validar en el servidor." })}) returning id`;
+    await expect(proposals.markImplemented(p.id, "test")).rejects.toThrow(/no está esperando/);
+    expect(await proposals.approveProposal(p.id, "test")).toMatch(/implementarla/);
+    expect((await proposals.getProposal(p.id))?.status).toBe("aprobada");
+    expect(await proposals.markImplemented(p.id, "test")).toMatch(/En Sofi/);
+    const done = await proposals.getProposal(p.id);
+    expect(done?.status).toBe("aplicada");
+    expect(done?.applied_at).not.toBeNull();
+    const [prompt] = await sql<Array<{ id: string }>>`select id from lab_proposals where layer = 'prompt' limit 1`;
+    await expect(proposals.markImplemented(prompt.id, "test")).rejects.toThrow(/código o configuración/);
+  });
+
   it("rechazar pide el motivo y lo guarda como criterio", async () => {
     const [p] = await sql<Array<{ id: string; title: string }>>`
       insert into lab_proposals (clinic_id, level, layer, title, why) values (${clinic.id}, 'A', 'prompt', 'Algo que no queremos', 'x') returning id, title`;
