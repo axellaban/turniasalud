@@ -59,28 +59,29 @@ export function aestheticPhrase(services: AestheticService[]): string {
 
 /**
  * La conversación de ejemplo de su página y de la vista previa de WhatsApp: una paciente que llega de un
- * anuncio y pregunta por su tratamiento principal. Sin precios ni promesas: la demo no los inventa.
+ * anuncio y pregunta por su tratamiento principal. Sin precios ni promesas: la demo no los inventa. Los horarios
+ * son de tarde: muchas clínicas estéticas abren después del mediodía.
  */
 export function aestheticExample(services: AestheticService[], professional: string, short = false): { paciente: string; agente: string } {
   const with_ = professional ? ` con ${professional}` : "";
   switch (services[0]?.key) {
     case "toxina":
-      return { paciente: "Hola! Vi el anuncio del botox, ¿cuánto sale y tienen turno?", agente: `¡Hola! Sí: tengo el martes a las 11${with_} para la evaluación y la aplicación. ¿Te lo reservo?` };
+      return { paciente: "Hola! Vi el anuncio del botox, ¿cuánto sale y tienen turno?", agente: `¡Hola! Sí: tengo el martes a las 17${with_} para la evaluación y la aplicación. ¿Te lo reservo?` };
     case "hialuronico":
-      return { paciente: "Hola! Quería info del relleno de labios, ¿tienen turno esta semana?", agente: `¡Hola! Sí: el jueves a las 17${with_}. Primero se evalúa tu caso. ¿Te lo reservo?` };
+      return { paciente: "Hola! Quería info del relleno de labios, ¿tienen turno esta semana?", agente: `¡Hola! Sí: el jueves a las 18${with_}. Primero se evalúa tu caso. ¿Te lo reservo?` };
     case "laser":
-      return { paciente: "Hola! ¿Cuánto sale la depilación láser de piernas?", agente: `¡Hola! Depende de la zona: en la primera sesión te evalúan. Tengo el sábado a las 10. ¿Te lo reservo?` };
+      return { paciente: "Hola! ¿Cuánto sale la depilación láser de piernas?", agente: `¡Hola! Depende de la zona: en la primera sesión te evalúan. Tengo el miércoles a las 16. ¿Te lo reservo?` };
     case "corporal":
       return { paciente: "Hola! Vi el anuncio de tratamientos corporales, ¿cómo es?", agente: `¡Hola! Empezamos con una evaluación${with_}: tengo el miércoles a las 18. ¿Te la reservo?` };
     default:
       return {
         paciente: "Hola! Quería hacerme una limpieza facial, ¿tienen turno?",
-        agente: short ? `¡Hola! Sí: el martes a las 11${with_}. ¿Te lo reservo?` : `¡Hola! Soy Sofi. Tengo el martes a las 11 o el jueves a las 17${with_}. ¿Cuál te queda mejor?`,
+        agente: short ? `¡Hola! Sí: el martes a las 17${with_}. ¿Te lo reservo?` : `¡Hola! Soy Sofi. Tengo el martes a las 17 o el jueves a las 18${with_}. ¿Cuál te queda mejor?`,
       };
   }
 }
 
 /** Lo que se le sugiere escribirle a Sofi en su demo: lo que preguntan las pacientes de un anuncio. */
 export function aestheticChatSuggestions(treatment: string): string[] {
-  return [treatment, "¿Duele? ¿Cuánto dura el efecto?", "¿Tienen algo para el sábado a la mañana?"];
+  return [treatment, "¿Duele? ¿Cuánto dura el efecto?", "¿Tienen turno esta semana a la tarde?"];
 }

@@ -224,10 +224,14 @@ describe("clínicas estéticas (02/12)", () => {
     expect(defaultTemplates("estetica")).toBe(DEFAULT_TEMPLATES_ESTETICA);
     expect(defaultTemplates()).toBe(DEFAULT_TEMPLATES);
     expect(Object.keys(DEFAULT_TEMPLATES_ESTETICA).sort()).toEqual([...TEMPLATE_KEYS].sort());
-    expect(renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_abridor, clinica, "")).toBe("Hola! ¿Hablo con Alma Estética Buenos Aires?");
+    // El saludo dice quién es y que no es un paciente; nombra la clínica sin lo que suma Google Maps.
+    const abridor = renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_abridor, clinica, "");
+    expect(abridor).toMatch(/^Hola! Soy Axel, de Turnia\. No es por un turno/);
+    expect(abridor).toContain("en Alma Estética Buenos Aires reciben");
+    expect(abridor).not.toContain("https://");
     // El Paso 2 ofrece armarla a pedido y no lleva link; la entrega sí.
     const permiso = renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_permiso, clinica, "https://x/p/alma-x2y");
-    expect(permiso).toContain("¿Te la armo con los tratamientos de Alma Estética Buenos Aires");
+    expect(permiso).toContain("¿Te armo una gratis con los tratamientos de Alma Estética Buenos Aires");
     expect(permiso).not.toContain("https://");
     expect(renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_entrega, clinica, "https://x/p/alma-x2y")).toContain("https://x/p/alma-x2y");
     // Lo guardado completa con los de fábrica del rubro.

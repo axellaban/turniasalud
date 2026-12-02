@@ -119,11 +119,18 @@ function Pantalla({ code, contar, lista, datos, ficha, reenvio, linea, ejemplos 
   const { mode, cambiarModo, lines, draft, setDraft, error, aviso, cerrada, connected, connecting, conversation, start, decir, send } = useCharlaDemo({
     agentName: AGENTE,
     pedirCredencial,
-    modoInicial: "voz",
+    // Versión C (02/12, src/lib/demo-version.ts): abre en el chat. La voz sigue arriba y se ofrece después.
+    modoInicial: "chat",
     conCierre: true,
   });
   const voz = mode === "voz";
   const enCharla = lines.length > 0;
+  // Después de dos respuestas de Sofi por chat, se le ofrece escucharla: la voz es el segundo «wow».
+  const ofrecerVoz = !voz && !cerrada && !pausada && lines.filter((l) => l.role === "agent").length >= 2;
+  const pasarAVoz = async () => {
+    if (connected) await conversation.endSession();
+    cambiarModo("voz", "sugerencia_voz");
+  };
   // Antes de hablar, la esfera ocupa la pantalla; en la llamada y después, deja lugar para lo de abajo.
   const compacta = enCharla || pausada || connected || cerrada;
   const estado = connecting ? "conectando" : connected ? (conversation.isSpeaking ? "habla" : "escucha") : "inactiva";
@@ -357,6 +364,18 @@ function Pantalla({ code, contar, lista, datos, ficha, reenvio, linea, ejemplos 
             {cerrada && <div className="mt-6">{cierre}</div>}
           </div>
           {avisos}
+          {ofrecerVoz && (
+            <div className="animar-aparecer flex shrink-0 items-center justify-center gap-2 pt-2 text-[13px] text-tinta" data-testid="ofrecer-voz">
+              <span>¿Querés escucharla? También atiende llamadas.</span>
+              <button
+                type="button"
+                onClick={pasarAVoz}
+                className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 font-medium text-brand-800 shadow-sm ring-1 ring-brand-950/10 hover:bg-brand-50"
+              >
+                <Microfono className="h-3.5 w-3.5" /> Probar por voz
+              </button>
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               if (!lista) {
