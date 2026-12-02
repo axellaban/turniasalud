@@ -135,6 +135,9 @@ describe.runIf(base)("demo de estética por código: WhatsApp aislado", () => {
   it("los datos editados se renuevan y el transporte nunca atiende una clínica real", async () => {
     await receive(request("fresh-code", "DEMO AUREA"));
     const old = await lib.activeWhatsappDemo(PHONE);
+    await sql`update demo_whatsapp_codes set code = 'botox' where outreach_id = ${second}`;
+    await receive(request("treatment-word", "botox"));
+    expect((await lib.activeWhatsappDemo(PHONE))!.clinic_id).toBe(old!.clinic_id);
     await sql`update sales_outreach set demo_info = 'Botox $190000. Horario: lunes a viernes de 14 a 20 h.' where id = ${first}`;
     await receive(request("refresh-profile", "Qué precio tiene?"));
     const fresh = await lib.activeWhatsappDemo(PHONE);
