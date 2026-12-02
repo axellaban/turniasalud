@@ -22,6 +22,8 @@ Cambios respecto del original, a propósito:
   para que ninguna herramienta la tome como instrucciones del proyecto. Se quitó su README de
   mantenimiento.
 
+`slop-monstruo` es de Axel ([axellaban/Slop-monstruo](https://github.com/axellaban/Slop-monstruo) `d27c4f9`, MIT, con el aviso de SlopMonster de Jack Roberts en `LICENSE`). Revisa textos en español buscando marcas de escritura de IA, y se activa con «pasalo por Slop Monstruo» o «humanizá esto». Se copió el 02/12/2026 sin la carpeta `.github/`, porque su workflow no corre desde una subcarpeta. El checker (`slop_monstruo.py`) usa solo la biblioteca estándar de Python. `segunda_pasada.py` llama a la CLI de la otra familia de modelos que esté instalada (`codex` o `claude`), con la suscripción y sin claves.
+
 Para actualizar una skill: volver a copiarla del repo de origen, revisar el diff y anotar el commit acá.
 
 Además, `qa-turnia` es propia del proyecto: el QA de producción (ver [`QA_TURNIA.md`](../../QA_TURNIA.md)).

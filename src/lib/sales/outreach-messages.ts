@@ -186,16 +186,16 @@ export const DEFAULT_TEMPLATES: Templates = {
   whatsapp_abridor: "Buenas! Hablo con la recepción de {destinatario}?",
   whatsapp_permiso:
     "Qué tal! Soy Axel. Sé que en recepción viven a mil con el WhatsApp, así que les armé gratis una ayudante virtual cargada con los datos de {destinatario}.\n\n" +
-    "Sirve para que conteste sola las preguntas repetidas de obras sociales, precios y horarios fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
-    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. ¿Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
+    "Sirve para que conteste sola las preguntas repetidas (si atienden tal obra social, cuánto sale, a qué hora abren) fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
+    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
   whatsapp_permiso_turno:
     "No, tranqui, no es por un turno! Soy Axel. Sé que en recepción viven a mil con el WhatsApp, así que les armé gratis una ayudante virtual cargada con los datos de {destinatario}.\n\n" +
-    "Contesta sola las preguntas repetidas de obras sociales, precios y horarios, también fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
-    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. ¿Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
+    "Contesta sola las preguntas repetidas (si atienden tal obra social, cuánto sale, a qué hora abren), también fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
+    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
   whatsapp_permiso_profesional:
     "Qué tal! Soy Axel. Te armé gratis una ayudante virtual para el WhatsApp del consultorio, cargada con tus datos.\n\n" +
-    "Contesta sola las preguntas repetidas de obras sociales, precios y horarios, también fuera de hora, y te rellena los huecos de turnos que se cancelan sobre la hora.\n\n" +
-    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. ¿Te paso el link por acá y la probás 20 segundos como si fueras un paciente?",
+    "Contesta sola las preguntas repetidas (si atienden tal obra social, cuánto sale, a qué hora abren), también fuera de hora, y te rellena los huecos de turnos que se cancelan sobre la hora.\n\n" +
+    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. Te paso el link por acá y la probás 20 segundos como si fueras un paciente?",
   whatsapp_entrega:
     "Acá tenés: {link}\n\n" +
     "Mandale un audio o escribile haciéndole alguna pregunta difícil como si fueras un paciente real!\n\n" +
@@ -210,7 +210,7 @@ export const DEFAULT_TEMPLATES: Templates = {
   whatsapp_sin_respuesta:
     "Buenas! Sé que en recepción no paran un segundo, así que te dejo directo acá la prueba que armé para {destinatario} por si querés chusmear en 20 segundos si cargué bien los datos: {link}",
   whatsapp_seguimiento:
-    "Buenas! ¿Cómo va? Che, te consulto rápido: ¿pudiste hacerle alguna pregunta difícil al link que te pasé ayer o mostrárselo a los doctores? Avisame si le pifié en alguna obra social así ya lo corrijo!",
+    "Buenas! Che, te consulto rápido: pudiste hacerle alguna pregunta difícil al link que te pasé ayer o mostrárselo a los doctores? Avisame si le pifié en alguna obra social así ya lo corrijo!",
   whatsapp_reenviable:
     "Buenas! Para no robarte más tiempo a vos en recepción, te dejo acá abajo un resumen cortito listo por si querés tocar \"Reenviar\" y pasárselo directo al WhatsApp de los doctores así lo evalúan ellos:" +
     MESSAGE_BREAK +
@@ -220,9 +220,9 @@ export const DEFAULT_TEMPLATES: Templates = {
   whatsapp_feedback_desconfianza:
     "Te entiendo, hacés bien en cuidarte con los links. No te mando nada más por acá. Si en algún momento te da curiosidad, te la muestro en una llamada de 5 minutos, sin tocar nada.",
   instagram:
-    "Hola {saludo}! Soy Axel, de Turnia. Armé una demo de Sofi con tu consultorio: contesta el WhatsApp cuando estás atendiendo o fuera de horario y da los turnos sola. ¿Te paso el link para probarla? Es un minuto.",
+    "Hola {saludo}! Soy Axel, de Turnia. Armé una demo de Sofi con tu consultorio: contesta el WhatsApp cuando estás atendiendo o fuera de horario y da los turnos sola. Te paso el link para probarla? Es un minuto.",
   llamada:
-    "Hola, ¿qué tal? ¿Es el consultorio de {destinatario}? Soy Axel, de Turnia. Le preparé una demo de una asistente que contesta el WhatsApp del consultorio y da turnos cuando nadie puede atender. ¿Me pasás un WhatsApp para mandársela? Si es el de {saludo}, mejor: así la prueba directo.",
+    "Hola, qué tal? Es el consultorio de {destinatario}? Soy Axel, de Turnia. Le preparé una demo de una asistente que contesta el WhatsApp del consultorio y da turnos cuando nadie puede atender. Me pasás un WhatsApp para mandársela? Si es el de {saludo}, mejor: así la prueba directo.",
 };
 
 /**
@@ -235,16 +235,16 @@ export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
   // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta de una palabra. «¿Hablo
   // con…?» sonaba a paciente (PLAN_PROSPECCION.md → «Cómo mejorar el WhatsApp en frío»).
   whatsapp_abridor:
-    "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por WhatsApp a la noche o el finde, ¿las contestan al otro día o alguien las mira antes?",
+    "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por WhatsApp a la noche o el finde, las contestan al otro día o alguien las mira antes?",
   whatsapp_permiso:
     "Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.\n\n" +
-    "¿Te armo una gratis con los de {consultorio} para que la pruebes como paciente? Me lleva 10 minutos.",
+    "Te armo una gratis con los de {consultorio} para que la pruebes como paciente? Me lleva 10 minutos.",
   whatsapp_permiso_turno:
     "No, tranqui, no es por un turno! Soy Axel: armo asistentes que contestan el WhatsApp de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.\n\n" +
-    "¿Te armo una gratis con los de {consultorio} para que la pruebes como paciente?",
+    "Te armo una gratis con los de {consultorio} para que la pruebes como paciente?",
   whatsapp_permiso_profesional:
     "Gracias! Armo asistentes que contestan las consultas del WhatsApp en segundos, también de noche y el finde, con tus tratamientos y precios, y dan el turno.\n\n" +
-    "¿Te armo una gratis para que la pruebes como paciente? Me lleva 10 minutos.",
+    "Te armo una gratis para que la pruebes como paciente? Me lleva 10 minutos.",
   whatsapp_entrega:
     "Lista! La armé con los tratamientos de {consultorio}: {link}\n\n" +
     "Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.",
@@ -255,7 +255,7 @@ export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
     "Todavía no! La armé con los datos públicos de la clínica para que la vean ustedes primero: {link}\n\n" +
     "Si responde bien, se la pasás a quien decide.",
   whatsapp_sin_respuesta: "Hola! Igual te la dejé armada con los tratamientos de {consultorio}, por si querés probarla como paciente: {link}",
-  whatsapp_seguimiento: "Hola! ¿Pudiste preguntarle algún precio a la asistente? Si le pifié en algún tratamiento, decime y lo corrijo.",
+  whatsapp_seguimiento: "Hola! Pudiste preguntarle algún precio a la asistente? Si le pifié en algo, avisame.",
   whatsapp_reenviable:
     "Hola! Te dejo abajo un resumen para reenviarle a quien decide en la clínica:" +
     MESSAGE_BREAK +
@@ -264,9 +264,9 @@ export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
   whatsapp_feedback_sistema: DEFAULT_TEMPLATES.whatsapp_feedback_sistema,
   whatsapp_feedback_desconfianza: DEFAULT_TEMPLATES.whatsapp_feedback_desconfianza,
   instagram:
-    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios, y dan el turno. ¿Te armo una gratis con los de {consultorio} para que la pruebes?",
+    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios, y dan el turno. Te armo una gratis con los de {consultorio} para que la pruebes?",
   llamada:
-    "Hola, ¿es {consultorio}? Soy Axel, de Turnia. Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios. ¿Me pasás el WhatsApp de quien decide para mandarle una prueba armada con su clínica?",
+    "Hola, es {consultorio}? Soy Axel, de Turnia. Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios. Me pasás el WhatsApp de quien decide para mandarle una prueba armada con su clínica?",
 };
 
 /** Los de fábrica del rubro. */
