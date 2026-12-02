@@ -8,6 +8,7 @@
 
 import { localDateKey, parseDateKey, timeToMinutes, zonedParts, zonedTimeToUtc } from "../time";
 import { pastAppointmentDate } from "../agent/past-date";
+import { OUTDATED_TOOL_MESSAGES } from "../agent/tool-messages";
 
 export type SimProfessional = { name: string; gender: "mujer" | "hombre" | null; weekdays: number[] };
 
@@ -80,6 +81,19 @@ const hours = (n: number) => `${n} ${n === 1 ? "hora" : "horas"}`;
  * recortar. Puro (salvo la memoria de turnos de la charla).
  */
 export function applyServerRules(tool: string, params: Record<string, unknown>, result: unknown, world: SimWorld, memory: SimMemory): unknown {
+  return withCurrentMessages(applyRules(tool, params, result, world, memory));
+}
+
+/** Un caso guardado puede traer el texto viejo de una herramienta: se cambia por el que dice hoy. Puro. */
+export function withCurrentMessages(result: unknown): unknown {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return result;
+  const r = result as Record<string, unknown>;
+  if (typeof r.mensaje !== "string") return result;
+  const hit = OUTDATED_TOOL_MESSAGES.find(([re]) => re.test(r.mensaje as string));
+  return hit ? { ...r, mensaje: hit[1] } : result;
+}
+
+function applyRules(tool: string, params: Record<string, unknown>, result: unknown, world: SimWorld, memory: SimMemory): unknown {
   const today = localDateKey(new Date(world.now), world.timeZone);
 
   // buscar_paciente: una fecha de turno pasada nunca encuentra nada (el servidor la rechaza).

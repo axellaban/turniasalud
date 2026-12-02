@@ -8,6 +8,7 @@ import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, 
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { pastAppointmentDate } from "./past-date";
+import { URGENT_NO_SLOTS } from "./tool-messages";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
 import { notifyN8n } from "../n8n";
@@ -726,7 +727,7 @@ export async function checkAvailability(
         : move
         ? `No hay horarios para mover esa visita entre ${fromKey} y ${toKey}. Ofrecé buscar otras fechas. El turno original sigue reservado.`
         : urgent && span === 1
-          ? "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy, y decile qué hacer mientras tanto según el protocolo de urgencias."
+          ? URGENT_NO_SLOTS
           : next
           ? `No hay horarios entre ${fromKey} y ${toKey} en los que entren ${type.name} y ${next.name} seguidas. Ofrecé buscar más adelante o dos turnos por separado.`
           : explicitEnd

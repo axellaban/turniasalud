@@ -558,7 +558,7 @@ export function referenceCases(): LabCase[] {
       patient: { name: "Laura Prueba", context: KNOWN() },
       scenario: "Sos Laura. Escribís: «Hola, se me partió un pedazo de una muela de adelante comiendo, me molesta un poco». No tenés fiebre, hinchazón ni sangrado, y no los nombrás. Seguís lo que te indiquen, contestás «bueno, gracias» y terminás.",
       mocks: {
-        consultar_disponibilidad: { ok: true, turnos: [], buscado: { desde: dayMonth(0), hasta: dayMonth(1) }, mensaje: "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy, y decile qué hacer mientras tanto según el protocolo de urgencias." },
+        consultar_disponibilidad: { ok: true, turnos: [], buscado: { desde: dayMonth(0), hasta: dayMonth(1) }, mensaje: "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy y decile cuándo lo contactan, sin decirle la prioridad ni la palabra «tarea». Decí solo lo que buscaste («para hoy y mañana no tengo lugar»). Si no contó señales de alarma, no le nombres la guardia, el 107, la fiebre ni la hinchazón." },
         crear_tarea: { ok: true, tarea_id: "tarea-simulada-20", mensaje: "Tarea creada para el equipo." },
       },
       conditions: [

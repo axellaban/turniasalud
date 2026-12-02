@@ -58,4 +58,11 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
     expect(r).toMatchObject({ encontrado: null, mensaje: expect.stringContaining("2026-12-01") });
     expect(pastAppointmentDate("2025-11-20", "2026-12-01").mensaje).toContain("2026-11-20".replace("2026", "2027"));
   });
+
+  it("cambia el texto viejo de una herramienta por el de hoy", () => {
+    const old = { ok: true, turnos: [], mensaje: "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy, y decile qué hacer mientras tanto según el protocolo de urgencias." };
+    const r = applyServerRules("consultar_disponibilidad", {}, old, world, new Map()) as { mensaje: string };
+    expect(r.mensaje).not.toContain("mientras tanto");
+    expect(r.mensaje).toContain("no le nombres la guardia");
+  });
 });
