@@ -2594,3 +2594,12 @@ alter table lab_access_tokens add column if not exists scope text not null defau
 -- graves). Las corridas anteriores las vuelve a puntuar rescoreHistory() (src/lib/lab/runs.ts), desde el cron,
 -- sin volver a evaluar nada: usa las notas y las condiciones guardadas.
 alter table lab_runs add column if not exists score_rule int;
+
+-- Sofi se publica sola con cada deploy de producción (2/12/2026). La huella de lo que quedó publicado en
+-- ElevenLabs (prompt con las mejoras aprobadas, herramientas y configuración del agente): si el código nuevo
+-- da otra, src/lib/agent/auto-publish.ts publica una vez y avisa. agent_publish_started_at evita que dos
+-- instancias publiquen a la vez; agent_publish_error queda a la vista en Panel → Sistema.
+alter table clinics add column if not exists agent_published_hash text;
+alter table clinics add column if not exists agent_published_at timestamptz;
+alter table clinics add column if not exists agent_publish_started_at timestamptz;
+alter table clinics add column if not exists agent_publish_error text;

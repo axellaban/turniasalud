@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { sql } from "../db";
 import { env } from "../env";
 import { agentVoiceId, elevenlabs } from "../elevenlabs";
@@ -242,6 +243,21 @@ function agentBody(clinic: Clinic, toolIds: string[], voiceId: string | null, ba
   };
 }
 
+/**
+ * La huella de lo que se publica en ElevenLabs para una clínica: el agente (prompt, LLM, voz, topes,
+ * transferencia) y las herramientas, sin los ids que asigna ElevenLabs. Si cambia el código, una mejora
+ * aprobada o la ficha, cambia la huella y Sofi se vuelve a publicar sola (src/lib/agent/auto-publish.ts).
+ */
+export function agentFingerprint(clinic: Clinic, voiceId: string | null, prompt: string, general: boolean): string {
+  const baseUrl = env.appUrl().replace(/\/$/, "");
+  const secret = env.agentToolsSecret();
+  const payload = {
+    agent: agentBody(clinic, [], voiceId, baseUrl, secret, general, prompt),
+    tools: TOOL_DEFINITIONS.map((def) => toolConfig(def, baseUrl, secret)),
+  };
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 16);
+}
+
 export async function setupAgent(clinic: Clinic): Promise<{ agentId: string; created: boolean; voiceId: string | null; toolIds: string[] }> {
   const baseUrl = env.appUrl().replace(/\/$/, "");
   const secret = env.agentToolsSecret();
@@ -281,8 +297,11 @@ export async function setupAgent(clinic: Clinic): Promise<{ agentId: string; cre
     agentId = res.agent_id;
     created = true;
   }
+  // Sin las mejoras aprobadas (no se pudieron leer) no se guarda la huella: el próximo control la vuelve a publicar.
+  const fingerprint = version ? agentFingerprint(clinic, voiceId, version.prompt, main.id === clinic.id) : null;
   await sql`
-    update clinics set elevenlabs_agent_id = ${agentId}, elevenlabs_voice_id = coalesce(${voiceId ?? null}, elevenlabs_voice_id)
+    update clinics set elevenlabs_agent_id = ${agentId}, elevenlabs_voice_id = coalesce(${voiceId ?? null}, elevenlabs_voice_id),
+      agent_published_hash = ${fingerprint}, agent_published_at = now(), agent_publish_started_at = null, agent_publish_error = null
     where id = ${clinic.id}`;
   if (version) {
     await recordPromptVersion(version).catch((e) =>

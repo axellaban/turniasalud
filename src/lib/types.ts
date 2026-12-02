@@ -36,6 +36,10 @@ export type Clinic = {
   retained_at: string | null;
   updated_at: string;
   context_revision: number;
+  /** Huella de lo publicado en ElevenLabs (ver src/lib/agent/auto-publish.ts). */
+  agent_published_hash?: string | null;
+  agent_published_at?: string | null;
+  agent_publish_error?: string | null;
   payment_methods: string | null;
   agent_context: string | null;
   /** Meses sin venir para que un paciente cuente como inactivo (campaña de reactivación). */
