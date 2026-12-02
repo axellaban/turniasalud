@@ -322,15 +322,16 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(row).toEqual({ opens: 2, opened: true });
     expect((await outreach.outreachEvents(lopez)).filter((e) => e.kind === "abrio")).toHaveLength(1);
 
-    // Una sola pantalla: la esfera que le pide que le hable, el chat arriba y la ficha de su consultorio
-    // abajo, armada sin web con su consultorio, su nombre y sus tratamientos.
+    // Una sola pantalla: abre en el chat (versión C, 02/12) con las sugerencias de su tratamiento como
+    // botones, la voz en el selector de arriba y la ficha de su consultorio abajo, armada sin web con su
+    // consultorio, su nombre y sus tratamientos.
     const page = (await import("@/app/(personal)/p/[code]/page")).default;
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ code: "lopez-j7k" }), searchParams: Promise.resolve({}) }));
-    expect(html).toContain("Hablame como si fueras un paciente");
+    expect(html).toContain("Escribile como si fueras un paciente");
+    expect(html).toContain("Hola, ¿atienden ortodoncia? Es para mi hija.");
+    expect(html).not.toContain("Tocá para hablar");
     // El logo lleva al inicio de la web.
     expect(html).toMatch(/<a aria-label="Turnia Salud, ir al inicio"[^>]*href="\/"/);
-    expect(html).toContain("(usá datos ficticios)");
-    expect(html).toContain("Tocá para hablar");
     expect(html).toContain('aria-label="Cómo querés probarla"');
     expect(html).toContain("La ficha de tu consultorio");
     expect(html).toContain("Consultorio Odontológico López");
@@ -443,7 +444,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(await mine()).toMatchObject({ person: "María Elvira López Sánchez", spoke: true });
     // Su página es una sola: después de hablar con Sofi, la vuelve a encontrar igual.
     const despues = renderToStaticMarkup(await page({ params: Promise.resolve({ code: "lopez-j7k" }), searchParams: Promise.resolve({}) }));
-    expect(despues).toContain("Hablame como si fueras un paciente");
+    expect(despues).toContain("Escribile como si fueras un paciente");
     expect(despues).toContain("La ficha de tu consultorio");
   }, 30000);
 

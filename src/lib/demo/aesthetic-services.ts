@@ -83,5 +83,5 @@ export function aestheticExample(services: AestheticService[], professional: str
 
 /** Lo que se le sugiere escribirle a Sofi en su demo: lo que preguntan las pacientes de un anuncio. */
 export function aestheticChatSuggestions(treatment: string): string[] {
-  return [treatment, "¿Duele? ¿Cuánto dura el efecto?", "¿Tienen algo para el sábado a la mañana?"];
+  return [treatment, "¿Duele? ¿Cuánto dura el efecto?", "¿Tienen turno esta semana a la tarde?"];
 }

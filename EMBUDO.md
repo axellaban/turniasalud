@@ -49,7 +49,8 @@ Los umbrales están en `scripts/embudo.mjs` (`ACTIVE_MIN_PATIENTS` y `ACTIVE_MIN
 | Versión | Hasta / desde | Pasos de la persona |
 | --- | --- | --- |
 | **A · Con «Probar la demo»** | Hasta el 07/11/2026, 12:30 (Argentina) | Visitó su `/p/<código>` → tocó «Probar la demo» → en otra pantalla eligió voz o chat → habló con Sofi |
-| **B · Pantalla única con la esfera** | Desde el 07/11/2026, 12:30 | Visitó → tocó la esfera (o mandó el primer mensaje), y eso ya empieza la charla → habló con Sofi |
+| **B · Pantalla única con la esfera** | Del 07/11/2026, 12:30, al 02/12/2026, 15:00 | Visitó → tocó la esfera (o mandó el primer mensaje), y eso ya empieza la charla → habló con Sofi |
+| **C · Abre en el chat** | Desde el 02/12/2026, 15:00 | Visitó → escribió (o tocó una sugerencia), y eso empieza la charla → habló con Sofi. La voz queda en el selector de arriba, y después de dos respuestas de Sofi aparece «¿Querés escucharla?» (`demo_mode_switched` con `where = sugerencia_voz`) |
 
 - **Qué se compara:** **visitaron → hablaron con Sofi**, de punta a punta. «Empezaron la demo» (`demo_started`, `demo_at` en la base) no significa lo mismo en las dos versiones: en A era tocar un botón y todavía faltaba la charla; en B ya es la charla. Sirve para ver **dónde** se pierde cada una (en A, entre el botón y la charla; en B, antes de tocar la esfera), no para compararlas entre sí.
 - **El corte:** es el deploy de #138. Se mergeó el 07/11 a las 12:26 y la primera visita con la pantalla nueva fue a las 12:32. Está en `src/lib/demo-version.ts` (`ESFERA_DESDE`) y en `scripts/embudo.mjs`: si se cambia, cambiarlo en los dos.
@@ -59,7 +60,12 @@ Los umbrales están en `scripts/embudo.mjs` (`ACTIVE_MIN_PATIENTS` y `ACTIVE_MIN
     - En el gráfico «Turnia · Demo personal: A contra B» del tablero «Turnia · Prospección», se cuenta por visita (sesión). Al 08/11: A, 23 visitas y 9 hablaron (39%); B, 5 visitas y 1 habló (20%).
   - **Base y Chapa:** a la versión de su primera apertura, que es la única que queda con fecha.
 - **Desde el 08/11, `personal_demo_viewed` y `demo_started` llevan `demo_version`** (`con_probar` o `esfera`), y lo mismo todo lo que haga después ese navegador, porque va como propiedad registrada. Para lo anterior se usa el corte.
-- **Para una versión C:** sumarla en `DEMO_VERSIONS` con su fecha, cambiar `DEMO_VERSION_ACTUAL` y agregar el tramo en `scripts/embudo.mjs`. Las versiones anteriores no se tocan.
+- **Versión C (02/12): por qué abre en el chat.**
+  - Con la esfera al frente, 14 de 22 que abrieron la demo no hicieron nada, y varios rechazaban el permiso del micrófono (`QA_TURNIA.md`, UX-001).
+  - La abre casi siempre la recepción, desde el celular y en el trabajo.
+  - El chat es lo mismo que van a ver sus pacientes por WhatsApp.
+  - El corte (`CHAT_DESDE`) es la hora aproximada del deploy. Los eventos llevan `demo_version` desde el navegador, así que solo afecta a la base.
+- **Para una versión D:** sumarla en `DEMO_VERSIONS` con su fecha, cambiar `DEMO_VERSION_ACTUAL` y agregar el tramo en `scripts/embudo.mjs` y en `src/lib/sales/metrics.ts`. Las versiones anteriores no se tocan.
 - **Cuidado al leerlo:** al 08/11, B tiene un día y 4 visitas. Con tan pocos casos, una persona más o menos cambia el porcentaje en 25 puntos. Mirar la comparación cuando B tenga al menos 15 a 20 visitas.
 
 ## Reglas de conteo

@@ -120,6 +120,8 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
   - La vista previa de WhatsApp dice «Sofi, contestando las consultas de tus anuncios».
   - Al cerrar, el botón es «Pasárselo a quien decide», en lugar de «a los doctores».
   - Sofi usa los «Datos para la demo» tal cual se cargaron. Lo que no figura ahí no lo inventa.
+  - Si ahí figura el horario («Horario: lunes a viernes de 14 a 20 h»), la agenda de la demo ofrece turnos en ese horario.
+  - Desde el 02/12 la demo abre en el chat, en los dos rubros (versión C de `EMBUDO.md`).
 - **Qué sigue siendo solo de odontólogos:**
   - **Follow-up, la cola de Chapa Labs y «Mandar audio»:** sus versiones y sus audios le hablan a la recepción del consultorio. En la pestaña de estética no aparecen los botones.
   - **`npm run embudo`:** sigue contando a todos juntos. Para separar el embudo, en PostHog cada evento `prospect_*` lleva `prospect_vertical`.
@@ -139,12 +141,14 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
 
 **Los pasos.** Los textos están en Mensajes y metas → Clínicas estéticas; acá, el resumen:
 
-1. **Paso 1, el saludo (sin link):** «Hola! ¿Hablo con {clínica}?». Confirma el número y, si contestan, habilita el link sin que WhatsApp bloquee la línea.
+1. **Paso 1, el saludo (sin link, desde el 02/12):** «Hola! Soy Axel, de Turnia. No es por un turno 🙂 Vi que en {clínica} reciben las consultas de pacientes por este WhatsApp. Una pregunta rápida: las que entran a la noche o el fin de semana, ¿las contestan al otro día o alguien las mira antes?».
+   - Dice quién es y que no es un paciente, y hace una pregunta que se contesta con una palabra (ver «Cómo mejorar el WhatsApp en frío»).
+   - Si viste su anuncio en la Biblioteca de Meta, nombralo antes de mandarlo («Vi el anuncio de botox de {clínica}…»).
 2. **Paso 2, cuando responden (sin link):**
-   - Vi que hacen anuncios que llevan a este WhatsApp.
-   - La mayoría de esas consultas preguntan precio, y si no les contestan en minutos le escriben a la clínica de al lado.
-   - Armo asistentes que contestan en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.
-   - «¿Te la armo con los tratamientos de {clínica} para que la pruebes como si fueras una paciente? Es gratis y me lleva 10 minutos.»
+   - «Gracias por contarme! Te pregunto porque en estética la mayoría de las consultas que llegan por anuncio preguntan precio y, si nadie contesta en unos minutos, le escriben a la clínica de al lado.»
+   - «Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.»
+   - «¿Te armo una gratis con los tratamientos de {clínica} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.»
+   - Si contesta la dueña o la médica, va la versión «si contesta el profesional».
 3. **Si dice que sí (hasta 30 minutos):**
    - Abrís su ficha y cargás en «Datos para la demo» 5 a 10 tratamientos con precio, los horarios y las formas de pago. Lo sacás de su web, de los destacados de Instagram o de su lista de precios. Si no publican precios, se le pregunta: «¿me pasás 3 o 4 precios de lo que más te consultan?».
    - En «Especialidad» van sus tratamientos («botox, labios, láser»): arman los turnos de su demo.
