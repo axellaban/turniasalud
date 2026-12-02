@@ -120,7 +120,7 @@ describe.runIf(base)("prospección por rubro", () => {
     expect(clinicas).toContain("Alma Estética Buenos Aires");
     expect(clinicas).not.toContain("Myriam Moreta");
     // El saludo de estética, honesto y con el nombre de la clínica sin lo que suma Google Maps.
-    expect(clinicas).toContain(encodeURIComponent("Hola! Soy Axel, de Turnia. No es por un turno 🙂 Vi que en Alma Estética Buenos Aires reciben"));
+    expect(clinicas).toContain(encodeURIComponent("Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para Alma Estética Buenos Aires:"));
     expect(clinicas).toContain("/panel/prospeccion/importar?rubro=estetica");
 
     const alma = await id("alma-x2y");

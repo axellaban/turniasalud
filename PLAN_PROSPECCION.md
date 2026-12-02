@@ -141,27 +141,17 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
 
 **Los pasos.** Los textos están en Mensajes y metas → Clínicas estéticas; acá, el resumen:
 
-1. **Paso 1, el saludo (sin link, desde el 02/12):** «Hola! Soy Axel, de Turnia. No es por un turno 🙂 Vi que en {clínica} reciben las consultas de pacientes por este WhatsApp. Una pregunta rápida: las que entran a la noche o el fin de semana, ¿las contestan al otro día o alguien las mira antes?».
-   - Dice quién es y que no es un paciente, y hace una pregunta que se contesta con una palabra (ver «Cómo mejorar el WhatsApp en frío»).
-   - Si viste su anuncio en la Biblioteca de Meta, nombralo antes de mandarlo («Vi el anuncio de botox de {clínica}…»).
-2. **Paso 2, cuando responden (sin link):**
-   - «Gracias por contarme! Te pregunto porque un estudio de Harvard Business Review, con más de un millón de consultas, mostró que las que se responden dentro de la primera hora tienen casi 7 veces más chances de avanzar que las que se responden después.»
-   - «Armo asistentes que contestan las consultas de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno: así cada consulta que llega por el anuncio entra en esa primera hora.»
-   - **El dato, en positivo (pedido de Axel, 02/12):**
-     - **Fuente:** [Oldroyd, McElheran y Elkington, «The Short Life of Online Sales Leads»](https://hbr.org/2011/03/the-short-life-of-online-sales-leads), Harvard Business Review, 2011: 1,25 millones de consultas de 42 empresas.
-     - **Lo que encontró:** quien intentó contactar dentro de la primera hora tuvo casi 7 veces más chances de tener una conversación real con quien decide que quien esperó una hora más, y más de 60 veces más que quien tardó 24 horas o más.
-     - **Lo que no mide:** turnos. Por eso el mensaje dice «avanzar» y no «agendar».
-     - **Lo que no se usa:** los números de blogs de med spas («sin respuesta en 5 minutos se pierde el 80 %»), que no citan fuente.
-   - «¿Te armo una gratis con los tratamientos de {clínica} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.»
+1. **Paso 1, el saludo (sin link):** «Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {clínica}: las consultas que entran por WhatsApp a la noche o el finde, ¿las contestan al otro día o alguien las mira antes?».
+   - Dice quién es y que no es un paciente, y hace una pregunta de una palabra (ver «Cómo mejorar el WhatsApp en frío»).
+   - Si viste su anuncio en la Biblioteca de Meta, nombralo.
+2. **Paso 2, cuando responden (sin link):** «Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno. ¿Te armo una gratis con los de {clínica} para que la pruebes como paciente? Me lleva 10 minutos.»
    - Si contesta la dueña o la médica, va la versión «si contesta el profesional».
+   - **Sin datos de estudios en el mensaje** (decisión de Axel, 02/12): corto y directo.
 3. **Si dice que sí (hasta 30 minutos):**
    - Abrís su ficha y cargás en «Datos para la demo» 5 a 10 tratamientos con precio, los horarios y las formas de pago. Lo sacás de su web, de los destacados de Instagram o de su lista de precios. Si no publican precios, se le pregunta: «¿me pasás 3 o 4 precios de lo que más te consultan?».
    - En «Especialidad» van sus tratamientos («botox, labios, láser»): arman los turnos de su demo.
    - Mientras no estén cargados, la ficha avisa antes del link.
-4. **Paso 3, la entrega:**
-   - «Lista! La armé con los tratamientos de {clínica}: {link}».
-   - Que le escriba como una paciente que viene del anuncio: un precio, si duele, qué día hay turno.
-   - Que se la pase a quien decide.
+4. **Paso 3, la entrega:** «Lista! La armé con los tratamientos de {clínica}: {link}. Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.»
 5. **Seguimiento 1:** si no contestó el Paso 2 en 24 horas, va el link igual, armado con lo que se encontró. Lo de siempre: es uno de los tres mensajes.
 6. **Seguimientos 2 y 3:**
    - Al día hábil siguiente: «¿pudiste preguntarle algún precio?».
@@ -183,6 +173,11 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
 
 ### Qué queda
 
+- **La demo de estética por WhatsApp (02/12, en armado con otra IA):**
+  - Una Sofi de clínicas estéticas en un WhatsApp propio.
+  - La clínica le escribe con su palabra clave y se activa la demo con su base de conocimiento: la de «Datos para la demo» y la ficha.
+  - Cuando esté, `{link}` de los mensajes de estética pasa a ser el link de WhatsApp con la palabra clave escrita (`wa.me/<número>?text=<palabra clave>`). Los textos ya están escritos para que sirvan con la página o con el WhatsApp.
+  - Falta definir el número y cómo se arma la palabra clave de cada clínica.
 - **Integración con AgendaPro:** 22 de las 100 lo usan. Sin integración, Sofi da turnos en los horarios que se le reserven (lo mismo que se dice de Doctoralia y Dentalink).
 - **Follow-up y «Mandar audio» para estética:** versiones y audios propios del rubro, para operarla también desde Chapa Labs (`/prospecting/turnia`).
 - **`npm run embudo` por rubro.**
@@ -290,7 +285,6 @@ Una revisión de la secuencia actual con los números que hay y con lo que dicen
 5. **Contestar en minutos a quien responde:**
    - **El dato:** quien intenta contactar dentro de la primera hora tiene casi 7 veces más chances de tener una conversación real con quien decide ([Harvard Business Review, 2011](https://hbr.org/2011/03/the-short-life-of-online-sales-leads), 1,25 millones de consultas). Otro estudio, citado por [Sopro](https://sopro.io/resources/blog/why-your-lead-response-times-could-be-killing-your-sales/), lo lleva a 21 veces entre 5 y 30 minutos.
    - **En la práctica:** la lectura de WhatsApp es diaria, así que mandá en tandas cuando puedas mirar el teléfono las 2 horas siguientes.
-   - **El mismo dato es el gancho para las clínicas,** dicho en positivo: «las consultas que se responden en la primera hora tienen casi 7 veces más chances de avanzar».
 6. **Un audio corto después de la primera respuesta:** 15 a 20 segundos, con su nombre. Es lo más difícil de confundir con un envío masivo. Hoy el audio va recién en el Seguimiento 2.
 7. **Cuidar el número:**
    - **Volumen:** no más de 20 a 25 chats nuevos por día y por línea.
