@@ -17,7 +17,15 @@ import { mensajeDesdeDemo } from "@/lib/sales/contacto-axel";
 // La demo se arma al tocar la esfera, con los datos de su consultorio (tarda un segundo).
 
 type Datos = { nombre: string; direccion: string | null; especialidad: string; profesional: string; servicios: string | null };
-export type FichaPersonal = { consultorio: string; profesional: string; direccion: string | null; turnos: string[] };
+export type FichaPersonal = {
+  consultorio: string;
+  /** Vacío si no se sabe quién atiende (en las clínicas estéticas suele figurar solo la clínica). */
+  profesional: string;
+  direccion: string | null;
+  turnos: string[];
+  /** Clínica estética (02/12): cambia «consultorio» por «clínica» y a quién se le reenvía. */
+  estetica?: boolean;
+};
 
 const AGENTE = "Sofi";
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -140,10 +148,16 @@ function Pantalla({ code, contar, lista, datos, ficha, reenvio, linea, ejemplos 
   const cierre = (
     <div className="animar-aparecer mx-auto max-w-sm text-center">
       <p className="text-balance text-[18px] font-medium leading-snug text-brand-950">
-        Si ves que responde bien, reenviáselo a los doctores: a ellos les rellena solos los huecos de turnos que se cancelan sobre la hora.
+        {ficha.estetica
+          ? "Si ves que responde bien, pasáselo a quien decide en la clínica: contesta en segundos las consultas que llegan de los anuncios, también de noche."
+          : "Si ves que responde bien, reenviáselo a los doctores: a ellos les rellena solos los huecos de turnos que se cancelan sobre la hora."}
       </p>
-      <BotonReenviar texto={reenvio} donde="cierre" codigo={codigo} className="mt-4" />
-      <p className="mt-5 text-sm text-tinta">¿Le encontraste algún error o lo quieren ver con sus horarios y obras sociales? En 15 minutos lo dejamos andando, sin costo.</p>
+      <BotonReenviar texto={reenvio} donde="cierre" codigo={codigo} className="mt-4" etiqueta={ficha.estetica ? "Pasárselo a quien decide" : undefined} />
+      <p className="mt-5 text-sm text-tinta">
+        {ficha.estetica
+          ? "¿Le encontraste algún error o la quieren ver con sus precios y su agenda? En 15 minutos la dejamos andando, sin costo."
+          : "¿Le encontraste algún error o lo quieren ver con sus horarios y obras sociales? En 15 minutos lo dejamos andando, sin costo."}
+      </p>
       <BotonAxel variante="secundario" numero={linea} texto={mensajeDesdeDemo({ consultorio: ficha.consultorio, probo: true })} donde="cierre" codigo={codigo} className="mt-2" />
     </div>
   );
@@ -390,10 +404,10 @@ function Pantalla({ code, contar, lista, datos, ficha, reenvio, linea, ejemplos 
           className="mx-auto flex w-full max-w-[320px] items-center gap-2.5 rounded-xl bg-white/80 px-3 py-2 text-left shadow-[0_6px_24px_rgb(8_24_63/0.07)] ring-1 ring-brand-950/10 backdrop-blur transition-colors hover:bg-white"
         >
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">
-            <Icono nombre="diente" className="h-4 w-4" />
+            <Icono nombre={ficha.estetica ? "piel" : "diente"} className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[11px] leading-tight text-tinta">La ficha de tu consultorio</span>
+            <span className="block text-[11px] leading-tight text-tinta">{ficha.estetica ? "La ficha de tu clínica" : "La ficha de tu consultorio"}</span>
             <span className="block truncate text-[13px] font-semibold leading-tight text-brand-950">{ficha.consultorio}</span>
           </span>
           <Chevron className="h-3.5 w-3.5 shrink-0 rotate-180 text-brand-900/50" />
@@ -411,7 +425,7 @@ function Pantalla({ code, contar, lista, datos, ficha, reenvio, linea, ejemplos 
           <div className="mt-2 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 id="ficha-titulo" className="text-xs font-medium text-tinta">
-                La ficha de tu consultorio
+                {ficha.estetica ? "La ficha de tu clínica" : "La ficha de tu consultorio"}
               </h2>
               <p className="mt-0.5 text-lg font-semibold leading-snug text-brand-950">{ficha.consultorio}</p>
             </div>
@@ -427,9 +441,9 @@ function Pantalla({ code, contar, lista, datos, ficha, reenvio, linea, ejemplos 
             </button>
           </div>
           <dl className="mt-4 space-y-3 text-sm">
-            <Dato titulo="Profesional">{ficha.profesional}</Dato>
+            {ficha.profesional && <Dato titulo="Profesional">{ficha.profesional}</Dato>}
             {ficha.direccion && <Dato titulo="Dirección">{ficha.direccion}</Dato>}
-            <Dato titulo="Especialidad">Odontología</Dato>
+            <Dato titulo="Especialidad">{datos.especialidad}</Dato>
             <div>
               <dt className="text-xs text-brand-900/65">Turnos que puede dar</dt>
               <dd className="mt-1.5 flex flex-wrap gap-1.5">

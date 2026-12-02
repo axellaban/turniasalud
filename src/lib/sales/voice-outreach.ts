@@ -109,8 +109,10 @@ const groupFilter = (g: VoiceGroup) =>
   : sql`o.opened_at is null and o.demo_at is null and not ${conversoSql()}`;
 
 /** Tiene celular y no pidió la baja: lo mínimo para escribirle por WhatsApp. */
+// Solo odontólogos: los textos y los audios de esta herramienta le hablan a la recepción del consultorio.
+// Las clínicas estéticas (02/12) se escriben desde Panel → Prospección → Clínicas estéticas.
 const reachable = () => sql`
-  o.phone is not null and o.phone_kind is distinct from 'fijo'
+  o.vertical = 'odontologia' and o.phone is not null and o.phone_kind is distinct from 'fijo'
   and not exists (select 1 from sales_suppressions s where s.phone = o.phone)`;
 
 /** Su última respuesta fue un «no, gracias» (va a la etapa de quienes dijeron que no). */
@@ -713,7 +715,7 @@ export async function sendVoiceTest(noteId: string | null, rawPhone: string, tex
 async function panelMessage(person: OutreachPerson, group?: VoiceGroup): Promise<string> {
   const key = group && !isFollowupGroup(group) ? VOICE_PANEL_TEMPLATES[group][0] : whatsappTemplateKey(person);
   if (!key) return "";
-  const { templates } = await outreachSettings();
+  const { templates } = await outreachSettings(person.vertical);
   return renderTemplate(templates[key], person, outreachDemoUrl(person.code)).trim();
 }
 
@@ -731,7 +733,7 @@ export async function sendVoiceToProspect(noteId: string | null, outreachId: str
   if (noteId && !note) throw new OutreachError("No encontramos ese audio.");
   if (!/^[0-9a-f-]{36}$/i.test(outreachId)) throw new OutreachError("No encontramos ese contacto.");
   const [person] = await sql<Array<OutreachPerson & { id: string; ok: boolean; demo_at: string | null; whatsapp_unavailable: boolean }>>`
-    select o.id, o.code, o.name, o.greeting, o.title, o.business_name, o.zone, o.address, o.specialty, o.phone, o.phone_kind,
+    select o.id, o.code, o.name, o.greeting, o.title, o.business_name, o.zone, o.address, o.specialty, o.phone, o.phone_kind, o.vertical,
       o.instagram, o.website, o.touches, o.greeted_at, o.permission_at, o.demo_at, ${eligible(group)} as ok,
       ${group ? recentlyUnavailable() : sql`false`} as whatsapp_unavailable
     from sales_outreach o where o.id = ${outreachId}`;

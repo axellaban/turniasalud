@@ -12,10 +12,12 @@ import {
   outreachQueue,
   outreachSettings,
   outreachStats,
+  outreachVerticalCounts,
   outreachZones,
   todayKey,
   type OutreachView,
 } from "@/lib/sales/outreach";
+import { VERTICALS, VERTICAL_LABEL, isVertical, type Vertical } from "@/lib/sales/outreach-messages";
 import { CollapsibleSection } from "./collapsible-section";
 import { FOLD_COOKIE, parseFolds } from "./folds";
 import { OutreachRow, awaitingPitch } from "./outreach-row";
@@ -23,6 +25,20 @@ import { OutreachRow, awaitingPitch } from "./outreach-row";
 export const metadata: Metadata = { title: "Prospección · Panel" };
 
 const VIEWS: OutreachView[] = ["hoy", "seguimientos", "interesados", "todos"];
+
+/** Qué se le dice a cada rubro arriba de la página y cuando no hay nadie. */
+const VERTICAL_COPY: Record<Vertical, { description: string; empty: string; who: string }> = {
+  odontologia: {
+    description: "Odontólogos de Mar del Plata y Miramar, cada uno con su demo armada. Le escribís a la recepción del consultorio, de a uno, desde tu WhatsApp.",
+    empty: "Importá la lista de odontólogos (CSV o celdas de Excel). Cada persona queda con su link de demo, su mensaje armado y el seguimiento programado.",
+    who: "odontólogos",
+  },
+  estetica: {
+    description: "Clínicas estéticas que pagan anuncios. La demo va a pedido: cuando dicen que sí, cargás sus tratamientos y precios en «Datos para la demo» y recién ahí mandás el link.",
+    empty: "Importá la lista de clínicas estéticas eligiendo el rubro «Clínicas estéticas» (o con la columna «rubro»). Cada clínica queda con su link de demo y su mensaje armado.",
+    who: "clínicas",
+  },
+};
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)} %` : "—");
 const safeDecode = (v: string | undefined) => {
@@ -39,19 +55,28 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
   after(() => ensureDemoPreviews());
   const params = await searchParams;
   const view = (VIEWS as string[]).includes(one(params.vista) ?? "") ? (one(params.vista) as OutreachView) : "hoy";
-  const filter = { zone: one(params.zona) ?? null, q: one(params.q) ?? null, channel: one(params.canal) ?? null, status: one(params.estado) ?? null };
+  const rubro = one(params.rubro);
+  const vertical: Vertical = isVertical(rubro) ? rubro : "odontologia";
+  const copy = VERTICAL_COPY[vertical];
+  const filter = { vertical, zone: one(params.zona) ?? null, q: one(params.q) ?? null, channel: one(params.canal) ?? null, status: one(params.estado) ?? null };
   const page = Math.max(1, Number(one(params.p)) || 1);
   const more = Number(one(params.mas)) || 0;
   const today = todayKey();
 
-  const [settings, stats, zones, cookieStore] = await Promise.all([outreachSettings(), outreachStats(), outreachZones(), cookies()]);
+  const [settings, stats, zones, counts, cookieStore] = await Promise.all([
+    outreachSettings(vertical),
+    outreachStats(vertical),
+    outreachZones(vertical),
+    outreachVerticalCounts(),
+    cookies(),
+  ]);
   const folds = parseFolds(safeDecode(cookieStore.get(FOLD_COOKIE)?.value));
   const remaining = Math.max(0, settings.daily_goal - stats.today_new) + more;
   const queue = view === "hoy" ? await outreachQueue(filter, remaining) : null;
   const list = view === "hoy" ? null : await listOutreach({ view, ...filter, page });
   const query = (extra: Record<string, string | number | null | undefined>) => {
     const out = new URLSearchParams();
-    for (const [k, v] of Object.entries({ vista: view === "hoy" ? null : view, zona: filter.zone, q: filter.q, canal: filter.channel, estado: filter.status, ...extra })) {
+    for (const [k, v] of Object.entries({ rubro: vertical === "odontologia" ? null : vertical, vista: view === "hoy" ? null : view, zona: filter.zone, q: filter.q, canal: filter.channel, estado: filter.status, ...extra })) {
       if (v !== null && v !== undefined && v !== "") out.set(k, String(v));
     }
     const s = out.toString();
@@ -62,24 +87,31 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
   const due = queue ? queue.followups.filter((p) => !awaitingPitch(p)) : [];
   const engaged = due.filter((p) => p.opened_at || p.demo_at).length;
   const row = (p: Parameters<typeof OutreachRow>[0]["p"]) => <OutreachRow key={p.id} p={p} templates={settings.templates} link={outreachDemoUrl(p.code)} today={today} />;
+  const rubroHref = (v: Vertical) => (v === "odontologia" ? "/panel/prospeccion" : `/panel/prospeccion?rubro=${v}`);
+  const withRubro = (path: string) => (vertical === "odontologia" ? path : `${path}?rubro=${vertical}`);
 
   return (
     <>
       <PageHeader
         title="Prospección"
-        description="Odontólogos de Mar del Plata y Miramar, cada uno con su demo armada. Le escribís a la recepción del consultorio, de a uno, desde tu WhatsApp."
+        description={copy.description}
         actions={
           <>
-            <Link href="/panel/follow-up" className={secondaryButtonClass}>
-              Follow-up
-            </Link>
-            <Link href="/panel/prospeccion/audio" className={secondaryButtonClass}>
-              Mandar audio
-            </Link>
-            <Link href="/panel/prospeccion/mensajes" className={secondaryButtonClass}>
+            {/* Follow-up y los audios son de los odontólogos: sus textos le hablan a la recepción del consultorio. */}
+            {vertical === "odontologia" && (
+              <>
+                <Link href="/panel/follow-up" className={secondaryButtonClass}>
+                  Follow-up
+                </Link>
+                <Link href="/panel/prospeccion/audio" className={secondaryButtonClass}>
+                  Mandar audio
+                </Link>
+              </>
+            )}
+            <Link href={withRubro("/panel/prospeccion/mensajes")} className={secondaryButtonClass}>
               Mensajes y metas
             </Link>
-            <Link href="/panel/prospeccion/importar" className={secondaryButtonClass}>
+            <Link href={withRubro("/panel/prospeccion/importar")} className={secondaryButtonClass}>
               Importar lista
             </Link>
             <Link href="/panel/prospeccion/planilla" className={secondaryButtonClass}>
@@ -89,13 +121,28 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
         }
       />
 
+      {/* El rubro va primero: cada uno tiene su cola, sus números, sus metas y sus mensajes. */}
+      <nav aria-label="Rubro" className="mb-5 flex flex-wrap gap-2" data-testid="prospeccion-rubros">
+        {VERTICALS.map((v) => (
+          <Link
+            key={v}
+            href={rubroHref(v)}
+            aria-current={v === vertical ? "page" : undefined}
+            data-rubro={v}
+            className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
+              v === vertical ? "border-brand-900 bg-brand-900 text-white" : "border-brand-900/15 bg-white text-brand-950 hover:border-brand-900/40"
+            }`}
+          >
+            {VERTICAL_LABEL[v]} <span className={v === vertical ? "text-white/70" : "text-brand-900/55"}>({counts[v]})</span>
+          </Link>
+        ))}
+      </nav>
+
       {stats.total === 0 ? (
         <Card>
           <h2 className="font-display text-xl text-brand-950">Todavía no hay a quién escribirle</h2>
-          <p className="mt-2 max-w-2xl text-sm text-brand-900/75">
-            Importá la lista de odontólogos (CSV o celdas de Excel). Cada persona queda con su link de demo, su mensaje armado y el seguimiento programado.
-          </p>
-          <Link href="/panel/prospeccion/importar" className={`${buttonClass} mt-4`}>
+          <p className="mt-2 max-w-2xl text-sm text-brand-900/75">{copy.empty}</p>
+          <Link href={withRubro("/panel/prospeccion/importar")} className={`${buttonClass} mt-4`}>
             Importar la lista
           </Link>
         </Card>
@@ -120,6 +167,7 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
 
           <form className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end" action="/panel/prospeccion">
             {view !== "hoy" && <input type="hidden" name="vista" value={view} />}
+            {vertical !== "odontologia" && <input type="hidden" name="rubro" value={vertical} />}
             <label className="text-sm">
               <span className="sr-only">Zona</span>
               <select name="zona" defaultValue={filter.zone ?? ""} className={`${inputClass} sm:w-auto`}>
@@ -165,7 +213,7 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
               </label>
               <button className={secondaryButtonClass}>Filtrar</button>
               {(filter.zone || filter.q || filter.channel || filter.status) && (
-                <Link href={view === "hoy" ? "/panel/prospeccion" : `/panel/prospeccion?vista=${view}`} className={ghostButtonClass}>
+                <Link href={query({ zona: null, q: null, canal: null, estado: null, p: null })} className={ghostButtonClass}>
                   Limpiar
                 </Link>
               )}
@@ -217,7 +265,7 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
                 {queue.fresh.length > 0 ? (
                   <ul className="mt-2 divide-y divide-brand-900/5">{queue.fresh.map(row)}</ul>
                 ) : stats.pending === 0 ? (
-                  <Empty>No queda nadie con celular por contactar con este filtro. Importá más odontólogos o cargale un celular a alguien desde «Todos».</Empty>
+                  <Empty>No queda nadie con celular por contactar con este filtro. Importá más {copy.who} o cargale un celular a alguien desde «Todos».</Empty>
                 ) : (
                   <div className="mt-4 rounded-xl bg-brand-50/70 p-4 text-sm text-brand-950">
                     <p className="font-semibold">Meta de hoy cumplida.</p>

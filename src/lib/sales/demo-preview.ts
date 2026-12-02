@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "@/lib/db";
+import { aestheticDemoServices, aestheticExample } from "@/lib/demo/aesthetic-services";
 import { demoExample, dentalServices } from "@/lib/demo/dental-services";
 import { imagenPagina } from "@/lib/og";
 import type { PublicOutreach } from "./outreach";
@@ -14,15 +15,27 @@ import { ofBusiness, withArticle } from "./outreach-messages";
 /** Cambialo cuando cambie el dibujo (src/lib/og.tsx o el ejemplo del chat): se rearman todas. */
 const DISENO = "2026-10-29-jpeg";
 
-type Datos = Pick<PublicOutreach, "name" | "title" | "business_name" | "specialty">;
+type Datos = Pick<PublicOutreach, "name" | "title" | "business_name" | "specialty"> & { vertical?: PublicOutreach["vertical"] };
 type Fila = Datos & { id: string; code: string; version: string | null };
 
 /** Cambia cuando cambian los datos que muestra: va en la dirección de la imagen. */
 export function demoPreviewVersion(p: Datos): string {
-  return createHash("sha256").update(JSON.stringify([DISENO, p.name, p.title, p.business_name, p.specialty])).digest("hex").slice(0, 12);
+  // El rubro entra solo si no es odontología: así no cambian (ni se rearman) las de los odontólogos.
+  const datos = [DISENO, p.name, p.title, p.business_name, p.specialty, ...(p.vertical && p.vertical !== "odontologia" ? [p.vertical] : [])];
+  return createHash("sha256").update(JSON.stringify(datos)).digest("hex").slice(0, 12);
 }
 
 async function render(p: Datos): Promise<Buffer> {
+  if (p.vertical === "estetica") {
+    const clinica = p.business_name.split(/\s+[|–-]\s+/)[0].trim() || p.name;
+    const image = await imagenPagina({
+      eyebrow: `Demo para ${clinica}`,
+      titulo: "Sofi, contestando las consultas de tus anuncios",
+      chat: aestheticExample(aestheticDemoServices(p.specialty), p.title ? withArticle(p.title, p.name) : "", true),
+      nombreChat: clinica,
+    });
+    return Buffer.from(await image.arrayBuffer());
+  }
   const consultorio = p.business_name || `Consultorio de ${p.name}`;
   const image = await imagenPagina({
     eyebrow: `Demo para ${consultorio}`,
@@ -48,7 +61,7 @@ async function build(p: Fila): Promise<Buffer> {
 export async function demoPreviewImage(code: string): Promise<{ image: Buffer; fresh: boolean } | null> {
   if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(code)) return null;
   const [p] = await sql<Array<Fila & { image: Buffer | null }>>`
-    select o.id, o.code, o.name, o.title, o.business_name, o.specialty, v.version, v.image
+    select o.id, o.code, o.name, o.title, o.business_name, o.specialty, o.vertical, v.version, v.image
     from sales_outreach o left join sales_outreach_previews v on v.outreach_id = o.id where o.code = ${code}`;
   if (!p) return null;
   if (p.image) return { image: p.image, fresh: p.version === demoPreviewVersion(p) };
@@ -65,7 +78,7 @@ export async function ensureDemoPreviews(codes?: string[], { budgetMs = 40_000 }
   let built = 0;
   try {
     const rows = await sql<Fila[]>`
-      select o.id, o.code, o.name, o.title, o.business_name, o.specialty, v.version
+      select o.id, o.code, o.name, o.title, o.business_name, o.specialty, o.vertical, v.version
       from sales_outreach o left join sales_outreach_previews v on v.outreach_id = o.id
       ${codes ? sql`where o.code in ${sql(codes)}` : sql``}
       order by o.created_at, o.code`;

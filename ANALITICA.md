@@ -31,7 +31,7 @@ Proyecto: **Turnia Salud** en PostHog US Cloud (project id 518346). El token (`p
 
 | Cuándo | Propiedades |
 | --- | --- |
-| Siempre | `prospect_priority`, `prospect_zone`, `prospect_specialty`, `prospect_phone_kind` (`movil`, `consultorio`, `fijo`), `prospect_status`, `prospect_touches` |
+| Siempre | `prospect_priority`, `prospect_zone`, `prospect_specialty`, `prospect_phone_kind` (`movil`, `consultorio`, `fijo`), `prospect_status`, `prospect_touches`, `prospect_vertical` (`odontologia` o `estetica`, desde el 02/12; también va en cada evento `prospect_*`: para ver el embudo de un rubro, filtrar por ella) |
 | Solo la primera vez | `prospect_code` |
 
 **Super propiedades del navegador**:

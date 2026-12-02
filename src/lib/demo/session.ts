@@ -290,14 +290,21 @@ export async function analyzeDemo(sessionId: string): Promise<void> {
   if (!(await stillActive())) return;
   try {
     // Sin web no hay nada que leer: la ficha sale del nombre del consultorio.
+    // Si viene del link de su demo (/p/<código>), lo que se cargó a pedido en su ficha (tratamientos, precios).
+    const [ficha] = session.manual_name && session.outreach_code
+      ? await sql<Array<{ demo_info: string }>>`select demo_info from sales_outreach where code = ${session.outreach_code}`
+      : [];
     const manual = session.manual_name
-      ? manualProfile({
-          nombre: session.manual_name,
-          direccion: session.manual_address,
-          especialidad: session.manual_specialty,
-          profesional: session.manual_professional,
-          servicios: session.manual_services,
-        })
+      ? manualProfile(
+          {
+            nombre: session.manual_name,
+            direccion: session.manual_address,
+            especialidad: session.manual_specialty,
+            profesional: session.manual_professional,
+            servicios: session.manual_services,
+          },
+          ficha?.demo_info,
+        )
       : null;
     const site = manual ? null : await scrapeSite(session.website);
     // Una portada con dos frases no alcanza para armar un consultorio: Sofi respondería sin datos.
