@@ -6,7 +6,7 @@ import { decryptSecret, encryptSecret } from "@/lib/calendar/crypto";
 import { GoogleError, accountEmail, exchangeCode, refreshAccessToken, revokeGrant } from "@/lib/calendar/google";
 import { LEAD_COLUMNS, leadsForSheet } from "@/lib/leads-sheet";
 import { lastReplySql, userSpokeSql, type Outreach } from "@/lib/sales/outreach";
-import { CHANNEL_LABEL, PHONE_KIND_LABEL, STATUS_LABEL, demoUrl, displayOutreachPhone } from "@/lib/sales/outreach-messages";
+import { CHANNEL_LABEL, PHONE_KIND_LABEL, STATUS_LABEL, VERTICAL_LABEL, demoUrl, displayOutreachPhone } from "@/lib/sales/outreach-messages";
 import { DEFAULT_TZ, zonedParts } from "@/lib/time";
 import { SheetsApiError, createSpreadsheet, spreadsheetInfo, writeTabs, type Cell, type Tab } from "./google-sheets";
 
@@ -211,6 +211,8 @@ export const OUTREACH_COLUMNS = [
   "Abrió su demo", "Veces que la abrió", "Probó la demo", "Clínica de la demo", "Conversó en la demo", "Cuenta creada", "Clínica de la cuenta", "Cuenta activa", "Cliente desde", "Operativa desde", "Interacciones del primer mes", "Link de su demo", "Señales", "Fuente", "Notas", "Actualizado",
   // La secuencia de 09/11: cuándo salió el Paso 2 (el permiso para pasar el link) y la última respuesta (decide el Paso 3 o el Seguimiento 1).
   "Paso 2 enviado", "Última respuesta",
+  // 02/12: el rubro (Odontólogos o Clínicas estéticas), para separarlos en la planilla y en Chapa Labs.
+  "Rubro",
 ];
 
 type OutreachRow = Omit<Outreach, "shared" | "suppressed"> & {
@@ -260,6 +262,7 @@ export async function outreachSheetRows(id?: string): Promise<Cell[][]> {
     stamp(p.greeted_at), stamp(p.first_contact_at), stamp(p.last_contact_at), p.last_channel ? (CHANNEL_LABEL[p.last_channel] ?? p.last_channel) : "", stamp(p.audio_at), p.next_action_on ?? "",
     stamp(p.opened_at), p.opens, stamp(p.demo_at), stamp(p.demo_clinic_at), stamp(p.demo_chat_at), stamp(p.account_at), p.account_clinic ?? "", stamp(p.account_active_at), stamp(p.client_at), stamp(p.operational_at), p.clinic_id ? p.first_month ?? 0 : "", demoUrl(env.appUrl(), p.code), p.signals, p.source, p.notes, stamp(p.updated_at),
     stamp(p.permission_at), stamp(p.last_reply_at),
+    VERTICAL_LABEL[p.vertical] ?? p.vertical,
   ]);
 }
 

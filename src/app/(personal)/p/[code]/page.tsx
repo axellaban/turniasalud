@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
 import { demoStatus } from "@/lib/demo/config";
+import { aestheticChatSuggestions, aestheticDemoServices, aestheticExample } from "@/lib/demo/aesthetic-services";
 import { chatSuggestions, demoExample, dentalServices } from "@/lib/demo/dental-services";
 import { DENTAL_TYPES } from "@/lib/demo/profile";
 import { isConfigured } from "@/lib/env";
@@ -18,7 +19,8 @@ export const dynamic = "force-dynamic";
 
 /** «Dra. Myriam Moreta» si sabemos cómo se presenta; si no, su nombre. */
 const profesional = (p: PublicOutreach) => (p.title ? `${p.title} ${p.name}` : p.name);
-const consultorio = (p: PublicOutreach) => p.business_name || `Consultorio de ${p.name}`;
+const consultorio = (p: PublicOutreach) =>
+  p.vertical === "estetica" ? p.business_name.split(/\s+[|–-]\s+/)[0].trim() || p.name : p.business_name || `Consultorio de ${p.name}`;
 
 // En Android, el teclado achica la pantalla en lugar de taparla: el chat queda entero arriba del teclado.
 export const viewport: Viewport = { interactiveWidget: "resizes-content", themeColor: "#f7f9fd" };
@@ -27,7 +29,10 @@ export async function generateMetadata({ params }: PageProps<"/p/[code]">): Prom
   const p = await publicOutreach((await params).code);
   if (!p) return { title: "Demo de Turnia", robots: { index: false, follow: false } };
   const title = `Demo para ${consultorio(p)}`;
-  const description = "Probá cómo Sofi atiende el WhatsApp de tu consultorio: contesta al instante, también a la noche y el fin de semana, y da los turnos.";
+  const description =
+    p.vertical === "estetica"
+      ? "Probá cómo Sofi contesta las consultas que llegan de tus anuncios: al instante, también a la noche y el fin de semana, con tus tratamientos, y da los turnos."
+      : "Probá cómo Sofi atiende el WhatsApp de tu consultorio: contesta al instante, también a la noche y el fin de semana, y da los turnos.";
   // La imagen ya armada (src/lib/sales/demo-preview.ts): WhatsApp no espera a que se arme.
   const images = [{ url: `/p/${p.code}/vista-previa?v=${demoPreviewVersion(p)}`, ...TAMANO, type: "image/jpeg", alt: "Demo de Turnia para tu consultorio" }];
   return { title, description, robots: { index: false, follow: false }, openGraph: { title, description, images }, twitter: { title, description, images } };
@@ -57,16 +62,22 @@ export default async function DemoPersonalPage({ params, searchParams }: PagePro
   const lista = status.base && isConfigured().elevenlabs;
   // La demo se arma con lo que ya sabemos de su consultorio (al instante, sin leer su web): sus
   // tratamientos (Doctoralia) suman sus turnos de primera vez y el ejemplo que se le sugiere decir.
-  const services = dentalServices(p.specialty);
+  const estetica = p.vertical === "estetica";
+  const services = estetica ? [] : dentalServices(p.specialty);
+  const aesthetic = estetica ? aestheticDemoServices(p.specialty) : [];
   const direccion = [p.address, p.zone].filter(Boolean).join(", ") || null;
+  // En una clínica estética el nombre suele ser el de la clínica, no el de una profesional: sin trato, no se nombra.
+  const quien = estetica && !p.title ? "" : profesional(p);
   const datos = {
     nombre: consultorio(p),
     direccion,
-    especialidad: "Odontología",
-    profesional: profesional(p),
-    servicios: services.length ? p.specialty : null,
+    especialidad: estetica ? "Medicina estética" : "Odontología",
+    profesional: quien,
+    servicios: estetica ? p.specialty || null : services.length ? p.specialty : null,
   };
-  const ejemplo = demoExample(services, withArticle(p.title, p.name), ofBusiness(consultorio(p)));
+  const ejemplo = estetica
+    ? aestheticExample(aesthetic, quien ? withArticle(p.title, p.name) : "")
+    : demoExample(services, withArticle(p.title, p.name), ofBusiness(consultorio(p)));
   // Para PostHog: lo que sirve para comparar, sin nombre ni teléfono (ANALITICA.md).
   const facts = {
     prospect_priority: p.priority,
@@ -90,11 +101,12 @@ export default async function DemoPersonalPage({ params, searchParams }: PagePro
         linea={linea}
         ficha={{
           consultorio: consultorio(p),
-          profesional: profesional(p),
+          profesional: quien,
           direccion,
-          turnos: [...DENTAL_TYPES.map((t) => t.nombre), ...services.map((s) => s.turno)],
+          turnos: estetica ? ["Consulta de evaluación", ...aesthetic.map((s) => s.turno)] : [...DENTAL_TYPES.map((t) => t.nombre), ...services.map((s) => s.turno)],
+          estetica,
         }}
-        ejemplos={chatSuggestions(ejemplo.paciente)}
+        ejemplos={estetica ? aestheticChatSuggestions(ejemplo.paciente) : chatSuggestions(ejemplo.paciente)}
       />
     </>
   );

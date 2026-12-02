@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { aestheticDemoServices, aestheticPhrase } from "./aesthetic-services";
 import { dentalServices, servicesPhrase } from "./dental-services";
 import type { ScrapeResult } from "./scraper";
 import type { ManualClinic } from "./website";
@@ -196,13 +197,32 @@ export const DENTAL_TYPES: DemoProfile["prestaciones"] = [
   { nombre: "Urgencia odontológica", especialidad: "Odontología", duracion_min: 30, precio: null, indicaciones: null, primera_vez: false },
 ];
 
-/** Ficha de la demo sin web: solo nombre, dirección y especialidad; el resto es de ejemplo y el agente no lo inventa. Pura. */
-export function manualProfile(input: ManualClinic): DemoProfile {
+/** Turnos de una clínica estética para la demo sin web: la evaluación y sus tratamientos (o los más pedidos). */
+function aestheticTypes(servicios: string | null | undefined): DemoProfile["prestaciones"] {
+  const especialidad = "Medicina estética";
+  return [
+    { nombre: "Consulta de evaluación", especialidad, duracion_min: 30, precio: null, indicaciones: null, primera_vez: true },
+    ...aestheticDemoServices(servicios).map((s) => ({ nombre: s.turno, especialidad, duracion_min: s.duracion_min, precio: null, indicaciones: null, primera_vez: false })),
+    { nombre: "Control", especialidad, duracion_min: 20, precio: null, indicaciones: null, primera_vez: false },
+  ];
+}
+
+/**
+ * Ficha de la demo sin web: solo nombre, dirección y especialidad; el resto es de ejemplo y el agente no lo inventa. Pura.
+ * `info`: lo que se cargó a pedido en su ficha de la prospección («Datos para la demo»: tratamientos, precios, horarios);
+ * pasa a ser lo que la clínica informa y el agente lo usa.
+ */
+export function manualProfile(input: ManualClinic, info?: string | null): DemoProfile {
   const said = input.especialidad ?? input.nombre;
   const specialty = SPECIALTIES.find(([re]) => re.test(said))?.[1] ?? clean(input.especialidad, 80) ?? "Consulta médica";
   // Los tratamientos que declara el odontólogo suman su turno de primera vez (implantes, ortodoncia…).
   const services = specialty === "Odontología" ? dentalServices(input.servicios) : [];
-  const prestaciones = specialty === "Odontología"
+  const aesthetic = specialty === "Medicina estética";
+  // Con sus renglones: cada tratamiento con su precio va en uno.
+  const given = (info ?? "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000) || null;
+  const prestaciones = aesthetic
+    ? aestheticTypes(input.servicios)
+    : specialty === "Odontología"
     ? [
         ...DENTAL_TYPES,
         ...services.map((s) => ({ nombre: s.turno, especialidad: "Odontología", duracion_min: s.duracion_min, precio: null, indicaciones: null, primera_vez: true })),
@@ -229,7 +249,11 @@ export function manualProfile(input: ManualClinic): DemoProfile {
         ? `- Demo armada sin web: del consultorio solo se conocen el nombre, la dirección y que atiende ${input.profesional}.`
         : "- Demo armada sin web: del consultorio solo se conocen el nombre y la dirección.",
       services.length && `- Tratamientos que figuran en su perfil profesional: odontología general, ${servicesPhrase(services)}.`,
-      input.profesional
+      aesthetic && `- Clínica de medicina estética. Tratamientos de la demo: ${aestheticPhrase(aestheticDemoServices(input.servicios))}. Las consultas suelen llegar desde anuncios de Instagram y Facebook.`,
+      given && `- Información que dio la clínica (usarla tal cual; lo que no esté acá no se inventa):\n${given}`,
+      given
+        ? "- Lo que no figure en la información de la clínica (otros precios, coberturas): ofrecer que la recepción lo confirme."
+        : input.profesional
         ? "- Precios y obras sociales no figuran: si preguntan, ofrecer que la recepción lo confirme."
         : "- Precios, profesionales y obras sociales no figuran: si preguntan, ofrecer que la recepción lo confirme.",
     ]

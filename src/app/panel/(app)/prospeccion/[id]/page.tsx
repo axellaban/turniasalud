@@ -2,10 +2,10 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/panel-clinic";
-import { Badge, Card, PageHeader, ghostButtonClass, secondaryButtonClass, smallButtonClass } from "@/components/ui";
+import { Badge, Card, Notice, PageHeader, ghostButtonClass, secondaryButtonClass, smallButtonClass } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
 import { getOutreach, outreachDemoUrl, outreachEvents, outreachSettings, todayKey, type OutreachEvent } from "@/lib/sales/outreach";
-import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, displayOutreachPhone, googleSearchUrl, renderTemplate, type OutreachChannel, type OutreachStatus } from "@/lib/sales/outreach-messages";
+import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, VERTICAL_LABEL, displayOutreachPhone, googleSearchUrl, renderTemplate, type OutreachChannel, type OutreachStatus } from "@/lib/sales/outreach-messages";
 import { ActionButton, CallButton, CopyButton, InstagramButton, WhatsAppButton } from "../contact-buttons";
 import { contactPlan, landlineOnly } from "../outreach-row";
 import { EditOutreachForm, NoteForm } from "./forms";
@@ -37,7 +37,7 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
   const { id } = await params;
   const p = await getOutreach(id);
   if (!p) notFound();
-  const [settings, events] = await Promise.all([outreachSettings(), outreachEvents(id)]);
+  const [settings, events] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id)]);
   const link = outreachDemoUrl(p.code);
   const today = todayKey();
   const plan = contactPlan(p, settings.templates, link, today);
@@ -45,8 +45,8 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
 
   return (
     <>
-      <Link href="/panel/prospeccion" className={`${ghostButtonClass} -ml-3 mb-2`}>
-        ← Prospección
+      <Link href={p.vertical === "odontologia" ? "/panel/prospeccion" : `/panel/prospeccion?rubro=${p.vertical}`} className={`${ghostButtonClass} -ml-3 mb-2`}>
+        ← Prospección · {VERTICAL_LABEL[p.vertical]}
       </Link>
       <PageHeader
         title={`${p.title ? `${p.title} ` : ""}${p.name}`}
@@ -63,6 +63,12 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
               <p className="mt-2 text-sm text-brand-900/75">
                 {`Mismo teléfono que ${p.shared.map((s) => `${s.name}${s.touched ? " (ya contactado)" : ""}`).join(", ")}.`}
               </p>
+            )}
+            {/* La demo de estética va a pedido: el link sale cuando ya están sus tratamientos y precios. */}
+            {p.vertical === "estetica" && !p.demo_info.trim() && plan.whatsapp && ["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor", "whatsapp_sin_respuesta"].includes(plan.whatsapp.key) && (
+              <Notice tone="warning">
+                Antes de mandar el link, cargá sus tratamientos y precios en «Datos para la demo» (abajo, en la ficha): sacalos de su web o su Instagram. Sin eso, Sofi no sabe responder lo que más preguntan las pacientes.
+              </Notice>
             )}
             {plan.whatsapp ? (
               <div className="mt-4">

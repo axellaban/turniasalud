@@ -10,7 +10,7 @@ import type { OutreachImportRow } from "./outreach-import";
 import { FORWARD_NOTE, TALK_PLACES, type TalkPlace } from "./outreach-places";
 import {
   CLOSED,
-  DEFAULT_TEMPLATES,
+  defaultTemplates,
   MAX_TOUCHES,
   OUTREACH_STATUSES,
   TEMPLATE_KEYS,
@@ -22,6 +22,7 @@ import {
   renderTemplate,
   splitMessages,
   weekStart,
+  type Vertical,
   type OutreachChannel,
   type OutreachPerson,
   type OutreachStatus,
@@ -54,6 +55,10 @@ export type Outreach = OutreachPerson & {
   notes: string;
   /** Qué software de agenda usa el consultorio (para saber qué integrar primero). */
   agenda_software: string | null;
+  /** El rubro (odontología o estética): su cola, sus mensajes y su demo. */
+  vertical: Vertical;
+  /** Lo que se cargó «a pedido» para su demo (tratamientos, precios, horarios). */
+  demo_info: string;
   created_at: string;
   /** Otras personas con el mismo teléfono (un consultorio con varios odontólogos). */
   shared: Array<{ name: string; touched: boolean }>;
@@ -72,7 +77,10 @@ export const fijoSinRespuesta = () => sql`(o.phone_kind is not distinct from 'fi
 /** Se le puede escribir por WhatsApp: tiene celular (propio o del consultorio). */
 const conWhatsApp = () => sql`(o.phone is not null and o.phone_kind is distinct from 'fijo')`;
 
-export type OutreachSettings = { templates: Templates; daily_goal: number; weekly_goal: number };
+export type OutreachSettings = { templates: Templates; daily_goal: number; weekly_goal: number; vertical: Vertical };
+
+/** El rubro de cada consulta: solo los de ese rubro. */
+const ofVertical = (vertical: Vertical) => sql`o.vertical = ${vertical}`;
 
 const TZ = DEFAULT_TZ;
 export const todayKey = () => localDateKey(new Date(), TZ);
@@ -103,25 +111,42 @@ const withExtras = () => sql`
             from sales_outreach x where x.phone = o.phone and x.id <> o.id), '[]'::json) as shared,
   exists (select 1 from sales_suppressions s where s.phone = o.phone) as suppressed`;
 
-export async function outreachSettings(): Promise<OutreachSettings> {
-  const [row] = await sql<Array<{ outreach_templates: unknown; outreach_daily_goal: number; outreach_weekly_goal: number }>>`
-    select outreach_templates, outreach_daily_goal, outreach_weekly_goal from sales_settings where id = 1`;
-  return { templates: mergeTemplates(row?.outreach_templates), daily_goal: row?.outreach_daily_goal ?? 50, weekly_goal: row?.outreach_weekly_goal ?? 250 };
+/**
+ * Mensajes y metas de un rubro. Los de odontología están en sus columnas de siempre; los de los demás
+ * rubros, en `outreach_by_vertical` (estética: 20 por día y 100 por semana si no se cambiaron).
+ */
+export async function outreachSettings(vertical: Vertical = "odontologia"): Promise<OutreachSettings> {
+  const [row] = await sql<Array<{ outreach_templates: unknown; outreach_daily_goal: number; outreach_weekly_goal: number; outreach_by_vertical: Record<string, unknown> | null }>>`
+    select outreach_templates, outreach_daily_goal, outreach_weekly_goal, outreach_by_vertical from sales_settings where id = 1`;
+  if (vertical === "odontologia") {
+    return { vertical, templates: mergeTemplates(row?.outreach_templates), daily_goal: row?.outreach_daily_goal ?? 50, weekly_goal: row?.outreach_weekly_goal ?? 250 };
+  }
+  const own = (row?.outreach_by_vertical?.[vertical] ?? {}) as { templates?: unknown; daily_goal?: unknown; weekly_goal?: unknown };
+  const goal = (v: unknown, fallback: number) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : fallback);
+  return { vertical, templates: mergeTemplates(own.templates, vertical), daily_goal: goal(own.daily_goal, 20), weekly_goal: goal(own.weekly_goal, 100) };
 }
 
-export async function saveOutreachSettings(input: { templates: Partial<Templates>; daily_goal: number; weekly_goal: number }): Promise<void> {
+export async function saveOutreachSettings(input: { templates: Partial<Templates>; daily_goal: number; weekly_goal: number; vertical?: Vertical }): Promise<void> {
+  const vertical = input.vertical ?? "odontologia";
+  const defaults = defaultTemplates(vertical);
   if (!Number.isInteger(input.daily_goal) || input.daily_goal < 1 || input.daily_goal > 200) throw new OutreachError("La meta diaria va de 1 a 200.");
   if (!Number.isInteger(input.weekly_goal) || input.weekly_goal < 1 || input.weekly_goal > 2000) throw new OutreachError("La meta semanal va de 1 a 2000.");
   const templates: Record<string, string> = {};
   for (const key of TEMPLATE_KEYS) {
     const value = input.templates[key]?.trim();
     // Los que quedan como el original no se guardan: así toman las mejoras que se hagan después.
-    if (!value || value === DEFAULT_TEMPLATES[key]) continue;
+    if (!value || value === defaults[key]) continue;
     if (value.length > 1500) throw new OutreachError("Cada mensaje tiene que tener menos de 1500 caracteres.");
     templates[key] = value;
   }
-  await sql`update sales_settings set outreach_templates = ${json(templates)}, outreach_daily_goal = ${input.daily_goal},
-            outreach_weekly_goal = ${input.weekly_goal}, updated_at = now() where id = 1`;
+  if (vertical === "odontologia") {
+    await sql`update sales_settings set outreach_templates = ${json(templates)}, outreach_daily_goal = ${input.daily_goal},
+              outreach_weekly_goal = ${input.weekly_goal}, updated_at = now() where id = 1`;
+    return;
+  }
+  const own = { templates, daily_goal: input.daily_goal, weekly_goal: input.weekly_goal };
+  await sql`update sales_settings set outreach_by_vertical = jsonb_set(coalesce(outreach_by_vertical, '{}'::jsonb), ${[vertical]}::text[], ${json(own)}),
+            updated_at = now() where id = 1`;
 }
 
 export type OutreachStats = {
@@ -142,7 +167,7 @@ export type OutreachStats = {
   interested: number;
 };
 
-export async function outreachStats(): Promise<OutreachStats> {
+export async function outreachStats(vertical: Vertical = "odontologia"): Promise<OutreachStats> {
   const today = todayKey();
   const monday = weekStart(today);
   const [row] = await sql<OutreachStats[]>`
@@ -151,7 +176,7 @@ export async function outreachStats(): Promise<OutreachStats> {
       count(*) filter (where (first_contact_at at time zone ${TZ})::date = ${today}::date)::int as today_new,
       (select count(*)::int from sales_outreach_events e join sales_outreach o on o.id = e.outreach_id
          where e.kind = 'mensaje' and e.detail in ('seguimiento', 'último') and (e.created_at at time zone ${TZ})::date = ${today}::date
-           and not ${fijoSinRespuesta()}) as today_followups,
+           and not ${fijoSinRespuesta()} and ${ofVertical(vertical)}) as today_followups,
       count(*) filter (where (first_contact_at at time zone ${TZ})::date >= ${monday}::date)::int as week_new,
       count(*) filter (where first_contact_at is not null)::int as contacted,
       count(*) filter (where status in ('respondio', 'reunion', 'cliente', 'no_interesa', 'baja'))::int as replied,
@@ -163,12 +188,12 @@ export async function outreachStats(): Promise<OutreachStats> {
       count(*) filter (where status = 'contactado' and touches < ${MAX_TOUCHES} and next_action_on <= ${today}::date)::int as due_followups,
       count(*) filter (where status = 'por_contactar' and ${conWhatsApp()})::int as pending,
       count(*) filter (where status in ('respondio', 'reunion') or (status = 'contactado' and (opened_at is not null or demo_at is not null)))::int as interested
-    from sales_outreach o where not ${fijoSinRespuesta()}`;
+    from sales_outreach o where not ${fijoSinRespuesta()} and ${ofVertical(vertical)}`;
   return row;
 }
 
 export type OutreachView = "hoy" | "seguimientos" | "interesados" | "todos";
-export type OutreachFilter = { view: OutreachView; zone?: string | null; q?: string | null; channel?: string | null; status?: string | null; page?: number };
+export type OutreachFilter = { view: OutreachView; vertical?: Vertical; zone?: string | null; q?: string | null; channel?: string | null; status?: string | null; page?: number };
 export const PAGE_SIZE = 50;
 
 /**
@@ -203,7 +228,7 @@ function filters(f: OutreachFilter) {
     : f.channel === "sin" ? sql`and o.phone is null and o.instagram is null`
     : sql``;
   const status = f.status && (OUTREACH_STATUSES as readonly string[]).includes(f.status) ? sql`and o.status = ${f.status}` : sql``;
-  return sql`${zone} ${search} ${channel} ${status}`;
+  return sql`and ${ofVertical(f.vertical ?? "odontologia")} ${zone} ${search} ${channel} ${status}`;
 }
 
 /**
@@ -253,9 +278,18 @@ export async function listOutreach(f: OutreachFilter): Promise<{ rows: Outreach[
   return { rows, total: count };
 }
 
-export async function outreachZones(): Promise<Array<{ zone: string; count: number }>> {
+export async function outreachZones(vertical: Vertical = "odontologia"): Promise<Array<{ zone: string; count: number }>> {
   return sql<Array<{ zone: string; count: number }>>`
-    select zone, count(*)::int as count from sales_outreach o where zone <> '' and not ${fijoSinRespuesta()} group by zone order by count(*) desc`;
+    select zone, count(*)::int as count from sales_outreach o where zone <> '' and not ${fijoSinRespuesta()} and ${ofVertical(vertical)} group by zone order by count(*) desc`;
+}
+
+/** Cuántos hay de cada rubro (para las pestañas del panel), sin los fijos sin respuesta. */
+export async function outreachVerticalCounts(): Promise<Record<Vertical, number>> {
+  const rows = await sql<Array<{ vertical: Vertical; count: number }>>`
+    select o.vertical, count(*)::int as count from sales_outreach o where not ${fijoSinRespuesta()} group by o.vertical`;
+  const out: Record<Vertical, number> = { odontologia: 0, estetica: 0 };
+  for (const r of rows) out[r.vertical] = r.count;
+  return out;
 }
 
 export async function getOutreach(id: string): Promise<Outreach | null> {
@@ -293,14 +327,14 @@ export async function clinicRows(): Promise<ClinicRow[]> {
 }
 
 /** Lo que muestra la página pública de su demo: sin teléfono, notas ni estado. `converso`: ya habló con Sofi. */
-export type PublicOutreach = Pick<Outreach, "code" | "name" | "greeting" | "title" | "business_name" | "zone" | "address" | "specialty" | "website" | "priority" | "phone_kind" | "status"> & {
+export type PublicOutreach = Pick<Outreach, "code" | "name" | "greeting" | "title" | "business_name" | "zone" | "address" | "specialty" | "website" | "priority" | "phone_kind" | "status" | "vertical"> & {
   converso: boolean;
 };
 
 export async function publicOutreach(code: string): Promise<PublicOutreach | null> {
   if (!DEMO_CODE.test(code)) return null;
   const [row] = await sql<PublicOutreach[]>`
-    select o.code, o.name, o.greeting, o.title, o.business_name, o.zone, o.address, o.specialty, o.website, o.priority, o.phone_kind, o.status,
+    select o.code, o.name, o.greeting, o.title, o.business_name, o.zone, o.address, o.specialty, o.website, o.priority, o.phone_kind, o.status, o.vertical,
       ${conversoSql()} as converso
     from sales_outreach o where o.code = ${code}`;
   return row ?? null;
@@ -331,12 +365,12 @@ export async function recordTalkRequest(code: string, place: TalkPlace): Promise
  * armaron esta prueba…»), el de Panel → Prospección → Mensajes, con el link de su demo.
  */
 export async function doctorsMessage(p: PublicOutreach): Promise<string> {
-  const { templates } = await outreachSettings();
+  const { templates } = await outreachSettings(p.vertical);
   const last = (text: string) => {
     const parts = splitMessages(text);
     return parts.length > 1 ? parts[parts.length - 1] : "";
   };
-  const template = last(templates.whatsapp_reenviable) || last(DEFAULT_TEMPLATES.whatsapp_reenviable);
+  const template = last(templates.whatsapp_reenviable) || last(defaultTemplates(p.vertical).whatsapp_reenviable);
   return renderTemplate(template, { ...p, phone: null, instagram: null, website: p.website ?? null, touches: 0 }, outreachDemoUrl(p.code));
 }
 
@@ -364,7 +398,7 @@ export async function outreachEvents(id: string): Promise<OutreachEvent[]> {
  * Lo que PostHog sabe de cada persona de la prospección: sin nombre ni teléfono, solo lo que sirve
  * para comparar (prioridad, zona, tipo de teléfono, estado). Ver ANALITICA.md.
  */
-type ProspectFacts = Pick<Outreach, "code" | "priority" | "zone" | "specialty" | "phone_kind" | "status" | "touches">;
+type ProspectFacts = Pick<Outreach, "code" | "priority" | "zone" | "specialty" | "phone_kind" | "status" | "touches" | "vertical">;
 const prospectPerson = (o: ProspectFacts) => ({
   set: {
     prospect_priority: o.priority,
@@ -373,11 +407,13 @@ const prospectPerson = (o: ProspectFacts) => ({
     prospect_phone_kind: o.phone_kind ?? null,
     prospect_status: o.status,
     prospect_touches: o.touches,
+    // El rubro (odontologia o estetica, desde el 02/12): para separar los embudos en PostHog.
+    prospect_vertical: o.vertical ?? "odontologia",
   },
   setOnce: { prospect_code: o.code },
 });
 const prospectEvent = (event: string, o: ProspectFacts, properties: Record<string, string | number | boolean | null> = {}) =>
-  captureLater(event, prospectDistinctId(o.code), { ...properties, prospect_priority: o.priority, prospect_phone_kind: o.phone_kind ?? null }, prospectPerson(o));
+  captureLater(event, prospectDistinctId(o.code), { ...properties, prospect_priority: o.priority, prospect_phone_kind: o.phone_kind ?? null, prospect_vertical: o.vertical ?? "odontologia" }, prospectPerson(o));
 
 const TOUCH_DETAIL = ["primero", "seguimiento", "último"];
 /** El Paso 1 (el saludo sin link) y el Paso 2 (el gancho que pide permiso) quedan en la historia como mensajes, pero no son toques. */
@@ -463,7 +499,7 @@ export async function setOutreachStatus(id: string, status: OutreachStatus, deta
   const today = todayKey();
   const changed = await sql.begin(async (tx) => {
     const [row] = await tx<Array<ProspectFacts & { phone: string | null }>>`
-      select code, priority, zone, specialty, phone, phone_kind, status, touches from sales_outreach where id = ${id} for update`;
+      select code, priority, zone, specialty, phone, phone_kind, status, touches, vertical from sales_outreach where id = ${id} for update`;
     if (!row) throw new OutreachError("No encontramos ese contacto.");
     if (row.status === status) return null;
     // Al responder, se le contesta hoy; al cerrarse, sale de la cola.
@@ -483,11 +519,13 @@ export async function setOutreachStatus(id: string, status: OutreachStatus, deta
   if (changed) prospectEvent("prospect_status_changed", { ...changed, status }, { status_from: changed.status, status_to: status, touch_number: changed.touches });
 }
 
-export type OutreachEdit = Partial<Pick<Outreach, "name" | "greeting" | "title" | "business_name" | "zone" | "address" | "specialty" | "phone" | "phone_kind" | "instagram" | "email" | "website" | "notes" | "next_action_on" | "agenda_software">> & { priority?: number };
+export type OutreachEdit = Partial<Pick<Outreach, "name" | "greeting" | "title" | "business_name" | "zone" | "address" | "specialty" | "phone" | "phone_kind" | "instagram" | "email" | "website" | "notes" | "next_action_on" | "agenda_software" | "vertical" | "demo_info">> & { priority?: number };
 
 export async function updateOutreach(id: string, edit: OutreachEdit): Promise<void> {
   if (edit.name !== undefined && edit.name.trim().length < 2) throw new OutreachError("Falta el nombre.");
   if (edit.priority !== undefined && ![1, 2, 3].includes(edit.priority)) throw new OutreachError("La prioridad va de 1 a 3.");
+  if (edit.vertical !== undefined && !["odontologia", "estetica"].includes(edit.vertical)) throw new OutreachError("Rubro desconocido.");
+  if (edit.demo_info !== undefined && edit.demo_info.length > 4000) throw new OutreachError("Los datos para la demo tienen que tener menos de 4000 caracteres.");
   const fields = Object.fromEntries(Object.entries(edit).filter(([, v]) => v !== undefined));
   if (!Object.keys(fields).length) return;
   const [row] = await sql<Array<{ id: string }>>`update sales_outreach set ${sql(fields)}, updated_at = now() where id = ${id} returning id`;
@@ -501,7 +539,7 @@ export async function updateOutreach(id: string, edit: OutreachEdit): Promise<vo
  */
 export async function undoLastTouch(id: string): Promise<void> {
   const undone = await sql.begin(async (tx) => {
-    const [row] = await tx<Array<ProspectFacts>>`select code, priority, zone, specialty, phone_kind, status, touches from sales_outreach where id = ${id} for update`;
+    const [row] = await tx<Array<ProspectFacts>>`select code, priority, zone, specialty, phone_kind, status, touches, vertical from sales_outreach where id = ${id} for update`;
     if (!row) throw new OutreachError("No encontramos ese contacto.");
     const contacts = () => tx<Array<{ id: string; kind: string; channel: string | null; detail: string; created_at: string }>>`
       select id, kind, channel, detail, created_at from sales_outreach_events
@@ -624,7 +662,7 @@ function newCode(name: string): string {
  */
 export async function importOutreach(
   rows: OutreachImportRow[],
-  { overwrite = false } = {},
+  { overwrite = false, vertical = "odontologia" as Vertical } = {},
 ): Promise<{ created: number; updated: number; codes: string[] }> {
   if (!rows.length) return { created: 0, updated: 0, codes: [] };
   const existing = await sql<Array<{ code: string; name: string; phone: string | null }>>`select code, lower(name) as name, phone from sales_outreach`;
@@ -640,6 +678,7 @@ export async function importOutreach(
       code, name: r.name, greeting: r.greeting, title: r.title, business_name: r.business_name, zone: r.zone, address: r.address,
       specialty: r.specialty, phone: r.phone, phone_kind: r.phone_kind, instagram: r.instagram, email: r.email, website: r.website,
       priority: r.priority, signals: r.signals, source: r.source, notes: r.notes,
+      vertical: r.vertical,
     });
   }
   const created: string[] = [];
@@ -647,7 +686,9 @@ export async function importOutreach(
   await sql.begin(async (tx) => {
     for (let i = 0; i < records.length; i += 500) {
       // A quien se crea: su primer nombre como saludo y prioridad 2 si el archivo no dice otra cosa.
-      const chunk = records.slice(i, i + 500).map((r) => ({ ...r, greeting: r.greeting || r.name.split(" ")[0], priority: r.priority ?? 2 }));
+      // El rubro de la fila si el archivo lo trae; si no, el elegido al importar. A quien ya estaba no se le
+      // cambia (salvo con «Reemplazar» y la columna «rubro» en el archivo).
+      const chunk = records.slice(i, i + 500).map((r) => ({ ...r, greeting: r.greeting || r.name.split(" ")[0], priority: r.priority ?? 2, vertical: r.vertical ?? vertical }));
       const result = await tx<Array<{ code: string; inserted: boolean }>>`
         insert into sales_outreach ${tx(chunk)}
         on conflict (code) do update set
@@ -687,7 +728,7 @@ export async function importOutreach(
 
 /** Lo que el archivo trae con dato, para reemplazar a lo cargado (el nombre no se toca). */
 function fromFile(r: Omit<OutreachImportRow, "line">) {
-  const keys = ["greeting", "title", "business_name", "zone", "address", "specialty", "instagram", "email", "website", "priority", "signals", "source"] as const;
+  const keys = ["greeting", "title", "business_name", "zone", "address", "specialty", "instagram", "email", "website", "priority", "signals", "source", "vertical"] as const;
   const fields = Object.fromEntries(keys.filter((key) => r[key]).map((key) => [key, r[key]]));
   return r.phone ? { ...fields, phone: r.phone, phone_kind: r.phone_kind } : fields;
 }

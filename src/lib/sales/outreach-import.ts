@@ -2,7 +2,7 @@
 // la vista previa del navegador y la importación del servidor.
 
 import { parseTable } from "@/lib/patient-import";
-import { normalizeInstagram, outreachPhone, type PhoneKind } from "./outreach-messages";
+import { normalizeInstagram, outreachPhone, parseVertical, type PhoneKind, type Vertical } from "./outreach-messages";
 
 /**
  * Una fila tal como viene en el archivo: lo que falta queda vacío (o null) para no pisar datos al
@@ -27,6 +27,8 @@ export type OutreachImportRow = {
   signals: string;
   source: string;
   notes: string;
+  /** El rubro, si el archivo trae la columna «rubro»; si no, el que se elige al importar. */
+  vertical: Vertical | null;
 };
 
 export type OutreachImportPreview = { rows: OutreachImportRow[]; problems: Array<{ line: number; reason: string }>; total: number };
@@ -78,6 +80,8 @@ const HEADERS: Record<string, keyof OutreachImportRow | "otros_telefonos" | "doc
   senales: "signals",
   fuente: "source",
   notas: "notes",
+  rubro: "vertical",
+  vertical: "vertical",
   doctoralia: "doctoralia",
 };
 
@@ -145,6 +149,7 @@ export function parseOutreachImport(text: string): OutreachImportPreview {
       signals: get("signals"),
       source: get("source"),
       notes,
+      vertical: parseVertical(get("vertical")),
     });
   });
   if (table.rows.length > MAX_OUTREACH_ROWS) problems.push({ line: MAX_OUTREACH_ROWS + 2, reason: `Se leen las primeras ${MAX_OUTREACH_ROWS} filas.` });

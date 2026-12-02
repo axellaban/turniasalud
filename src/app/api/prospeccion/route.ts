@@ -20,7 +20,15 @@ import {
   type OutreachStatus,
   type PhoneKind,
   type TemplateKey,
+  isVertical,
+  type Vertical,
 } from "@/lib/sales/outreach-messages";
+
+/** El rubro de un pedido (`rubro`: «odontologia» o «estetica»); sin el dato, odontología. */
+const rubroOf = (body: unknown): Vertical => {
+  const r = body && typeof body === "object" ? (body as { rubro?: unknown }).rubro : undefined;
+  return isVertical(r) ? r : "odontologia";
+};
 import {
   OutreachError,
   addOutreachNote,
@@ -47,8 +55,9 @@ export const maxDuration = 300;
 // (o $METRICS_SECRET, la misma clave que ya usa /api/metricas).
 //   GET                          los mensajes (los mismos de Panel → Prospección → Mensajes) y las
 //                                clínicas reales, para vincular la cuenta que se le da a cada persona.
+//                                Con ?rubro=estetica, los mensajes y las metas de las clínicas estéticas (02/12).
 //   POST { code, action, by }    una acción sobre una persona; devuelve su fila de la planilla.
-//   POST { templates }           guarda mensajes ({ clave: texto }); los demás quedan como estaban.
+//   POST { templates, rubro? }   guarda mensajes ({ clave: texto }) del rubro (odontología si no se dice); los demás quedan como estaban.
 //   POST { funnel }              guarda las metas del embudo: { perWeek, rates: { paso: 0.45 } }. perWeek es
 //                                la meta semanal de saludos de Panel → Prospección (la misma).
 //   GET ?vista=filas             la prospección como la planilla «Prospección» ({ header, rows, events }), leída
@@ -338,8 +347,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ ...snapshot, whatsapp }, { headers: NO_STORE });
   }
   if (vista === "whatsapp") return NextResponse.json({ whatsapp: await lastWhatsappSync() }, { headers: NO_STORE });
+  const rubro = new URL(request.url).searchParams.get("rubro");
   const [settings, clinics, [funnel]] = await Promise.all([
-    outreachSettings(),
+    outreachSettings(isVertical(rubro) ? rubro : "odontologia"),
     sql<Array<{ id: string; name: string }>>`select id, name from clinics where not is_demo order by name`,
     sql<Array<{ rates: Record<string, number> }>>`select outreach_funnel_rates as rates from sales_settings where id = 1`,
   ]);
@@ -356,15 +366,15 @@ export async function GET(request: Request) {
 }
 
 /** Guarda solo los mensajes que llegan; los demás quedan como estaban (y las metas, igual). */
-async function saveTemplates(input: Record<string, unknown>) {
-  const current = await outreachSettings();
+async function saveTemplates(input: Record<string, unknown>, vertical: Vertical = "odontologia") {
+  const current = await outreachSettings(vertical);
   const templates = { ...current.templates };
   for (const [key, value] of Object.entries(input)) {
     if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) throw new BadRequest(`No existe el mensaje «${key}».`);
     if (typeof value !== "string" || !value.trim()) throw new BadRequest("El mensaje no puede quedar vacío.");
     templates[key as TemplateKey] = value;
   }
-  await saveOutreachSettings({ templates, daily_goal: current.daily_goal, weekly_goal: current.weekly_goal });
+  await saveOutreachSettings({ templates, daily_goal: current.daily_goal, weekly_goal: current.weekly_goal, vertical });
 }
 
 /** Metas del embudo: la semanal de saludos (la del panel) y la conversión de cada paso. */
@@ -399,12 +409,12 @@ export async function POST(request: Request) {
   if (body && "followup" in body && !body.code) return followupOp(body as { followup?: unknown; by?: unknown });
   if (body?.templates && typeof body.templates === "object" && !body.code) {
     try {
-      await saveTemplates(body.templates as Record<string, unknown>);
+      await saveTemplates(body.templates as Record<string, unknown>, rubroOf(body));
     } catch (e) {
       if (e instanceof OutreachError || e instanceof BadRequest) return NextResponse.json({ error: e.message }, { status: 422 });
       throw e;
     }
-    const settings = await outreachSettings();
+    const settings = await outreachSettings(rubroOf(body));
     return NextResponse.json({ templates: TEMPLATE_KEYS.map((key) => ({ key, ...TEMPLATE_LABEL[key], text: settings.templates[key] })) });
   }
   const code = typeof body?.code === "string" ? body.code.trim().toLowerCase() : "";
@@ -492,13 +502,13 @@ async function followupOp(body: { followup?: unknown; by?: unknown }) {
 }
 
 async function importList(raw: unknown) {
-  const input = raw && typeof raw === "object" ? (raw as { csv?: unknown; overwrite?: unknown }) : {};
+  const input = raw && typeof raw === "object" ? (raw as { csv?: unknown; overwrite?: unknown; rubro?: unknown }) : {};
   const csv = typeof input.csv === "string" ? input.csv : "";
   if (!csv.trim()) return NextResponse.json({ error: "Falta la lista (csv)." }, { status: 400 });
   if (csv.length > 3_000_000) return NextResponse.json({ error: "La lista es muy grande: dividila en partes." }, { status: 413 });
   const preview = parseOutreachImport(csv);
   if (!preview.rows.length) return NextResponse.json({ error: preview.problems[0]?.reason ?? "No encontramos filas para importar.", problems: preview.problems }, { status: 422 });
-  const { codes, ...result } = await importOutreach(preview.rows, { overwrite: input.overwrite === true });
+  const { codes, ...result } = await importOutreach(preview.rows, { overwrite: input.overwrite === true, vertical: rubroOf(input) });
   // Como en el panel: las vistas previas de los links se arman después de responder y la planilla se copia.
   after(() => ensureDemoPreviews(codes));
   revalidatePath("/panel/prospeccion");

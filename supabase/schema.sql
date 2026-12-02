@@ -2595,6 +2595,18 @@ alter table lab_access_tokens add column if not exists scope text not null defau
 -- sin volver a evaluar nada: usa las notas y las condiciones guardadas.
 alter table lab_runs add column if not exists score_rule int;
 
+-- Prospección por rubro (02/12/2026): odontólogos y clínicas estéticas en colas, métricas, metas y
+-- mensajes separados (Panel → Prospección, pestañas por rubro). Lo que ya estaba es odontología.
+-- `demo_info`: lo que se carga «a pedido» cuando aceptan la demo (tratamientos, precios, horarios);
+-- la demo de su link (/p/<código>) lo usa como información del consultorio. Ver PLAN_PROSPECCION.md → «Lista 5».
+alter table sales_outreach add column if not exists vertical text not null default 'odontologia';
+alter table sales_outreach drop constraint if exists sales_outreach_vertical_check;
+alter table sales_outreach add constraint sales_outreach_vertical_check check (vertical in ('odontologia', 'estetica'));
+alter table sales_outreach add column if not exists demo_info text not null default '';
+create index if not exists sales_outreach_vertical_idx on sales_outreach (vertical, status);
+-- Mensajes y metas de cada rubro que no es odontología: { "estetica": { templates, daily_goal, weekly_goal } }.
+alter table sales_settings add column if not exists outreach_by_vertical jsonb not null default '{}'::jsonb;
+
 -- Sofi se publica sola con cada deploy de producción (2/12/2026). La huella de lo que quedó publicado en
 -- ElevenLabs (prompt con las mejoras aprobadas, herramientas y configuración del agente): si el código nuevo
 -- da otra, src/lib/agent/auto-publish.ts publica una vez y avisa. agent_publish_started_at evita que dos
