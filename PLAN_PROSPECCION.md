@@ -133,7 +133,10 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
 Axel entrega desde el **0022, a mano y sin WAHA**. Sofi atiende la demo desde el **5483**, reservado exclusivamente para demos entrantes.
 
 1. En la ficha de la clínica, completar «Datos para la demo» (tratamientos, precios, horarios y pagos).
-2. En **Demo en WhatsApp**, copiar la invitación: incluye el número, un código corto personalizado y un enlace de WhatsApp que ya escribe `DEMO CODIGO`.
+2. En **Demo en WhatsApp**, copiar la invitación. Incluye el número y la **palabra clave** de la clínica: SOFI más su nombre, todo junto (SOFIAUREA). También trae un enlace de WhatsApp que ya la escribe.
+   - **Desde el 02/12, sin palabra clave no se activa:** el nombre solo («AUREA») recibe la indicación de mandar la palabra clave.
+   - **Las primeras invitaciones siguen andando:** «DEMO AUREA», «código aurea» y «#aurea».
+   - **Con la demo abierta,** un mensaje como «Sofi gracias» sigue la charla.
 3. Quien la prueba manda ese mensaje al 5483. Sofi abre la misma ficha que usa la demo web y sigue ahí por texto y notas de voz, sin volver a pedir el código en cada mensaje.
 4. Los turnos son de prueba. Cada chat tiene su propia agenda y cambiar de código cambia de clínica. `SALIR` termina la demo y ofrece el WhatsApp personal de Axel para seguir.
 
@@ -189,6 +192,7 @@ El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega 
   - La clínica le escribe con su palabra clave y se activa la demo con su base de conocimiento: la de «Datos para la demo» y la ficha.
   - Cuando esté, `{link}` de los mensajes de estética pasa a ser el link de WhatsApp con la palabra clave escrita (`wa.me/<número>?text=<palabra clave>`). Los textos ya están escritos para que sirvan con la página o con el WhatsApp.
   - Falta definir el número y cómo se arma la palabra clave de cada clínica.
+- **AUREA, armada en el 5483 (02/12):** palabra clave SOFIAUREA. Se carga sola en producción con `supabase/data/2026-12-02-demo-aurea.sql`, que aplica `scripts/migrate-db.mjs` después del esquema. Trae la ficha, los «Datos para la demo» (25 tratamientos con precio de su AgendaPro pública, horario de lunes a viernes de 14 a 20 y las dos médicas) y el código «aurea». No lleva teléfono ni email. Si AUREA ya estaba cargada, solo completa lo que faltaba.
 - **Integración con AgendaPro:** 22 de las 100 lo usan. Sin integración, Sofi da turnos en los horarios que se le reserven (lo mismo que se dice de Doctoralia y Dentalink).
 - **Follow-up y «Mandar audio» para estética:** versiones y audios propios del rubro, para operarla también desde Chapa Labs (`/prospecting/turnia`).
 - **`npm run embudo` por rubro.**
