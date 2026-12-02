@@ -301,9 +301,9 @@ export async function handleReply(reply: ChannelReply): Promise<ReplyOutcome> {
   // Puede llegar antes de que terminemos de guardar la conversación: un 409 hace que ElevenLabs reintente.
   if (!conv) return { status: "unknown_conversation" };
 
-  const demo = demoWahaConnection();
-  if (conv.waha_connection_id === demo?.id) {
-    if (!demo.enabled || demo.revision !== conv.channel_revision) return { status: "inactive" };
+  if (conv.waha_connection_id === "demo-estetica") {
+    const demo = demoWahaConnection();
+    if (!demo?.enabled || demo.revision !== conv.channel_revision) return { status: "inactive" };
     const [active] = await sql`select 1 from demo_whatsapp_chats d join clinics c on c.id = d.clinic_id
       where d.phone = ${conv.phone} and d.clinic_id = ${conv.clinic_id} and c.is_demo
         and d.expires_at > now()`;
