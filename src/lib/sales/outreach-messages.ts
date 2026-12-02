@@ -226,57 +226,47 @@ export const DEFAULT_TEMPLATES: Templates = {
 };
 
 /**
- * Los de fábrica para las clínicas estéticas (02/12, `PLAN_PROSPECCION.md` → «Lista 5»). Misma secuencia
- * que la de odontólogos, con otro dolor: pagan cada consulta que llega por el anuncio y la contestan
- * horas después. La demo es **a pedido**: el Paso 2 pregunta si se la armamos con sus tratamientos y
- * precios, y el link sale recién con esos datos cargados en su ficha («Datos para la demo»).
+ * Los de fábrica para las clínicas estéticas (02/12, `PLAN_PROSPECCION.md` → «Lista 5»). Misma secuencia que
+ * la de odontólogos, más corta. La demo es **a pedido**: el Paso 2 ofrece armarla con sus tratamientos y
+ * precios, y el link sale recién con esos datos cargados en su ficha («Datos para la demo»). Los textos
+ * hablan de «la asistente» y de `{link}` sin decir si es una página o un WhatsApp: sirven para las dos.
  */
 export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
-  // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta que se contesta con una
-  // palabra. «¿Hablo con…?» sonaba a paciente: con los odontólogos, la mitad contestaba «¿es por un turno?»
-  // y la venta después se sentía un engaño (PLAN_PROSPECCION.md → «Cómo mejorar el WhatsApp en frío»).
+  // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta de una palabra. «¿Hablo
+  // con…?» sonaba a paciente (PLAN_PROSPECCION.md → «Cómo mejorar el WhatsApp en frío»).
   whatsapp_abridor:
-    "Hola! Soy Axel, de Turnia. No es por un turno 🙂 Vi que en {consultorio} reciben las consultas de pacientes por este WhatsApp. " +
-    "Una pregunta rápida: las que entran a la noche o el fin de semana, ¿las contestan al otro día o alguien las mira antes?",
-  // El dato es de Harvard Business Review («The Short Life of Online Sales Leads», 2011): 1,25 millones de
-  // consultas; quien intentó contactar dentro de la primera hora tuvo casi 7 veces más chances de tener una
-  // conversación real con quien decide. Mide eso, no turnos: por eso dice «avanzar», no «agendar».
+    "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por WhatsApp a la noche o el finde, ¿las contestan al otro día o alguien las mira antes?",
   whatsapp_permiso:
-    "Gracias por contarme! Te pregunto porque un estudio de Harvard Business Review, con más de un millón de consultas, mostró que las que se responden dentro de la primera hora tienen casi 7 veces más chances de avanzar que las que se responden después.\n\n" +
-    "Armo asistentes que contestan las consultas de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno: así cada consulta que llega por el anuncio entra en esa primera hora.\n\n" +
-    "¿Te armo una gratis con los tratamientos de {consultorio} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
+    "Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.\n\n" +
+    "¿Te armo una gratis con los de {consultorio} para que la pruebes como paciente? Me lleva 10 minutos.",
   whatsapp_permiso_turno:
-    "No, tranqui, no es por un turno! Soy Axel. Armo asistentes que contestan en segundos, a cualquier hora, las consultas que llegan al WhatsApp de la clínica (sobre todo las de los anuncios), con sus tratamientos y precios, y dan el turno.\n\n" +
-    "¿Te armo una gratis con los tratamientos de {consultorio} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
+    "No, tranqui, no es por un turno! Soy Axel: armo asistentes que contestan el WhatsApp de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.\n\n" +
+    "¿Te armo una gratis con los de {consultorio} para que la pruebes como paciente?",
   whatsapp_permiso_profesional:
-    "Gracias! Te pregunto porque las consultas que se responden dentro de la primera hora tienen casi 7 veces más chances de avanzar (Harvard Business Review lo midió con más de un millón de consultas).\n\n" +
-    "Armo asistentes que las contestan en segundos, también de noche y el fin de semana, con tus tratamientos y precios, y dan el turno: así cada consulta que pagaste con el anuncio entra en esa primera hora. ¿Te armo una gratis para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
+    "Gracias! Armo asistentes que contestan las consultas del WhatsApp en segundos, también de noche y el finde, con tus tratamientos y precios, y dan el turno.\n\n" +
+    "¿Te armo una gratis para que la pruebes como paciente? Me lleva 10 minutos.",
   whatsapp_entrega:
     "Lista! La armé con los tratamientos de {consultorio}: {link}\n\n" +
-    "Escribile como una paciente que viene del anuncio: preguntale un precio, si duele o qué día hay turno.\n\n" +
-    "Si te gusta, pasásela a quien decide en la clínica. Y si le encontrás algún error, avisame y lo corrijo.",
+    "Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.",
   whatsapp_entrega_profesional:
     "Lista! La armé con tus tratamientos: {link}\n\n" +
-    "Escribile como una paciente que viene del anuncio: preguntale un precio, si duele o qué día hay turno.\n\n" +
-    "Si te gusta, en 15 minutos te muestro cómo queda con tu agenda y tus precios reales.",
+    "Escribile como una paciente: un precio, si duele o qué día hay turno. Si te gusta, en 15 minutos te la muestro con tu agenda.",
   whatsapp_hablaste_doctor:
-    "Todavía no! Primero la armé con los datos públicos de la clínica para que la vean ustedes antes de molestar a nadie: {link}\n\n" +
-    "Escribile como una paciente que viene del anuncio. Si responde bien, ahí sí se la pasás a quien decide.",
-  whatsapp_sin_respuesta:
-    "Hola! Igual te la dejé armada con lo que encontré de {consultorio}, por si querés probarla en 20 segundos como paciente: {link}",
-  whatsapp_seguimiento:
-    "Hola! ¿Cómo va? Te consulto rápido: ¿pudiste preguntarle algún precio a la asistente que te armé? Si le pifié en algún tratamiento, decime y lo corrijo.",
+    "Todavía no! La armé con los datos públicos de la clínica para que la vean ustedes primero: {link}\n\n" +
+    "Si responde bien, se la pasás a quien decide.",
+  whatsapp_sin_respuesta: "Hola! Igual te la dejé armada con los tratamientos de {consultorio}, por si querés probarla como paciente: {link}",
+  whatsapp_seguimiento: "Hola! ¿Pudiste preguntarle algún precio a la asistente? Si le pifié en algún tratamiento, decime y lo corrijo.",
   whatsapp_reenviable:
-    "Hola! Para no robarte más tiempo, te dejo abajo un resumen listo por si querés tocar \"Reenviar\" y pasárselo a quien decide en la clínica:" +
+    "Hola! Te dejo abajo un resumen para reenviarle a quien decide en la clínica:" +
     MESSAGE_BREAK +
-    "Hola! Nos armaron gratis esta asistente con los tratamientos de la clínica: {link} . Contesta en segundos las consultas que llegan de los anuncios (precios, preparación, turnos), también de noche y el fin de semana, y agenda sola. Probala escribiéndole como paciente.",
+    "Hola! Nos armaron gratis esta asistente con los tratamientos de la clínica: {link} . Contesta las consultas del WhatsApp en segundos, también de noche y el finde, y da el turno. Probala como paciente.",
   whatsapp_feedback: DEFAULT_TEMPLATES.whatsapp_feedback,
   whatsapp_feedback_sistema: DEFAULT_TEMPLATES.whatsapp_feedback_sistema,
   whatsapp_feedback_desconfianza: DEFAULT_TEMPLATES.whatsapp_feedback_desconfianza,
   instagram:
-    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan en segundos, a cualquier hora, las consultas que llegan al WhatsApp de la clínica, con sus tratamientos y precios, y dan el turno. ¿Te armo una gratis con los tratamientos de {consultorio} para que la pruebes como paciente?",
+    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios, y dan el turno. ¿Te armo una gratis con los de {consultorio} para que la pruebes?",
   llamada:
-    "Hola, ¿qué tal? ¿Es {consultorio}? Soy Axel. Vi que hacen anuncios y armo asistentes que contestan las consultas del WhatsApp en segundos, con sus tratamientos y precios. ¿Me pasás el WhatsApp de quien decide para mandarle una prueba armada con su clínica?",
+    "Hola, ¿es {consultorio}? Soy Axel, de Turnia. Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios. ¿Me pasás el WhatsApp de quien decide para mandarle una prueba armada con su clínica?",
 };
 
 /** Los de fábrica del rubro. */
