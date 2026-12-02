@@ -216,7 +216,7 @@ export function hoursFromText(text: string | null | undefined): { horarios: Demo
   const day = String.raw`(lun\w*|mar\w*|mi[eé]\w*|jue\w*|vie\w*|s[aá]b\w*|dom\w*)`;
   // Los días sueltos que siguen («, sábados», «y jueves») van sin grupo propio: así los números de las horas no se corren.
   const anyDay = day.replace("(", "(?:");
-  const re = new RegExp(String.raw`${day}(?:\s*(?:a|al|-)\s*${day})?((?:\s*(?:,|y)\s*${anyDay})*)\s*(?:de\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:h|hs)?\s*(?:a|-|hasta)\s*(\d{1,2})(?:[:.](\d{2}))?`, "gi");
+  const re = new RegExp(String.raw`${day}(?:\s*(?:a|al|-)\s*${day})?((?:\s*(?:,|y)\s*${anyDay})*)\.?\s*,?\s*(?:de\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:h|hs)?\s*(?:a|-|hasta)\s*(\d{1,2})(?:[:.](\d{2}))?`, "gi");
   for (const m of line.matchAll(re)) {
     const from = dayOf(m[1]);
     const to = m[2] ? dayOf(m[2]) : from;

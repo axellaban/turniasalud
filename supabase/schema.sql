@@ -2635,3 +2635,13 @@ create table if not exists demo_whatsapp_chats (
 );
 alter table demo_whatsapp_codes enable row level security;
 alter table demo_whatsapp_chats enable row level security;
+
+-- 02/12/2026: la demo de una clínica estética se investiga y se arma sola cuando muestra interés (pasa a
+-- «Respondió») o con «Investigar y armar la demo» en su ficha (src/lib/demo/research.ts): lee su web y su
+-- agenda de AgendaPro y completa «Datos para la demo». Acá queda cómo salió, para mostrarlo en la ficha.
+alter table sales_outreach add column if not exists demo_research_status text;
+alter table sales_outreach drop constraint if exists sales_outreach_demo_research_status_check;
+alter table sales_outreach add constraint sales_outreach_demo_research_status_check
+  check (demo_research_status is null or demo_research_status in ('investigando', 'lista', 'sin_datos', 'error'));
+alter table sales_outreach add column if not exists demo_research_at timestamptz;
+alter table sales_outreach add column if not exists demo_research_note text not null default '';

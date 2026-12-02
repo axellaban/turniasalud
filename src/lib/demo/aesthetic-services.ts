@@ -24,9 +24,9 @@ export type AestheticService = {
 
 // En orden de cuánto se consultan por WhatsApp desde un anuncio: el primero que aparece es el del ejemplo.
 export const AESTHETIC_SERVICES: AestheticService[] = [
-  { key: "toxina", label: "toxina botulínica", turno: "Aplicación de toxina botulínica", duracion_min: 30, re: /botox|botul[ií]nic|toxina/i },
-  { key: "hialuronico", label: "ácido hialurónico", turno: "Relleno con ácido hialurónico", duracion_min: 45, re: /hialur[oó]nic|relleno|filler|labios|armonizaci/i },
-  { key: "bioestimuladores", label: "bioestimuladores", turno: "Bioestimuladores de colágeno", duracion_min: 45, re: /bioestimul|sculptra|radiesse|col[aá]geno/i },
+  { key: "toxina", label: "toxina botulínica", turno: "Aplicación de toxina botulínica", duracion_min: 30, re: /botox|botul[ií]nic|toxina|\btox\b/i },
+  { key: "hialuronico", label: "ácido hialurónico", turno: "Relleno con ácido hialurónico", duracion_min: 45, re: /hialur[oó]nic|relleno|filler|labios|armonizaci|ojeras|p[oó]mulo|rinomodel|mandibul|ment[oó]n/i },
+  { key: "bioestimuladores", label: "bioestimuladores", turno: "Bioestimuladores de colágeno", duracion_min: 45, re: /bioestimul|sculptra|radiesse|col[aá]geno|harmonyca|infini/i },
   { key: "hilos", label: "hilos tensores", turno: "Hilos tensores", duracion_min: 60, re: /hilos/i },
   { key: "mesoterapia", label: "mesoterapia", turno: "Mesoterapia y skinboosters", duracion_min: 40, re: /mesoterap|skinbooster|profhilo/i },
   { key: "laser", label: "depilación láser", turno: "Sesión de depilación láser", duracion_min: 30, re: /l[aá]ser|depilaci/i },
