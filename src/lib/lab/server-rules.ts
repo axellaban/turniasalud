@@ -9,6 +9,7 @@
 import { localDateKey, parseDateKey, timeToMinutes, zonedParts, zonedTimeToUtc } from "../time";
 import { pastAppointmentDate } from "../agent/past-date";
 import { OUTDATED_TOOL_MESSAGES } from "../agent/tool-messages";
+import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
 export type SimProfessional = { name: string; gender: "mujer" | "hombre" | null; weekdays: number[] };
 
@@ -141,8 +142,17 @@ function filterSlots(params: Record<string, unknown>, result: unknown, world: Si
   });
   if (!filtered) return result;
   if (kept.length) return { ...r, turnos: kept };
+  // Como el servidor: si lo que falla es el horario pedido, los libres más cercanos a ese horario.
+  const window = { desde_hora: from !== null ? (params.desde_hora as string) : null, hasta_hora: to !== null ? (params.hasta_hora as string) : null, franja };
+  const anyTime = (r.turnos as Array<Record<string, unknown>>).filter((s) => {
+    const start = slotStart(s, world);
+    return start !== null && slotOk(s, start, world, { gender, from: null, to: null, franja: null });
+  });
   const asked = [gender && (gender === "mujer" ? "con una profesional mujer" : "con un profesional hombre"), from !== null && `desde las ${params.desde_hora}`, to !== null && `hasta las ${params.hasta_hora}`, franja && (franja === "manana" ? "a la mañana" : "a la tarde")]
     .filter(Boolean).join(", ");
+  if (hasTimeWindow(window) && anyTime.length) {
+    return { ...r, ok: true, turnos: [], turnos_cercanos: nearestToWindow(anyTime, (s) => slotStart(s, world), window, world.timeZone, 3), mensaje: nearestMessage(asked) };
+  }
   return {
     ...r,
     ok: true,
