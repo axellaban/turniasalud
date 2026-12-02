@@ -145,8 +145,13 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
    - Dice quién es y que no es un paciente, y hace una pregunta que se contesta con una palabra (ver «Cómo mejorar el WhatsApp en frío»).
    - Si viste su anuncio en la Biblioteca de Meta, nombralo antes de mandarlo («Vi el anuncio de botox de {clínica}…»).
 2. **Paso 2, cuando responden (sin link):**
-   - «Gracias por contarme! Te pregunto porque en estética la mayoría de las consultas que llegan por anuncio preguntan precio y, si nadie contesta en unos minutos, le escriben a la clínica de al lado.»
-   - «Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.»
+   - «Gracias por contarme! Te pregunto porque un estudio de Harvard Business Review, con más de un millón de consultas, mostró que las que se responden dentro de la primera hora tienen casi 7 veces más chances de avanzar que las que se responden después.»
+   - «Armo asistentes que contestan las consultas de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno: así cada consulta que llega por el anuncio entra en esa primera hora.»
+   - **El dato, en positivo (pedido de Axel, 02/12):**
+     - **Fuente:** [Oldroyd, McElheran y Elkington, «The Short Life of Online Sales Leads»](https://hbr.org/2011/03/the-short-life-of-online-sales-leads), Harvard Business Review, 2011: 1,25 millones de consultas de 42 empresas.
+     - **Lo que encontró:** quien intentó contactar dentro de la primera hora tuvo casi 7 veces más chances de tener una conversación real con quien decide que quien esperó una hora más, y más de 60 veces más que quien tardó 24 horas o más.
+     - **Lo que no mide:** turnos. Por eso el mensaje dice «avanzar» y no «agendar».
+     - **Lo que no se usa:** los números de blogs de med spas («sin respuesta en 5 minutos se pierde el 80 %»), que no citan fuente.
    - «¿Te armo una gratis con los tratamientos de {clínica} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.»
    - Si contesta la dueña o la médica, va la versión «si contesta el profesional».
 3. **Si dice que sí (hasta 30 minutos):**
@@ -282,7 +287,10 @@ Una revisión de la secuencia actual con los números que hay y con lo que dicen
 2. **Algo real de su consultorio en la primera línea:** el tratamiento que figura en Doctoralia, el anuncio que pauta, el barrio o la temporada. La personalización que va más allá del nombre casi duplica las respuestas: 17 contra 7 de cada 100 ([Woodpecker, citado por Whali](https://whali.com/blog/cold-email-mistakes-reply-rate)). Las señales ya están en la ficha («Señales», «Especialidad»).
 3. **Entibiar antes de escribir:** una llamada de 30 segundos a la recepción («les mando por WhatsApp una prueba armada para la Dra. X, ¿a qué número?») o seguirlos y escribirles por Instagram. El contacto tibio responde unas 3 veces más que el frío en el mismo canal ([Sendr](https://www.sendr.ai/blog/b2b-whatsapp-cold-outreach-guide)). Probarlo con una tanda de 30 de prioridad 1.
 4. **Menos pasos hasta el link:** hoy son saludo, permiso y link, y en cada paso se pierde gente. La variante A de abajo junta el saludo y el permiso en un solo mensaje honesto.
-5. **Contestar en minutos a quien responde:** la probabilidad de calificar un contacto cae unas 21 veces de 5 a 30 minutos, y quien responde en la primera hora tiene unas 7 veces más chances (estudio de Lead Response Management / MIT y Harvard Business Review, citado por [Sopro](https://sopro.io/resources/blog/why-your-lead-response-times-could-be-killing-your-sales/)). La lectura de WhatsApp es diaria: mandá en tandas cuando puedas mirar el teléfono las 2 horas siguientes. Ese mismo dato es el gancho para las clínicas: «la paciente que no recibe respuesta en minutos le escribe a otra».
+5. **Contestar en minutos a quien responde:**
+   - **El dato:** quien intenta contactar dentro de la primera hora tiene casi 7 veces más chances de tener una conversación real con quien decide ([Harvard Business Review, 2011](https://hbr.org/2011/03/the-short-life-of-online-sales-leads), 1,25 millones de consultas). Otro estudio, citado por [Sopro](https://sopro.io/resources/blog/why-your-lead-response-times-could-be-killing-your-sales/), lo lleva a 21 veces entre 5 y 30 minutos.
+   - **En la práctica:** la lectura de WhatsApp es diaria, así que mandá en tandas cuando puedas mirar el teléfono las 2 horas siguientes.
+   - **El mismo dato es el gancho para las clínicas,** dicho en positivo: «las consultas que se responden en la primera hora tienen casi 7 veces más chances de avanzar».
 6. **Un audio corto después de la primera respuesta:** 15 a 20 segundos, con su nombre. Es lo más difícil de confundir con un envío masivo. Hoy el audio va recién en el Seguimiento 2.
 7. **Cuidar el número:**
    - **Volumen:** no más de 20 a 25 chats nuevos por día y por línea.
