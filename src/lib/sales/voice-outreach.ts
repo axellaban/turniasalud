@@ -287,7 +287,7 @@ const configSchema = z.object({
 export type ProspectWaha = z.infer<typeof configSchema>;
 
 export function prospectWaha(ending?: string): ProspectWaha | null {
-  if (demoWahaConnection()?.enabled) throw new OutreachError("El 5483 está reservado para demos. El outreach desde el 0022 es manual, sin WAHA.");
+  if (demoWahaConnection()) throw new OutreachError("El 5483 está reservado para demos. El outreach desde el 0022 es manual, sin WAHA.");
   const secondary = ending === LEGACY_BUSINESS_WHATSAPP.slice(-4);
   const variable = secondary ? "WAHA_PROSPECCION_5483" : "WAHA_PROSPECCION";
   const raw = process.env[variable];
@@ -303,7 +303,7 @@ export function prospectWaha(ending?: string): ProspectWaha | null {
 }
 
 export function voiceSenderPhones(): string[] {
-  if (demoWahaConnection()?.enabled) return [AXEL_WHATSAPP];
+  if (demoWahaConnection()) return [AXEL_WHATSAPP];
   let primary: string | undefined;
   try { primary = prospectWaha()?.phone; } catch { /* el estado del canal muestra el error de configuración */ }
   return [...new Set(primary ? [primary, LEGACY_BUSINESS_WHATSAPP] : [LEGACY_BUSINESS_WHATSAPP])];
@@ -342,7 +342,7 @@ export async function manualWhatsappSenders() {
  * escribió a mano desde su celular, sin registrar la línea), el WhatsApp Business de Axel.
  */
 export async function demoContactLine(code: string): Promise<string> {
-  if (demoWahaConnection()?.enabled) return AXEL_WHATSAPP;
+  if (demoWahaConnection()) return AXEL_WHATSAPP;
   const lines = new Set(voiceSenderPhones());
   const rows = await sql<Array<{ phone: string }>>`
     select x.phone from sales_outreach o cross join lateral (
