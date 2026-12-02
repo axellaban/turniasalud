@@ -98,7 +98,10 @@ export async function handleOutreachWhatsappDemo(input: DemoInput, opts: { audio
     return "terminada";
   }
   const keyword = parseDemoKeyword(said);
-  const [match] = keyword.code ? await sql<{ outreach_id: string }[]>`select outreach_id from demo_whatsapp_codes where code = ${keyword.code}` : [];
+  // Ya dentro de una clínica, «piel» o «láser» son consultas, aunque otra clínica use ese código.
+  // Cambiar de clínica requiere el mensaje explícito DEMO CODIGO del enlace de invitación.
+  const [match] = keyword.code && (!binding || keyword.explicit)
+    ? await sql<{ outreach_id: string }[]>`select outreach_id from demo_whatsapp_codes where code = ${keyword.code}` : [];
   const p = match ? await getOutreach(match.outreach_id) : binding && !keyword.explicit ? await getOutreach(binding.outreach_id) : null;
   if (!p || p.vertical !== "estetica") {
     // Una única orientación por cada cuarto de hora, sin invocar al agente ni transcribir contactos viejos.
