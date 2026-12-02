@@ -96,9 +96,25 @@ export function resolveCondition(spec: ConditionSpec, vars: Vars): Condition {
 // Fechas de los horarios simulados: días hábiles reales de las próximas semanas.
 // ---------------------------------------------------------------------------
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+// Los días en que atiende cada profesional de Guerra–Mininni (el simulador descarta los demás con los
+// horarios cargados de la clínica, src/lib/lab/server-rules.ts): el horario simulado cae en uno de esos.
+const PROFESSIONAL_DAYS: Array<[RegExp, number[]]> = [[/mininni/i, [3, 4]], [/coldeira/i, [1, 2, 3]]];
+const daysOf = (professional: string) => PROFESSIONAL_DAYS.find(([re]) => re.test(professional))?.[1] ?? [1, 2, 3, 4];
+
 export function slot(daysAhead: number, time: string, professional = "Dr. Mariano O. Mininni", now = Date.now()) {
-  const d = new Date(now + daysAhead * 86400_000);
-  while (d.getUTCDay() === 0 || d.getUTCDay() >= 5) d.setUTCDate(d.getUTCDate() + 1); // de lunes a jueves
+  // Qué día hábil (de lunes a jueves) es el pedido, contado desde mañana; el horario cae en el mismo número
+  // de día de atención de ese profesional. Así dos horarios de días distintos nunca caen el mismo día.
+  const target = new Date(now + daysAhead * 86400_000);
+  while (target.getUTCDay() === 0 || target.getUTCDay() >= 5) target.setUTCDate(target.getUTCDate() + 1);
+  const isWork = (x: Date, days: number[]) => days.includes(x.getUTCDay());
+  let index = 0;
+  for (const c = new Date(now + 86400_000); c <= target; c.setUTCDate(c.getUTCDate() + 1)) if (isWork(c, [1, 2, 3, 4])) index++;
+  const days = daysOf(professional);
+  const d = new Date(now + 86400_000);
+  for (let n = isWork(d, days) ? 1 : 0; n < Math.max(1, index); ) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (isWork(d, days)) n++;
+  }
   const key = d.toISOString().slice(0, 10);
   const [h, m] = time.split(":");
   return {
