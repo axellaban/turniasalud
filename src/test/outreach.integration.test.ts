@@ -341,14 +341,14 @@ describe.runIf(base)("prospección a odontólogos", () => {
     const pirera = renderToStaticMarkup(await page({ params: Promise.resolve({ code: "pirera-g6h" }), searchParams: Promise.resolve({ vista: "panel" }) }));
     expect(pirera).toContain("Consultorio Odontológico Pirera");
     // Escribirle a Axel queda en la ficha, con el mensaje escrito. No dice quién es: la demo la puede probar la
-    // recepción o un doctor. Sin una línea de WAHA que le haya escrito (se le escribió a mano), el WhatsApp Business.
+    // recepción o un doctor. Sin una línea de WAHA que le haya escrito (se le escribió a mano), el WhatsApp personal.
     expect(html).toContain("¿Preferís que te la muestre yo?");
-    expect(html).toContain(`wa.me/5491130235483?text=${encodeURIComponent("Hola Axel! Vi el simulador de Consultorio Odontológico López. ¿Me lo mostrás funcionando?")}`);
+    expect(html).toContain(`wa.me/5491164090022?text=${encodeURIComponent("Hola Axel! Vi el simulador de Consultorio Odontológico López. ¿Me lo mostrás funcionando?")}`);
     expect(html).toContain('data-cta="talk_axel"');
     // Si le escribió una línea de WAHA, la charla sigue en ese chat.
     vi.stubEnv("WAHA_PROSPECCION", JSON.stringify({ url: "https://waha.example/", apiKey: "clave-de-prueba", session: "prospeccion", phone: "5492235000022" }));
     const { demoContactLine } = await import("@/lib/sales/voice-outreach");
-    expect(await demoContactLine("lopez-j7k")).toBe("5491130235483");
+    expect(await demoContactLine("lopez-j7k")).toBe("5491164090022");
     await sql`insert into sales_voice_sends (outreach_id, phone, status, stage, sender_phone, created_at)
               values (${lopez}, '+5492236147600', 'enviado', 'entrega', '5492235000022', now() - interval '1 hour'),
                      (${lopez}, '+5492236147600', 'error', 'no_abrio:2', '5491130235483', now())`;
@@ -357,7 +357,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(conLinea).toContain("wa.me/5492235000022?text=");
     // Una línea que ya no está configurada no cuenta.
     vi.stubEnv("WAHA_PROSPECCION", "");
-    expect(await demoContactLine("lopez-j7k")).toBe("5491130235483");
+    expect(await demoContactLine("lopez-j7k")).toBe("5491164090022");
     await sql`delete from sales_voice_sends where outreach_id = ${lopez}`;
 
     // El mensaje para reenviarles a los doctores: el segundo del Seguimiento 3, con su link.

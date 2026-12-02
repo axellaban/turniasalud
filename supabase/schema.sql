@@ -2615,3 +2615,23 @@ alter table clinics add column if not exists agent_published_hash text;
 alter table clinics add column if not exists agent_published_at timestamptz;
 alter table clinics add column if not exists agent_publish_started_at timestamptz;
 alter table clinics add column if not exists agent_publish_error text;
+
+
+-- Demos entrantes de estética en su línea exclusiva (02/12/2026). Ninguna clínica real.
+alter table demo_sessions add column if not exists waha_connection_id text;
+create table if not exists demo_whatsapp_codes (
+  outreach_id uuid primary key references sales_outreach(id) on delete cascade,
+  code text not null unique check (code ~ '^[a-z][a-z0-9-]{2,29}$'),
+  created_at timestamptz not null default now()
+);
+create table if not exists demo_whatsapp_chats (
+  phone text primary key,
+  outreach_id uuid not null references sales_outreach(id) on delete cascade,
+  clinic_id uuid not null references clinics(id) on delete cascade,
+  session_id uuid not null references demo_sessions(id) on delete cascade,
+  profile_version text not null,
+  activation_message_id text not null,
+  expires_at timestamptz not null default now() + interval '24 hours'
+);
+alter table demo_whatsapp_codes enable row level security;
+alter table demo_whatsapp_chats enable row level security;

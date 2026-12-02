@@ -2,9 +2,11 @@
 // de su demo, la demo en el navegador y el cierre de cada charla con Sofi). Es el mismo número con
 // el que se prospecta, así la conversación sigue en el chat donde le llegó la demo.
 
-export const AXEL_WHATSAPP = "5491130235483";
+// Desde el 02/12 el 5483 atiende demos; Axel prospecta a mano desde el personal, sin WAHA.
+export const AXEL_WHATSAPP = "5491164090022";
+export const LEGACY_BUSINESS_WHATSAPP = "5491130235483";
 
-/** El chat con Axel en `numero` (por defecto, su WhatsApp Business), con el mensaje escrito. */
+/** El chat con Axel en `numero` (por defecto, su WhatsApp personal), con el mensaje escrito. */
 export const whatsappAxel = (texto: string, numero: string = AXEL_WHATSAPP) => `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 
 /** Compartir por WhatsApp: se abre con el texto escrito y se elige a quién mandárselo. */

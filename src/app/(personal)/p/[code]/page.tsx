@@ -10,6 +10,7 @@ import { demoPreviewVersion } from "@/lib/sales/demo-preview";
 import { doctorsMessage, publicOutreach, type PublicOutreach } from "@/lib/sales/outreach";
 import { cleanDemoCode, ofBusiness, withArticle } from "@/lib/sales/outreach-messages";
 import { demoContactLine } from "@/lib/sales/voice-outreach";
+import { outreachDemoProfile } from "@/lib/demo/outreach-profile";
 import { DemoPersonal } from "./demo-personal";
 import { SeguimientoDemo } from "./seguimiento-demo";
 
@@ -68,13 +69,7 @@ export default async function DemoPersonalPage({ params, searchParams }: PagePro
   const direccion = [p.address, p.zone].filter(Boolean).join(", ") || null;
   // En una clínica estética el nombre suele ser el de la clínica, no el de una profesional: sin trato, no se nombra.
   const quien = estetica && !p.title ? "" : profesional(p);
-  const datos = {
-    nombre: consultorio(p),
-    direccion,
-    especialidad: estetica ? "Medicina estética" : "Odontología",
-    profesional: quien,
-    servicios: estetica ? p.specialty || null : services.length ? p.specialty : null,
-  };
+  const datos = outreachDemoProfile(p);
   const ejemplo = estetica
     ? aestheticExample(aesthetic, quien ? withArticle(p.title, p.name) : "")
     : demoExample(services, withArticle(p.title, p.name), ofBusiness(consultorio(p)));
