@@ -7,7 +7,7 @@ import { AXEL_WHATSAPP } from "../sales/contacto-axel";
 import { createDemoClinic, type DemoInput } from "./session";
 import { manualProfile } from "./profile";
 import { demoAgentContext } from "./flow";
-import { demoKeywordBase, outreachDemoProfile, parseDemoKeyword } from "./outreach-profile";
+import { demoKeyword, demoKeywordBase, outreachDemoProfile, parseDemoKeyword } from "./outreach-profile";
 import { claimEvent, forwardToAgent, requestsVoiceReply } from "../channel";
 import { currentDemoWaha, demoWahaConnection } from "../waha-connections";
 import { wahaSendText } from "../waha";
@@ -24,7 +24,8 @@ export async function ensureDemoWhatsappCode(p: Outreach): Promise<string> {
   if (saved) return saved.code;
   const base = demoKeywordBase(outreachDemoProfile(p).nombre);
   for (let attempt = 0; attempt < 8; attempt++) {
-    const code = attempt ? `${base}-${randomBytes(2).toString("hex")}` : base;
+    // Sin guiones: la palabra clave es SOFI + el código, todo junto (SOFIAUREA, SOFIAUREA2).
+    const code = attempt ? `${base}${attempt < 4 ? attempt + 1 : randomBytes(2).toString("hex")}` : base;
     const [created] = await sql<{ code: string }[]>`insert into demo_whatsapp_codes (outreach_id, code)
       values (${p.id}, ${code}) on conflict do nothing returning code`;
     if (created) return created.code;
@@ -39,9 +40,10 @@ export async function demoWhatsappAccess(p: Outreach) {
   const code = await ensureDemoWhatsappCode(p);
   const connection = demoWahaConnection();
   const phone = connection?.phone ?? null;
-  const link = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`DEMO ${code.toUpperCase()}`)}` : null;
-  const share = phone && link ? `Ya está lista Sofi de ${outreachDemoProfile(p).nombre}.\n\nEscribile al +${phone} y mandale: DEMO ${code.toUpperCase()}\n${link}\n\nProbala como una paciente: preguntale por un tratamiento, un precio o un turno. También podés mandarle audios. La agenda es de prueba.` : null;
-  return { code, phone, link, share, enabled: Boolean(connection?.enabled) };
+  const keyword = demoKeyword(code);
+  const link = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(keyword)}` : null;
+  const share = phone && link ? `Ya está lista Sofi de ${outreachDemoProfile(p).nombre}.\n\nEscribile al +${phone} y mandale: ${keyword}\n${link}\n\nProbala como una paciente: preguntale por un tratamiento, un precio o un turno. También podés mandarle audios. La agenda es de prueba.` : null;
+  return { code, keyword, phone, link, share, enabled: Boolean(connection?.enabled) };
 }
 
 export async function activeWhatsappDemo(phone: string): Promise<Binding | null> {
@@ -94,21 +96,23 @@ export async function handleOutreachWhatsappDemo(input: DemoInput, opts: { audio
       await tx`update channel_conversations set closed_at = now() where phone = ${input.phone} and waha_connection_id = ${connection.id} and closed_at is null`;
       if (binding) await tx`update demo_sessions set status = 'terminada', updated_at = now() where id = ${binding.session_id}`;
     });
-    await wahaSendText(input.chatId, `Gracias por probar a Sofi. Para seguir con Axel, escribile a https://wa.me/${AXEL_WHATSAPP}. Podés volver a empezar mandando el código de tu clínica.`);
+    await wahaSendText(input.chatId, `Gracias por probar a Sofi. Para seguir con Axel, escribile a https://wa.me/${AXEL_WHATSAPP}. Podés volver a empezar mandando la palabra clave de tu clínica.`);
     return "terminada";
   }
   const keyword = parseDemoKeyword(said);
   // Ya dentro de una clínica, «piel» o «láser» son consultas, aunque otra clínica use ese código.
-  // Cambiar de clínica requiere el mensaje explícito DEMO CODIGO del enlace de invitación.
+  // Cambiar de clínica requiere la palabra clave (SOFIAUREA) o «DEMO CODIGO» de las primeras invitaciones.
   const [match] = keyword.code && (!binding || keyword.explicit)
-    ? await sql<{ outreach_id: string }[]>`select outreach_id from demo_whatsapp_codes where code = ${keyword.code}` : [];
-  const p = match ? await getOutreach(match.outreach_id) : binding && !keyword.explicit ? await getOutreach(binding.outreach_id) : null;
+    ? await sql<{ outreach_id: string }[]>`select outreach_id from demo_whatsapp_codes where replace(code, '-', '') = ${keyword.code}` : [];
+  // Con la demo abierta, una palabra clave que no existe («Sofi gracias») es parte de la charla, no un error.
+  const sigue = binding && (!keyword.explicit || /^sofi\b/i.test(said));
+  const p = match ? await getOutreach(match.outreach_id) : sigue ? await getOutreach(binding.outreach_id) : null;
   if (!p || p.vertical !== "estetica") {
     // Una única orientación por cada cuarto de hora, sin invocar al agente ni transcribir contactos viejos.
     if (keyword.explicit || await claimEvent(`demo-wa-help:${input.phone}:${Math.floor(Date.now() / 900_000)}`)) {
       await wahaSendText(input.chatId, keyword.explicit
-        ? "No encontré ese código de demo. Copiá y pegá el que te pasó Axel, por ejemplo: DEMO NOMBRE."
-        : "Hola! Este es el WhatsApp de las demos de Sofi para clínicas estéticas. Mandame el código que te pasó Axel para abrir la de tu clínica.");
+        ? "No encontré esa palabra clave. Copiá y pegá la que te pasó Axel: SOFI y el nombre de tu clínica, todo junto."
+        : "Hola! Este es el WhatsApp de las demos de Sofi para clínicas estéticas. Mandame la palabra clave que te pasó Axel (SOFI y el nombre de tu clínica) para abrir la tuya.");
     }
     return "sin_codigo";
   }

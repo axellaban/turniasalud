@@ -176,7 +176,7 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
           {waDemo && <Card id="demo-whatsapp">
             <h2 className="font-semibold text-brand-950">Demo en WhatsApp</h2>
             <p className="mt-2 text-sm text-brand-900/75">La misma ficha de esta clínica, por chat y audios. Cada persona tiene su propia agenda de prueba.</p>
-            <p className="mt-3 text-sm">Código: <strong className="font-mono">DEMO {waDemo.code.toUpperCase()}</strong></p>
+            <p className="mt-3 text-sm">Palabra clave: <strong className="font-mono">{waDemo.keyword}</strong></p>
             {waDemo.enabled && waDemo.share && waDemo.link ? <>
               <p className="mt-2 text-sm">Sofi: +{waDemo.phone}</p>
               <div className="mt-3 flex flex-wrap gap-2">

@@ -79,7 +79,9 @@ describe.runIf(base)("demo de estética por código: WhatsApp aislado", () => {
     expect(a).toBe("aurea"); expect(b).not.toBe(a);
     expect(await lib.ensureDemoWhatsappCode((await get(first))!)).toBe(a);
     expect(await (await receive(request("activate", `DEMO ${a}`))).json()).toMatchObject({ demo: "activada" });
-    await receive(request("activate-other", a, OTHER));
+    // El código solo no activa nada: hace falta la palabra clave, SOFI + el código.
+    expect(await (await receive(request("bare-code", a, OTHER))).json()).toHaveProperty("demo", "sin_codigo");
+    expect(await (await receive(request("activate-other", `SOFI${a.toUpperCase()}`, OTHER))).json()).toMatchObject({ demo: "activada" });
     const one = await lib.activeWhatsappDemo(PHONE), two = await lib.activeWhatsappDemo(OTHER);
     expect(one!.clinic_id).not.toBe(two!.clinic_id);
     const [clinic] = await sql`select * from clinics where id = ${one!.clinic_id}`;
@@ -94,6 +96,11 @@ describe.runIf(base)("demo de estética por código: WhatsApp aislado", () => {
     expect(JSON.stringify(sent[0].body)).toContain("Áurea");
     expect(await (await receive(request("question", "Qué tratamientos tienen?"))).json()).toEqual({ duplicate: true });
     expect(calls.filter(x => x.url === CHANNEL)).toHaveLength(1);
+  });
+  it("con la demo abierta, «Sofi …» que no es una palabra clave sigue la charla", async () => {
+    const before = calls.filter(x => x.url === CHANNEL).length;
+    expect(await (await receive(request("sofi-thanks", "Sofi gracias"))).json()).toHaveProperty("demo", "chat");
+    expect(calls.filter(x => x.url === CHANNEL)).toHaveLength(before + 1);
   });
   it("no interpreta un código explícito equivocado como consulta para la clínica activa", async () => {
     const before = calls.filter(x => x.url === CHANNEL).length;
