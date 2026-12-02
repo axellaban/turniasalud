@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AXEL_WHATSAPP } from "@/lib/sales/contacto-axel";
+import { LEGACY_BUSINESS_WHATSAPP } from "@/lib/sales/contacto-axel";
 import { CHAPA_PROSPECTING_ORIGIN } from "@/lib/sales/chapa-voice";
 import { OutreachError, outreachSettings } from "@/lib/sales/outreach";
 import { TEMPLATE_LABEL } from "@/lib/sales/outreach-messages";
@@ -60,9 +60,9 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("send"), note: noteSchema.nullish(), person: z.uuid(), group: groupSchema, text: z.string().max(500), seconds: secondsSchema, sender: senderSchema }),
 ]);
 
-const testPhone = (sender?: string) => sender === AXEL_WHATSAPP.slice(-4)
-  ? voiceSenderPhones().find((phone) => phone !== AXEL_WHATSAPP)
-  : AXEL_WHATSAPP;
+const testPhone = (sender?: string) => sender === LEGACY_BUSINESS_WHATSAPP.slice(-4)
+  ? voiceSenderPhones().find((phone) => phone !== LEGACY_BUSINESS_WHATSAPP)
+  : LEGACY_BUSINESS_WHATSAPP;
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers });
 const allowed = (request: Request) => request.headers.get("origin") === CHAPA_PROSPECTING_ORIGIN;

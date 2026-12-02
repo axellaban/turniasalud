@@ -9,6 +9,7 @@ import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { pastAppointmentDate } from "./past-date";
 import { URGENT_NO_SLOTS } from "./tool-messages";
+import { hasTimeWindow, nearestMessage, nearestToWindow, windowReachable } from "./nearest-slots";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
 import { notifyN8n } from "../n8n";
@@ -676,6 +677,11 @@ export async function checkAvailability(
   const slots = matches.length
     ? matches
     : computeSlots({ ...slotQuery, partOfDay: prefs.franja, earliestStart: prefs.desde_hora, latestStart: prefs.hasta_hora });
+  // Lo que pidió no tiene lugar («después de las 18»): los libres más cercanos a ese horario, en las mismas fechas.
+  const timeWindow = { desde_hora: prefs.desde_hora, hasta_hora: prefs.hasta_hora, franja: prefs.franja };
+  const nearby = !slots.length && !exactTime && !move && !urgent && hasTimeWindow(timeWindow)
+    ? nearestToWindow(computeSlots({ ...slotQuery, limit: 40, perDayPerProfessional: 24 }), (x) => Date.parse(x.starts_at), timeWindow, clinic.timezone, 3)
+    : [];
   const requestedTime = exactTime ? { hora_solicitada: { hora: exactTime, disponible: matches.length > 0 } } : {};
   const timeMessage = !exactTime ? "" : matches.length
     ? `Hay disponibilidad a las ${exactTime}. Ofrecé el horario solicitado. `
@@ -697,6 +703,21 @@ export async function checkAvailability(
       ...applied,
       ...(coverageNotice && { aviso_cobertura: coverageNotice }),
       mensaje: `La agenda del consultorio tardó en responder y no pude revisar ${uncheckedText} (están en dias_sin_revisar). En los demás días buscados no hay lugar. No le digas al paciente que no hay turnos en esas fechas: volvé a llamar a consultar_disponibilidad con desde=${unchecked[0]} y hasta=${unchecked.at(-1)} antes de responder.`,
+    };
+  }
+  // Si la agenda nunca da turnos en ese horario, se ofrecen ya; si los da más adelante, primero se sigue buscando.
+  const offerNearby = nearby.length > 0 && (!keepGoing || !windowReachable(usable, timeWindow, duration));
+  if (!slots.length && offerNearby) {
+    return {
+      ok: true,
+      turnos: [],
+      turnos_cercanos: nearby.map((x) => ({ profesional_id: x.professional_id, profesional: names.get(x.professional_id), inicio: x.starts_at, cuando: x.label })),
+      ...searched,
+      ...applied,
+      ...extraNotices,
+      ...(keepGoing && { seguir_buscando: keepGoing }),
+      ...(coverageNotice && { aviso_cobertura: coverageNotice }),
+      mensaje: nearestMessage(prefsText),
     };
   }
   if (!slots.length && keepGoing && !(urgent && span === 1)) {

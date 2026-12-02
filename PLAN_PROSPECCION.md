@@ -128,6 +128,17 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
   - **En Chapa Labs:** la planilla y `?vista=filas` suman la columna «Rubro» al final.
 - **Datos:** `sales_outreach.vertical` (`odontologia`, por defecto, o `estetica`), `sales_outreach.demo_info` y `sales_settings.outreach_by_vertical`. Lo prueba `src/test/outreach-rubros.integration.test.ts`.
 
+### Demo de estética dentro de WhatsApp (02/12)
+
+Axel entrega desde el **0022, a mano y sin WAHA**. Sofi atiende la demo desde el **5483**, reservado exclusivamente para demos entrantes.
+
+1. En la ficha de la clínica, completar «Datos para la demo» (tratamientos, precios, horarios y pagos).
+2. En **Demo en WhatsApp**, copiar la invitación: incluye el número, un código corto personalizado y un enlace de WhatsApp que ya escribe `DEMO CODIGO`.
+3. Quien la prueba manda ese mensaje al 5483. Sofi abre la misma ficha que usa la demo web y sigue ahí por texto y notas de voz, sin volver a pedir el código en cada mensaje.
+4. Los turnos son de prueba. Cada chat tiene su propia agenda y cambiar de código cambia de clínica. `SALIR` termina la demo y ofrece el WhatsApp personal de Axel para seguir.
+
+El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega por WhatsApp se usa la invitación de la ficha, en lugar del texto anterior que compartía el enlace web. No se envía nada automáticamente al preparar o copiar la invitación.
+
 ### El playbook: demo a pedido
 
 **La decisión: demo a pedido, no la demo armada que se manda en frío.**

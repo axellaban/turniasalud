@@ -89,7 +89,7 @@ export type DemoOutcome = { handled: true; status: DemoStatus; analyze?: string 
 async function latestSession(phone: string): Promise<DemoSession | null> {
   const [s] = await sql<DemoSession[]>`
     select * from demo_sessions
-    where phone = ${phone} and updated_at > now() - make_interval(hours => ${ACTIVE_HOURS})
+    where phone = ${phone} and waha_connection_id is null and updated_at > now() - make_interval(hours => ${ACTIVE_HOURS})
     order by updated_at desc limit 1`;
   return s ?? null;
 }

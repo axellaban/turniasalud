@@ -20,7 +20,9 @@ const connectionSchema = z.object({
 });
 
 export type WahaConnection = z.infer<typeof connectionSchema>;
-const scope = new AsyncLocalStorage<WahaConnection>();
+const demoSchema = connectionSchema.omit({ clinicId: true }).extend({ id: z.literal("demo-estetica") });
+export type DemoWahaConnection = z.infer<typeof demoSchema>;
+const scope = new AsyncLocalStorage<WahaConnection | DemoWahaConnection>();
 let cached: { raw: string; connections: WahaConnection[] } | undefined;
 
 // Permite corregir el transporte de una línea sin reemplazar el secreto con todas las clínicas.
@@ -52,7 +54,25 @@ export function wahaConnections(): WahaConnection[] {
   return rows;
 }
 
-export const currentWahaConnection = () => scope.getStore();
+export const currentWahaTransport = () => scope.getStore();
+export const currentWahaConnection = () => {
+  const c = scope.getStore();
+  return c && "clinicId" in c ? c : undefined;
+};
+export const currentDemoWaha = () => {
+  const c = scope.getStore();
+  return c && !("clinicId" in c) ? c : undefined;
+};
+/** Transporte exclusivo de demos: nunca se asigna a una clínica real ni a campañas. */
+export function demoWahaConnection(): DemoWahaConnection | null {
+  if (!process.env.WAHA_DEMO) return null;
+  const c = demoSchema.parse(JSON.parse(process.env.WAHA_DEMO));
+  if (wahaConnections().some((own) => own.id === c.id || own.phone === c.phone || own.url === c.url)) {
+    throw new Error("WAHA_DEMO debe usar una línea y un servicio exclusivos.");
+  }
+  return c;
+}
+export const withDemoWaha = <T>(connection: DemoWahaConnection, work: () => T): T => scope.run(connection, work);
 export const wahaConnectionById = (id: string) => wahaConnections().find((c) => c.id === id);
 export const wahaConnectionForClinic = (clinicId: string) => wahaConnections().find((c) => c.clinicId === clinicId);
 export function withWahaConnection<T>(connection: WahaConnection, work: () => T): T {

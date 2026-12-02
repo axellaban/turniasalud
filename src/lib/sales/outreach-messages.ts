@@ -232,7 +232,7 @@ export const DEFAULT_TEMPLATES: Templates = {
  * hablan de «la asistente» y de `{link}` sin decir si es una página o un WhatsApp: sirven para las dos.
  */
 export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
-  // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta de una palabra. «Hablo
+  // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta de una palabra. «¿Hablo
   // con…?» sonaba a paciente (PLAN_PROSPECCION.md → «Cómo mejorar el WhatsApp en frío»).
   whatsapp_abridor:
     "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por WhatsApp a la noche o el finde, las contestan al otro día o alguien las mira antes?",

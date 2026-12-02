@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AXEL_WHATSAPP } from "./contacto-axel";
+import { LEGACY_BUSINESS_WHATSAPP } from "./contacto-axel";
 import { voiceChannelStatus } from "./voice-outreach";
 
 const config = (host: string, phone: string) => JSON.stringify({
@@ -27,7 +27,7 @@ describe("líneas de audio de prospección", () => {
 
   it("consulta el servidor del emisor elegido y verifica el número vinculado", async () => {
     vi.stubEnv("WAHA_PROSPECCION", config("personal", "5492236000022"));
-    vi.stubEnv("WAHA_PROSPECCION_5483", config("prospeccion", AXEL_WHATSAPP));
+    vi.stubEnv("WAHA_PROSPECCION_5483", config("prospeccion", LEGACY_BUSINESS_WHATSAPP));
     const fetch = vi.fn(async () => Response.json({ status: "WORKING", me: { id: "5492236000022@c.us" } }));
     vi.stubGlobal("fetch", fetch);
 
@@ -36,7 +36,7 @@ describe("líneas de audio de prospección", () => {
     expect(await voiceChannelStatus("0022")).toMatchObject({ configured: true, ok: true });
     expect(fetch).toHaveBeenLastCalledWith("https://personal.example/api/sessions/default", expect.anything());
 
-    fetch.mockImplementation(async () => Response.json({ status: "WORKING", me: { id: `${AXEL_WHATSAPP}@c.us` } }));
+    fetch.mockImplementation(async () => Response.json({ status: "WORKING", me: { id: `${LEGACY_BUSINESS_WHATSAPP}@c.us` } }));
     expect(await voiceChannelStatus("5483")).toMatchObject({ configured: true, ok: true });
   });
 });

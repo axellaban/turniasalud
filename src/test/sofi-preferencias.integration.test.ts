@@ -104,6 +104,15 @@ describe.runIf(url)("consultar_disponibilidad con las preferencias del paciente"
     }
   });
 
+  it("pide un horario en que la agenda nunca atiende: ofrece enseguida lo más cercano", async () => {
+    // Se atiende hasta las 19: un control de 30 minutos empieza a las 18:30 como muy tarde.
+    const r = (await tool({ tipo_turno_id: control, desde_hora: "19:00" }, "5491100008003")) as Result & { turnos_cercanos?: Slot[] };
+    expect(r.turnos).toEqual([]);
+    expect(r.turnos_cercanos!.length).toBeGreaterThan(0);
+    expect(local(r.turnos_cercanos![0].inicio)).toBe("18:30");
+    expect(r.mensaje).toContain("turnos_cercanos");
+  });
+
   it("las preferencias son de ese paciente: otro número busca sin ellas", async () => {
     const r = await tool({ tipo_turno_id: control }, otra);
     expect(r.turnos!.some((t) => t.profesional_id !== coldeira)).toBe(true);

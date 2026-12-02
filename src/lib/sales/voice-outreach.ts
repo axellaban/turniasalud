@@ -1,5 +1,6 @@
-import { AXEL_WHATSAPP } from "@/lib/sales/contacto-axel";
+import { AXEL_WHATSAPP, LEGACY_BUSINESS_WHATSAPP } from "@/lib/sales/contacto-axel";
 import "server-only";
+import { demoWahaConnection } from "../waha-connections";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { sql, type Sql, type TransactionSql } from "@/lib/db";
@@ -286,7 +287,8 @@ const configSchema = z.object({
 export type ProspectWaha = z.infer<typeof configSchema>;
 
 export function prospectWaha(ending?: string): ProspectWaha | null {
-  const secondary = ending === AXEL_WHATSAPP.slice(-4);
+  if (demoWahaConnection()?.enabled) throw new OutreachError("El 5483 está reservado para demos. El outreach desde el 0022 es manual, sin WAHA.");
+  const secondary = ending === LEGACY_BUSINESS_WHATSAPP.slice(-4);
   const variable = secondary ? "WAHA_PROSPECCION_5483" : "WAHA_PROSPECCION";
   const raw = process.env[variable];
   if (!raw) return null;
@@ -294,16 +296,17 @@ export function prospectWaha(ending?: string): ProspectWaha | null {
   try { parsed = JSON.parse(raw); } catch { throw new OutreachError(`${variable} no contiene JSON válido.`); }
   const result = configSchema.safeParse(parsed);
   if (!result.success) throw new OutreachError(`Revisá ${variable}: necesita url (https), apiKey y, si no es «default», session.`);
-  if ((ending && !result.data.phone?.endsWith(ending)) || (secondary && result.data.phone !== AXEL_WHATSAPP)) {
+  if ((ending && !result.data.phone?.endsWith(ending)) || (secondary && result.data.phone !== LEGACY_BUSINESS_WHATSAPP)) {
     throw new OutreachError(`El teléfono configurado en ${variable} no coincide con la línea seleccionada.`);
   }
   return result.data;
 }
 
 export function voiceSenderPhones(): string[] {
+  if (demoWahaConnection()?.enabled) return [AXEL_WHATSAPP];
   let primary: string | undefined;
   try { primary = prospectWaha()?.phone; } catch { /* el estado del canal muestra el error de configuración */ }
-  return [...new Set(primary ? [primary, AXEL_WHATSAPP] : [AXEL_WHATSAPP])];
+  return [...new Set(primary ? [primary, LEGACY_BUSINESS_WHATSAPP] : [LEGACY_BUSINESS_WHATSAPP])];
 }
 
 /** Líneas con evidencia de un envío al teléfono actual. No asigna una línea por defecto. */
@@ -339,6 +342,7 @@ export async function manualWhatsappSenders() {
  * escribió a mano desde su celular, sin registrar la línea), el WhatsApp Business de Axel.
  */
 export async function demoContactLine(code: string): Promise<string> {
+  if (demoWahaConnection()?.enabled) return AXEL_WHATSAPP;
   const lines = new Set(voiceSenderPhones());
   const rows = await sql<Array<{ phone: string }>>`
     select x.phone from sales_outreach o cross join lateral (
@@ -424,7 +428,7 @@ export async function voiceChannelStatus(ending?: string): Promise<VoiceChannelS
     const me = body.me?.id ? body.me.id.split("@")[0].split(":")[0] : null;
     const status = body.status ?? "?";
     const problem =
-      status !== "WORKING" ? config.phone === AXEL_WHATSAPP
+      status !== "WORKING" ? config.phone === LEGACY_BUSINESS_WHATSAPP
         ? `La sesión del 5483 está en ${status}. Chapa no la reconecta. Revisá el aviso de WhatsApp Business en el teléfono antes de intentar una vinculación manual.`
         : `La sesión «${config.session}» está en ${status}: abrí el dashboard de WAHA y escaneá el QR con tu WhatsApp.`
       : config.phone && me !== config.phone ? `La sesión está conectada a ${me ?? "otro número"}, no al ${config.phone} configurado para esta línea.`
@@ -435,7 +439,7 @@ export async function voiceChannelStatus(ending?: string): Promise<VoiceChannelS
   }
 }
 
-const businessEnding = AXEL_WHATSAPP.slice(-4);
+const businessEnding = LEGACY_BUSINESS_WHATSAPP.slice(-4);
 
 export const VOICE_RECOVERY_DISABLED = "La reconexión del 5483 está deshabilitada desde Chapa. Si WhatsApp muestra una suspensión, solicitá revisión en la aplicación. La vinculación se revisa manualmente; Chapa no reinicia ni desvincula la cuenta.";
 
@@ -443,7 +447,7 @@ export async function voiceBusinessConnection() {
   const channel = await voiceChannelStatus(businessEnding);
   if (!channel.configured) return { status: "CONFIG", ready: false, hasAccount: false, qr: null, recoveryAllowed: false };
   const hasAccount = Boolean(channel.me);
-  const status = hasAccount && channel.me !== AXEL_WHATSAPP ? "WRONG_NUMBER" : channel.status;
+  const status = hasAccount && channel.me !== LEGACY_BUSINESS_WHATSAPP ? "WRONG_NUMBER" : channel.status;
   // FAILED no identifica la causa: puede ser una suspensión. Esta vista solo observa.
   // qr:null mantiene el contrato de las pestañas anteriores sin ofrecer otra vinculación.
   return { status, ready: channel.ok, hasAccount, qr: null, recoveryAllowed: false };
