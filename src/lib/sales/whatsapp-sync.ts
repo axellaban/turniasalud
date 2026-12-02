@@ -1,7 +1,7 @@
 import "server-only";
 import { json, sql } from "@/lib/db";
 import { DEFAULT_TZ, localDateKey } from "@/lib/time";
-import { AXEL_WHATSAPP } from "./contacto-axel";
+import { LEGACY_BUSINESS_WHATSAPP } from "./contacto-axel";
 import { addBusinessDays, nextFollowUp } from "./outreach-messages";
 import { WHATSAPP_SYNC_ACTOR, todayKey } from "./outreach";
 import { incomingReply } from "./followup-queue";
@@ -209,7 +209,7 @@ type Prev = { outreach_id: string; sent: number; last_received_at: string | null
 function lines(): Array<{ ending: string | undefined; label: string }> {
   const out: Array<{ ending: string | undefined; label: string }> = [];
   const seen = new Set<string>();
-  for (const ending of [undefined, AXEL_WHATSAPP.slice(-4)]) {
+  for (const ending of [undefined, LEGACY_BUSINESS_WHATSAPP.slice(-4)]) {
     let phone: string | undefined;
     try { phone = prospectWaha(ending)?.phone; } catch { /* el estado de la línea explica el error */ }
     const label = phone ? phone.slice(-4) : ending ?? "WAHA_PROSPECCION";

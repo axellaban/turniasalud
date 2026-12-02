@@ -8,6 +8,7 @@ import { getOutreach, outreachDemoUrl, outreachEvents, outreachSettings, todayKe
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, VERTICAL_LABEL, displayOutreachPhone, googleSearchUrl, renderTemplate, type OutreachChannel, type OutreachStatus } from "@/lib/sales/outreach-messages";
 import { ActionButton, CallButton, CopyButton, InstagramButton, WhatsAppButton } from "../contact-buttons";
 import { contactPlan, landlineOnly } from "../outreach-row";
+import { demoWhatsappAccess } from "@/lib/demo/whatsapp";
 import { EditOutreachForm, NoteForm } from "./forms";
 
 export const metadata: Metadata = { title: "Prospección · Panel" };
@@ -37,10 +38,10 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
   const { id } = await params;
   const p = await getOutreach(id);
   if (!p) notFound();
-  const [settings, events] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id)]);
+  const [settings, events, waDemo] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id), demoWhatsappAccess(p)]);
   const link = outreachDemoUrl(p.code);
   const today = todayKey();
-  const plan = contactPlan(p, settings.templates, link, today);
+  const plan = contactPlan(p, settings.templates, link, today, waDemo?.enabled ? waDemo.share : null);
   const waClass = "inline-flex items-center justify-center gap-1 rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166534]";
 
   return (
@@ -172,6 +173,19 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
         </div>
 
         <aside className="min-w-0 space-y-6">
+          {waDemo && <Card id="demo-whatsapp">
+            <h2 className="font-semibold text-brand-950">Demo en WhatsApp</h2>
+            <p className="mt-2 text-sm text-brand-900/75">La misma ficha de esta clínica, por chat y audios. Cada persona tiene su propia agenda de prueba.</p>
+            <p className="mt-3 text-sm">Código: <strong className="font-mono">DEMO {waDemo.code.toUpperCase()}</strong></p>
+            {waDemo.enabled && waDemo.share && waDemo.link ? <>
+              <p className="mt-2 text-sm">Sofi: +{waDemo.phone}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <CopyButton text={waDemo.share} className={smallButtonClass}>Copiar invitación de WhatsApp</CopyButton>
+                <a href={waDemo.link} target="_blank" rel="noreferrer" className={smallButtonClass}>Abrir demo en WhatsApp</a>
+              </div>
+            </> : <p className="mt-2 text-sm text-brand-900/70">La línea de demos todavía no está habilitada.</p>}
+            {!p.demo_info.trim() && <p className="mt-3 text-sm text-amber-800">Completá tratamientos, precios y horarios en «Datos para la demo» antes de compartirla.</p>}
+          </Card>}
           <Card>
             <h2 className="font-semibold text-brand-950">Su demo</h2>
             <p className="mt-1 break-all text-sm text-brand-700">{link}</p>

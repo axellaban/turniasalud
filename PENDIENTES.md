@@ -1,5 +1,16 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Demo de estética en WhatsApp 5483 — 02/12/2026
+
+- Decisión de Axel: el 5483 deja el outreach y queda para demos entrantes de Sofi. El 0022 es el WhatsApp de Axel para outreach **manual, sin WAHA** y para el cierre comercial.
+- Panel → Prospección → Clínicas estéticas → ficha → **Demo en WhatsApp**: código corto único y botón «Copiar invitación de WhatsApp». Sale el número y un enlace `wa.me` con `DEMO CODIGO` precargado. No envía mensajes por copiar o abrir la ficha.
+- La demo comparte `outreachDemoProfile` y `manualProfile` con `/p/<código>`: usa tratamientos, precios, horarios y «Datos para la demo». Cada chat recibe su propia clínica y agenda de prueba (`is_demo`), nunca una clínica real. El código queda estable aunque se edite la ficha; la siguiente entrada actualiza el perfil si cambió.
+- `WAHA_DEMO` es un secreto solo de Production con id `demo-estetica`, transporte exclusivo, número, HMAC, sesión, habilitación y revisión. Webhook dedicado `/api/waha/demo`; no reemplaza el canal general ni `WAHA_CONNECTIONS` de Mininni. Conserva NOWEB, store y volúmenes del 5483.
+- El primer código se escribe. Luego texto y audios: STT para escuchar, misma Sofi y herramientas, TTS + nota nativa para responder al audio o a un pedido explícito de voz. Sin código no usa IA; una orientación por cuarto de hora. `SALIR` termina la demo y deriva al 0022. Vence tras 24 horas sin actividad.
+- Entradas deduplicadas, lease por chat, cambios de clínica cierran únicamente las conversaciones de esta línea y las respuestas anteriores se descartan. HMAC, sesión y número de la línea se verifican en cada entrada. La revisión del transporte descarta callbacks anteriores a un cambio de configuración.
+- Con `WAHA_DEMO` habilitado se bloquea el uso de las líneas de prospección por WAHA en el servidor, también desde pestañas viejas de Chapa. No habilitar otra vez el 5483 para outreach ni conectar el 0022.
+- Pruebas locales con Postgres descartable y proveedores simulados. Ninguna simulación de pago en ElevenLabs y ningún turno/paciente real utilizado. El estado de publicación y webhook se registra al cerrar la tarea.
+
 ## Puntaje del laboratorio sin techo de 69 (1/12/2026)
 
 Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. Todas las corridas desde el 27/11 daban 69 porque una sola falla crítica ponía ese techo (sin el techo, la del 30/11 daba unos 76 a 80).

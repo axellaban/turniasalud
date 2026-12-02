@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "./db";
 import { isWhatsappChatId } from "./phone";
-import { currentWahaConnection } from "./waha-connections";
+import { currentWahaTransport } from "./waha-connections";
 
 export type MessagingChannel = "pausado" | "whatsapp";
 export type MessagingSettings = {
@@ -21,7 +21,7 @@ export class ChannelPausedError extends Error {
 }
 
 export async function requireActiveWhatsapp(): Promise<MessagingSettings> {
-  const own = currentWahaConnection();
+  const own = currentWahaTransport();
   if (own) {
     if (!own.enabled) throw new ChannelPausedError();
     return { active_channel: "whatsapp", revision: own.revision, demo_daily_limit: null };
@@ -33,7 +33,7 @@ export async function requireActiveWhatsapp(): Promise<MessagingSettings> {
 
 export async function chatIsActive(chatId: string, revision?: number): Promise<boolean> {
   if (!isWhatsappChatId(chatId)) return false;
-  const own = currentWahaConnection();
+  const own = currentWahaTransport();
   if (own) return own.enabled && (revision === undefined || revision === own.revision);
   const settings = await messagingSettings();
   return settings.active_channel === "whatsapp" && (revision === undefined || revision === settings.revision);
@@ -47,7 +47,7 @@ export async function selectMessagingChannel(channel: MessagingChannel): Promise
     await tx`update messaging_settings set active_channel = ${channel}, revision = revision + 1, updated_at = now() where id`;
     await tx`update channel_conversations set closed_at = now() where closed_at is null and waha_connection_id is null`;
     // Las demos del navegador no dependen del canal de mensajería.
-    await tx`update demo_sessions set status = 'terminada', updated_at = now() where status not in ('terminada', 'error') and chat_id not like 'web:%'`;
+    await tx`update demo_sessions set status = 'terminada', updated_at = now() where status not in ('terminada', 'error') and chat_id not like 'web:%' and waha_connection_id is null`;
   });
 }
 

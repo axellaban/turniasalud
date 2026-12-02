@@ -3,7 +3,7 @@ import { isWhatsappChatId } from "./phone";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "./env";
 import { requireActiveWhatsapp } from "./messaging-settings";
-import { currentWahaConnection } from "./waha-connections";
+import { currentWahaTransport } from "./waha-connections";
 import { noteOutgoingId, noteOutgoingText, noteOutgoingVoice, type OwnMessage } from "./waha-sent";
 import { typingMs } from "./whatsapp-style";
 
@@ -156,7 +156,7 @@ export function parseOwnMessage(event: WahaEvent): OwnMessage | null {
 export const chatIdForPhone = (phone: string) => `${phone}@c.us`;
 
 async function waha(path: string, init: RequestInit = {}): Promise<Response> {
-  const connection = currentWahaConnection();
+  const connection = currentWahaTransport();
   const res = await fetch(`${connection?.url.replace(/\/$/, "") ?? env.wahaUrl()}${path}`, {
     ...init,
     headers: { "X-Api-Key": connection?.apiKey ?? env.wahaApiKey(), Accept: "application/json", ...(init.headers ?? {}) },
@@ -174,13 +174,13 @@ export async function wahaSendText(chatId: string, text: string, opts: { interna
   if (!isWhatsappChatId(chatId)) throw new Error("El destinatario no es un chat de WhatsApp.");
   // Un aviso interno a Axel desde la línea de Turnia sale aunque la demo pública esté pausada: ese selector
   // apaga la demo, no los avisos del equipo. La línea de una clínica pausada no manda nada.
-  if (!opts.internal || currentWahaConnection()) await requireActiveWhatsapp();
+  if (!opts.internal || currentWahaTransport()) await requireActiveWhatsapp();
   // Se anota antes de mandar: WAHA puede avisar el mensaje propio antes de que vuelva esta respuesta.
   await noteOutgoingText(chatId, text);
   const res = await waha("/api/sendText", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session: currentWahaConnection()?.session ?? env.wahaSession(), chatId, text }),
+    body: JSON.stringify({ session: currentWahaTransport()?.session ?? env.wahaSession(), chatId, text }),
   });
   const body = (await res.json().catch(() => ({}))) as { id?: string | { _serialized?: string } };
   const id = typeof body.id === "string" ? body.id : body.id?._serialized;
@@ -198,7 +198,7 @@ export async function wahaSeen(chatId: string): Promise<void> {
     await waha("/api/sendSeen", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session: currentWahaConnection()?.session ?? env.wahaSession(), chatId }),
+      body: JSON.stringify({ session: currentWahaTransport()?.session ?? env.wahaSession(), chatId }),
       signal: AbortSignal.timeout(3000),
     });
   } catch {
@@ -213,7 +213,7 @@ export async function wahaTyping(chatId: string): Promise<void> {
     await waha("/api/startTyping", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session: currentWahaConnection()?.session ?? env.wahaSession(), chatId }),
+      body: JSON.stringify({ session: currentWahaTransport()?.session ?? env.wahaSession(), chatId }),
       signal: AbortSignal.timeout(3000),
     });
   } catch {
@@ -239,7 +239,7 @@ export async function wahaSendBubbles(chatId: string, bubbles: string[], { conti
 /** Busca el teléfono de un chat @lid (WhatsApp oculta el número en algunos chats). */
 export async function wahaPhoneForLid(lid: string): Promise<string | null> {
   try {
-    const res = await waha(`/api/${encodeURIComponent(currentWahaConnection()?.session ?? env.wahaSession())}/lids/${encodeURIComponent(lid)}`);
+    const res = await waha(`/api/${encodeURIComponent(currentWahaTransport()?.session ?? env.wahaSession())}/lids/${encodeURIComponent(lid)}`);
     const body = (await res.json()) as { pn?: string | null };
     return phoneFromJid(body.pn);
   } catch (e) {
@@ -257,7 +257,7 @@ export async function wahaDownloadMedia(url: string | null): Promise<Blob | null
   try {
     // La URL apunta al mismo WAHA; si viene con localhost la pasamos a la URL pública.
     const media = new URL(url);
-    const base = new URL(currentWahaConnection()?.url ?? env.wahaUrl());
+    const base = new URL(currentWahaTransport()?.url ?? env.wahaUrl());
     if (media.host !== base.host) {
       media.protocol = base.protocol;
       media.host = base.host;
@@ -279,7 +279,7 @@ export async function wahaSendVoice(chatId: string, audio: Buffer, { convert = t
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      session: currentWahaConnection()?.session ?? env.wahaSession(),
+      session: currentWahaTransport()?.session ?? env.wahaSession(),
       chatId,
       file: { mimetype: "audio/ogg; codecs=opus", filename: "respuesta.ogg", data: audio.toString("base64") },
       convert,
@@ -294,7 +294,7 @@ const ownNumbers = new Map<string, { value: string | null; at: number }>();
  * Se guarda 10 minutos; si WAHA no responde, se reintenta al minuto.
  */
 export async function wahaOwnNumber(): Promise<string | null> {
-  const connection = currentWahaConnection();
+  const connection = currentWahaTransport();
   const key = connection ? `${connection.id}:${connection.revision}` : "general";
   const ownNumber = ownNumbers.get(key);
   const ttl = ownNumber?.value ? 10 * 60_000 : 60_000;

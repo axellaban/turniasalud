@@ -13,7 +13,7 @@ import { staffForPhone } from "./staff";
 import { isTesterPhone } from "./testers";
 import { chatIsActive, requireActiveWhatsapp, ChannelPausedError } from "./messaging-settings";
 import type { Clinic } from "./types";
-import { currentWahaConnection, wahaConnectionById, wahaConnections, withWahaConnection } from "./waha-connections";
+import { currentWahaConnection, currentWahaTransport, currentDemoWaha, demoWahaConnection, withDemoWaha, wahaConnectionById, wahaConnections, withWahaConnection } from "./waha-connections";
 
 // Conversaciones de WhatsApp por WAHA + Custom Channel de ElevenLabs.
 // WAHA entrega cada mensaje suelto; acá decidimos a qué conversación del
@@ -92,7 +92,7 @@ async function findOpen(db: Sql | TransactionSql, clinicId: string, phone: strin
   const [conv] = await db<ChannelConversation[]>`
     select * from channel_conversations
     where clinic_id = ${clinicId} and phone = ${phone} and closed_at is null
-      and waha_connection_id is not distinct from ${currentWahaConnection()?.id ?? null}::text
+      and waha_connection_id is not distinct from ${currentWahaTransport()?.id ?? null}::text
       and (last_activity_at > now() - make_interval(mins => ${IDLE_MINUTES})
         or (elevenlabs_conversation_id is null and created_at > now() - make_interval(hours => ${CAMPAIGN_REPLY_HOURS})))
     order by last_activity_at desc
@@ -112,11 +112,11 @@ export async function registerOutbound(
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`${clinicId}:${msg.phone}`}, 0))`;
     await tx`update channel_conversations set closed_at = now() where clinic_id = ${clinicId} and phone = ${msg.phone} and closed_at is null
-      and waha_connection_id is not distinct from ${currentWahaConnection()?.id ?? null}::text`;
+      and waha_connection_id is not distinct from ${currentWahaTransport()?.id ?? null}::text`;
     await tx`
       insert into channel_conversations ${tx({
         clinic_id: clinicId,
-        waha_connection_id: currentWahaConnection()?.id ?? null,
+        waha_connection_id: currentWahaTransport()?.id ?? null,
         channel_revision: settings.revision,
         phone: msg.phone,
         chat_id: msg.chatId,
@@ -141,7 +141,7 @@ async function recentConversation(db: TransactionSql, clinicId: string, phone: s
   const [conv] = await db<Array<{ transcript: TranscriptLine[]; minutes: number }>>`
     select transcript, extract(epoch from now() - last_activity_at)::int / 60 as minutes from channel_conversations
     where clinic_id = ${clinicId} and phone = ${phone}
-      and waha_connection_id is not distinct from ${currentWahaConnection()?.id ?? null}::text
+      and waha_connection_id is not distinct from ${currentWahaTransport()?.id ?? null}::text
       and last_activity_at > now() - make_interval(hours => ${RESUME_HOURS}) and jsonb_array_length(transcript) > 0
     order by last_activity_at desc limit 1`;
   return conv && conv.transcript.some((l) => l.role === "agent") ? conv : null;
@@ -159,6 +159,7 @@ export async function forwardToAgent(
   opts: { context?: string; replyWithVoice?: boolean; voiceForMessage?: boolean } = {},
 ): Promise<ForwardResult> {
   if (currentWahaConnection() && currentWahaConnection()!.clinicId !== clinic.id) throw new Error("La línea de WhatsApp no corresponde a esta clínica.");
+  if (currentDemoWaha() && !clinic.is_demo) throw new Error("La línea de demos no atiende clínicas reales.");
   const settings = await requireActiveWhatsapp();
   // Cuándo llegó: sirve para notar a un bot que contesta al instante (ver chat-limits.ts).
   const receivedAt = new Date().toISOString();
@@ -185,7 +186,7 @@ export async function forwardToAgent(
     await tx`
       update channel_conversations set closed_at = now()
       where clinic_id = ${clinic.id} and phone = ${input.phone} and closed_at is null and id is distinct from ${open?.id ?? null}::uuid
-        and waha_connection_id is not distinct from ${currentWahaConnection()?.id ?? null}::text`;
+        and waha_connection_id is not distinct from ${currentWahaTransport()?.id ?? null}::text`;
 
     vars.conversation_context = open?.context ?? opts.context ?? INBOUND_CONTEXT;
     // La charla abierta venció (15 minutos sin mensajes) pero es del mismo día: Sofi la retoma.
@@ -220,7 +221,7 @@ export async function forwardToAgent(
       await tx`
         insert into channel_conversations ${tx({
           clinic_id: clinic.id,
-          waha_connection_id: currentWahaConnection()?.id ?? null,
+          waha_connection_id: currentWahaTransport()?.id ?? null,
           channel_revision: settings.revision,
           phone: input.phone,
           chat_id: input.chatId,
@@ -300,6 +301,15 @@ export async function handleReply(reply: ChannelReply): Promise<ReplyOutcome> {
   // Puede llegar antes de que terminemos de guardar la conversación: un 409 hace que ElevenLabs reintente.
   if (!conv) return { status: "unknown_conversation" };
 
+  if (conv.waha_connection_id === "demo-estetica") {
+    const demo = demoWahaConnection();
+    if (!demo?.enabled || demo.revision !== conv.channel_revision) return { status: "inactive" };
+    const [active] = await sql`select 1 from demo_whatsapp_chats d join clinics c on c.id = d.clinic_id
+      where d.phone = ${conv.phone} and d.clinic_id = ${conv.clinic_id} and c.is_demo
+        and d.expires_at > now()`;
+    if (!active) return { status: "inactive" };
+    return withDemoWaha(demo, () => deliverReply(reply, conv));
+  }
   if (conv.waha_connection_id) {
     const own = wahaConnectionById(conv.waha_connection_id);
     // Nunca usar el WAHA general si una conexión se pausó, borró o reasignó.
@@ -403,6 +413,12 @@ async function replyVoiceId(clinicId: string): Promise<string | null> {
   if (clinic?.elevenlabs_voice_id) return clinic.elevenlabs_voice_id;
   if (clinic?.elevenlabs_agent_id) {
     const voice = await voiceOfAgent(clinic.elevenlabs_agent_id);
+    if (voice) return voice;
+  }
+  if (currentDemoWaha()) {
+    const main = await getClinic();
+    if (main.elevenlabs_voice_id) return main.elevenlabs_voice_id;
+    const voice = main.elevenlabs_agent_id ? await voiceOfAgent(main.elevenlabs_agent_id) : null;
     if (voice) return voice;
   }
   if (process.env.ELEVENLABS_VOICE_ID) return process.env.ELEVENLABS_VOICE_ID;

@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
-import { AXEL_WHATSAPP } from "./contacto-axel";
+import { LEGACY_BUSINESS_WHATSAPP } from "./contacto-axel";
 import { prospectWaha, voiceChannelStatus, waha, type ProspectWaha } from "./voice-outreach";
 
 // ¿Tiene WhatsApp? Al cargar las listas, «fijo» o «celular» sale de cómo venía escrito el número
@@ -35,7 +35,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** La primera línea de la prospección que está lista. */
 async function readyLine(): Promise<{ config: ProspectWaha; label: string } | { problem: string }> {
   const problems: string[] = [];
-  for (const ending of [undefined, AXEL_WHATSAPP.slice(-4)]) {
+  for (const ending of [undefined, LEGACY_BUSINESS_WHATSAPP.slice(-4)]) {
     const status = await voiceChannelStatus(ending);
     if (status.configured && status.ok) {
       const config = prospectWaha(ending)!;
