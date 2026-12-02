@@ -38,10 +38,11 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
   const { id } = await params;
   const p = await getOutreach(id);
   if (!p) notFound();
-  const [settings, events, waDemo] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id), demoWhatsappAccess(p)]);
+  const [settings, events] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id)]);
+  const waDemo = await demoWhatsappAccess(p, settings.templates);
   const link = outreachDemoUrl(p.code);
   const today = todayKey();
-  const plan = contactPlan(p, settings.templates, link, today, waDemo?.enabled ? waDemo.share : null);
+  const plan = contactPlan(p, settings.templates, link, today, waDemo?.access);
   const waClass = "inline-flex items-center justify-center gap-1 rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166534]";
 
   return (
@@ -66,7 +67,7 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
               </p>
             )}
             {/* La demo de estética va a pedido: el link sale cuando ya están sus tratamientos y precios. */}
-            {p.vertical === "estetica" && !p.demo_info.trim() && plan.whatsapp && ["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor", "whatsapp_sin_respuesta"].includes(plan.whatsapp.key) && (
+            {p.vertical === "estetica" && !p.demo_info.trim() && plan.whatsapp && ["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor"].includes(plan.whatsapp.key) && (
               <Notice tone="warning">
                 Antes de mandar el link, cargá sus tratamientos y precios en «Datos para la demo» (abajo, en la ficha): sacalos de su web o su Instagram. Sin eso, Sofi no sabe responder lo que más preguntan las pacientes.
               </Notice>
@@ -95,7 +96,7 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
                   </div>
                 ))}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <WhatsAppButton id={p.id} web={plan.whatsapp.web} app={plan.whatsapp.app} className={plan.early ? secondaryButtonClass : waClass}>
+                  <WhatsAppButton id={p.id} web={plan.whatsapp.web} app={plan.whatsapp.app} className={plan.early ? secondaryButtonClass : waClass} permissionReminder={p.vertical === "estetica" && plan.whatsapp.key === "whatsapp_sin_respuesta"}>
                     {plan.early ? "Adelantar el seguimiento" : "Abrir el chat con este mensaje"}
                   </WhatsAppButton>
                   <CopyButton text={plan.whatsapp.parts[0] ?? plan.whatsapp.text} className={smallButtonClass}>
@@ -103,7 +104,9 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
                   </CopyButton>
                 </div>
                 <p className="mt-2 text-xs text-brand-900/60">
-                  {plan.whatsapp.key === "whatsapp_abridor"
+                    {p.vertical === "estetica" && plan.whatsapp.key === "whatsapp_sin_respuesta"
+                      ? "Es un único recordatorio. Queda en la historia y se espera su respuesta; todavía no cuenta como demo entregada."
+                      : plan.whatsapp.key === "whatsapp_abridor"
                     ? "Primero el saludo a la recepción, sin link: así WhatsApp no bloquea tu número. Al abrirlo queda registrado y, cuando te responda, acá aparece el Paso 2."
                     : plan.whatsapp.key === "whatsapp_permiso"
                       ? "Sin link: le pide permiso para pasárselo. Al abrirlo queda registrado; si responde, acá aparece el Paso 3 con su demo, y si no, el Seguimiento 1 a las 24 horas."
@@ -115,7 +118,7 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
                 Es un teléfono fijo: no tiene WhatsApp, así que no entra en la cola ni cuenta en los números. Si conseguís su celular, cargalo en «Datos» y vuelve a la lista.
               </p>
             ) : (
-              !plan.closed && p.phone && <p className="mt-3 text-sm text-brand-900/70">Ya le escribiste tres veces por WhatsApp. Mejor esperar a que responda.</p>
+              !plan.closed && p.phone && <p className="mt-3 text-sm text-brand-900/70">{p.vertical === "estetica" && p.touches === 0 && p.permission_reminded_at ? "Ya le recordaste la propuesta. Esperá a que responda para preparar y compartir su demo." : "Ya le escribiste tres veces por WhatsApp. Mejor esperar a que responda."}</p>
             )}
             {plan.instagram && (
               <div className="mt-5">
@@ -174,15 +177,25 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
 
         <aside className="min-w-0 space-y-6">
           {waDemo && <Card id="demo-whatsapp">
-            <h2 className="font-semibold text-brand-950">Demo en WhatsApp</h2>
+            <h2 className="font-semibold text-brand-950">Demo en whatsapp</h2>
             <p className="mt-2 text-sm text-brand-900/75">La misma ficha de esta clínica, por chat y audios. Cada persona tiene su propia agenda de prueba.</p>
             <p className="mt-3 text-sm">Palabra clave: <strong className="font-mono">{waDemo.keyword}</strong></p>
             {waDemo.enabled && waDemo.share && waDemo.link ? <>
               <p className="mt-2 text-sm">Sofi: +{waDemo.phone}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <CopyButton text={waDemo.share} className={smallButtonClass}>Copiar invitación de WhatsApp</CopyButton>
-                <a href={waDemo.link} target="_blank" rel="noreferrer" className={smallButtonClass}>Abrir demo en WhatsApp</a>
+                <CopyButton text={waDemo.share} className={smallButtonClass}>Copiar invitación de whatsapp</CopyButton>
+                <a href={waDemo.link} target="_blank" rel="noreferrer" className={smallButtonClass}>Abrir demo en whatsapp</a>
               </div>
+              <p className="mt-3 whitespace-pre-line break-words text-sm text-brand-950">{waDemo.share}</p>
+              <Link href="/panel/prospeccion/mensajes?rubro=estetica" className="mt-2 inline-block text-sm underline">Editar los mensajes</Link>
+              {([
+                ["whatsapp_entrega_profesional", "Si contesta quien decide"],
+                ["whatsapp_hablaste_doctor", "Si preguntan si hablaste con el profesional"],
+              ] as const).map(([key, label]) => <details key={key} className="mt-3 text-sm">
+                <summary className="cursor-pointer font-medium">{label}</summary>
+                <p className="mt-2 whitespace-pre-line break-words">{waDemo.messages[key]}</p>
+                <CopyButton text={waDemo.messages[key]} className={`${smallButtonClass} mt-2`}>Copiar este mensaje</CopyButton>
+              </details>)}
             </> : <p className="mt-2 text-sm text-brand-900/70">La línea de demos todavía no está habilitada.</p>}
             {!p.demo_info.trim() && <p className="mt-3 text-sm text-amber-800">Completá tratamientos, precios y horarios en «Datos para la demo» antes de compartirla.</p>}
           </Card>}

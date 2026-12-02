@@ -107,6 +107,7 @@ export const repliedSinceSql = (since: ReturnType<typeof sql>) => sql`coalesce($
 const withExtras = () => sql`
   o.*,
   ${lastReplySql()} as last_reply_at,
+  (select max(e.created_at) from sales_outreach_events e where e.outreach_id = o.id and e.kind = 'mensaje' and e.detail = 'recordatorio de permiso') as permission_reminded_at,
   coalesce((select json_agg(json_build_object('name', x.name, 'touched', x.touches > 0 or x.status <> 'por_contactar') order by x.name)
             from sales_outreach x where x.phone = o.phone and x.id <> o.id), '[]'::json) as shared,
   exists (select 1 from sales_suppressions s where s.phone = o.phone) as suppressed`;
@@ -419,6 +420,21 @@ const TOUCH_DETAIL = ["primero", "seguimiento", "último"];
 /** El Paso 1 (el saludo sin link) y el Paso 2 (el gancho que pide permiso) quedan en la historia como mensajes, pero no son toques. */
 const GREETING = "saludo";
 const PERMISSION = "permiso";
+const PERMISSION_REMINDER = "recordatorio de permiso";
+
+/** El recordatorio de estética espera respuesta: nunca cuenta como una demo entregada. */
+export async function recordPermissionReminder(id: string): Promise<Outreach> {
+  await sql.begin(async tx => {
+    const [row] = await tx<Outreach[]>`select ${withExtras()} from sales_outreach o where o.id = ${id} for update of o`;
+    if (!row || row.vertical !== "estetica" || row.touches !== 0 || !row.permission_at) throw new OutreachError("Actualizá la ficha: ya no corresponde recordar el permiso.");
+    if (CLOSED.includes(row.status) || row.suppressed) throw new OutreachError("Este contacto no puede recibir más mensajes.");
+    if (row.permission_reminded_at) throw new OutreachError("Ya se mandó el recordatorio: esperá a que responda.");
+    if (row.last_reply_at && Date.parse(row.last_reply_at) > Date.parse(row.permission_at)) throw new OutreachError("Ya respondió: actualizá la ficha para compartirle su demo.");
+    await tx`update sales_outreach set last_contact_at = now(), last_channel = 'whatsapp', next_action_on = null, updated_at = now() where id = ${id}`;
+    await tx`insert into sales_outreach_events (outreach_id, kind, channel, detail) values (${id}, 'mensaje', 'whatsapp', ${PERMISSION_REMINDER})`;
+  });
+  return (await getOutreach(id))!;
+}
 
 /**
  * Registra un contacto. El primer WhatsApp es el Paso 1, el saludo sin link: no suma un toque. El
@@ -548,10 +564,11 @@ export async function undoLastTouch(id: string): Promise<void> {
     if (!last) throw new OutreachError("No hay contactos para deshacer.");
     await tx`delete from sales_outreach_events where id = ${last.id}`;
     const left = await contacts();
-    const isTouch = (e: (typeof left)[number]) => e.kind === "mensaje" && e.detail !== GREETING && e.detail !== PERMISSION;
+    const isTouch = (e: (typeof left)[number]) => e.kind === "mensaje" && ![GREETING, PERMISSION, PERMISSION_REMINDER].includes(e.detail);
     const touches = left.filter(isTouch).length;
     const greeting = left.find((e) => e.kind === "mensaje" && e.detail === GREETING);
     const permission = left.find((e) => e.kind === "mensaje" && e.detail === PERMISSION);
+    const reminded = left.some(e => e.kind === "mensaje" && e.detail === PERMISSION_REMINDER);
     if (!left.length) {
       await tx`
         update sales_outreach set touches = 0, greeted_at = null, permission_at = null, first_contact_at = null, last_contact_at = null, last_channel = null, next_action_on = null,
@@ -564,6 +581,7 @@ export async function undoLastTouch(id: string): Promise<void> {
       const from = localDateKey(new Date(base.created_at), TZ);
       const next = row.status !== "contactado" ? undefined
         : touches ? nextFollowUp(from, touches)
+        : row.vertical === "estetica" && reminded ? null
         : permission ? addBusinessDays(from, 1)
         : greeting ? from
         : nextFollowUp(from, 1);

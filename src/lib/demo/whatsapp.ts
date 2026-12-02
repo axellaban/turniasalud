@@ -2,7 +2,8 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { sql } from "../db";
 import type { Clinic } from "../types";
-import { getOutreach, recordDemo, recordOpen, type Outreach } from "../sales/outreach";
+import { getOutreach, outreachDemoUrl, outreachSettings, recordDemo, recordOpen, type Outreach } from "../sales/outreach";
+import { renderTemplate, type Templates } from "../sales/outreach-messages";
 import { AXEL_WHATSAPP } from "../sales/contacto-axel";
 import { createDemoClinic, type DemoInput } from "./session";
 import { manualProfile } from "./profile";
@@ -35,15 +36,18 @@ export async function ensureDemoWhatsappCode(p: Outreach): Promise<string> {
   throw new Error("No se pudo generar un código único para la demo.");
 }
 
-export async function demoWhatsappAccess(p: Outreach) {
+export async function demoWhatsappAccess(p: Outreach, templates?: Templates) {
   if (p.vertical !== "estetica") return null;
   const code = await ensureDemoWhatsappCode(p);
   const connection = demoWahaConnection();
   const phone = connection?.phone ?? null;
   const keyword = demoKeyword(code);
   const link = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(keyword)}` : null;
-  const share = phone && link ? `Ya está lista Sofi de ${outreachDemoProfile(p).nombre}.\n\nEscribile al +${phone} y mandale: ${keyword}\n${link}\n\nProbala como una paciente: preguntale por un tratamiento, un precio o un turno. También podés mandarle audios. La agenda es de prueba.` : null;
-  return { code, keyword, phone, link, share, enabled: Boolean(connection?.enabled) };
+  const access = connection?.enabled && phone && link ? { keyword, phone, link } : null;
+  const saved = templates ?? (await outreachSettings(p.vertical)).templates;
+  const messages = Object.fromEntries((["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor"] as const)
+    .map(key => [key, renderTemplate(saved[key], p, outreachDemoUrl(p.code), access)])) as Pick<Templates, "whatsapp_entrega" | "whatsapp_entrega_profesional" | "whatsapp_hablaste_doctor">;
+  return { code, keyword, phone, link, access, messages, share: messages.whatsapp_entrega, enabled: Boolean(connection?.enabled) };
 }
 
 export async function activeWhatsappDemo(phone: string): Promise<Binding | null> {
