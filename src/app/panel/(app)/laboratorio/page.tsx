@@ -7,7 +7,7 @@ import { labOverview, num } from "@/lib/lab/panel";
 import { versionDates } from "@/lib/lab/prompt";
 import { DIMENSION_LABEL } from "@/lib/lab/score";
 import { spentToday, type LabSettings } from "@/lib/lab/tick";
-import { labGenerateProposals, labRunBattery, labSettings } from "../../lab-actions";
+import { labGenerateProposals, labRunBattery, labRunWeakCells, labSettings } from "../../lab-actions";
 import { LabForm } from "./lab-form";
 import { BandBadge, DimBars, LabHeader, RUN_STATUS, RunLink, ScoreRing, fmtScore, modelLabel, scoreTone } from "./lab-ui";
 import { LAB_PAUSED_MESSAGE, labPaused } from "@/lib/lab/policy";
@@ -43,6 +43,7 @@ export default async function LabPage() {
             <LabForm action={labRunBattery} submit="Correr la batería ahora" pending="Armando las simulaciones…" button={secondaryButtonClass}>
               <input type="hidden" name="repetir" value="1" />
             </LabForm>
+            <LabForm action={labRunWeakCells} submit="Correr solo las celdas flojas" pending="Armando las simulaciones…" button={secondaryButtonClass} />
             <Link href="/panel/laboratorio/jugar" className="inline-flex items-center justify-center gap-1 rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
               Jugar de paciente
             </Link>
