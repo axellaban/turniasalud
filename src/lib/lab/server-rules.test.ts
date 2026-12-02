@@ -28,8 +28,17 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
     const r = applyServerRules("consultar_disponibilidad", { profesional_genero: "mujer" }, mock, world, new Map()) as { turnos: unknown[]; mensaje: string };
     expect(r.turnos).toEqual([]);
     expect(r.mensaje).toContain("profesional mujer");
-    const late = applyServerRules("consultar_disponibilidad", { desde_hora: "18:00" }, mock, world, new Map()) as { turnos: unknown[] };
+    const late = applyServerRules("consultar_disponibilidad", { desde_hora: "18:00" }, mock, world, new Map()) as { turnos: unknown[]; turnos_cercanos: Array<{ inicio: string }>; mensaje: string };
     expect(late.turnos).toEqual([]);
+    // Como el servidor: lo más cercano a lo que pidió, en vez de solo «no hay».
+    expect(late.turnos_cercanos.map((t) => t.inicio)).toEqual(["2026-12-03T11:00:00-03:00"]);
+    expect(late.mensaje).toContain("turnos_cercanos");
+  });
+
+  it("después de las 18 ofrece las 17:30 que había", () => {
+    const mock = { ok: true, turnos: [turno("2026-12-03T09:00:00-03:00"), turno("2026-12-03T17:30:00-03:00"), turno("2026-12-09T10:00:00-03:00")] };
+    const r = applyServerRules("consultar_disponibilidad", { desde_hora: "18:00" }, mock, world, new Map()) as { turnos_cercanos: Array<{ inicio: string }> };
+    expect(r.turnos_cercanos[0].inicio).toBe("2026-12-03T17:30:00-03:00");
   });
 
   it("deja igual la respuesta que ya cumple", () => {
