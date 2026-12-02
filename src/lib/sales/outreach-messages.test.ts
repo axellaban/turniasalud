@@ -119,7 +119,7 @@ describe("prospección: mensajes y reglas", () => {
     // Ninguno de WhatsApp le habla a la persona por su nombre de pila.
     for (const key of TEMPLATE_KEYS.filter((k) => k.startsWith("whatsapp_"))) expect(DEFAULT_TEMPLATES[key]).not.toContain("{saludo}");
     const doctor = { ...person, name: "Rodrigo Arias", greeting: "Rodrigo", title: "Dr." };
-    expect(renderTemplate(DEFAULT_TEMPLATES.llamada, doctor, link)).toContain("¿Es el consultorio del Dr. Arias?");
+    expect(renderTemplate(DEFAULT_TEMPLATES.llamada, doctor, link)).toContain("Es el consultorio del Dr. Arias?");
     expect(recipientLabel({ name: "Fernando A. Secreti", title: "Dr." })).toBe("el Dr. Secreti");
     expect(withArticle("Dra.", "Myriam Moreta")).toBe("la Dra. Myriam Moreta");
     expect(withArticle("", "Agostina Migliora")).toBe("Agostina Migliora");
@@ -231,7 +231,7 @@ describe("clínicas estéticas (02/12)", () => {
     expect(abridor).not.toContain("https://");
     // El Paso 2 ofrece armarla a pedido y no lleva link; la entrega sí.
     const permiso = renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_permiso, clinica, "https://x/p/alma-x2y");
-    expect(permiso).toContain("¿Te armo una gratis con los de Alma Estética Buenos Aires para que la pruebes como paciente?");
+    expect(permiso).toContain("Te armo una gratis con los de Alma Estética Buenos Aires para que la pruebes como paciente?");
     expect(permiso).not.toContain("https://");
     expect(renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_entrega, clinica, "https://x/p/alma-x2y")).toContain("https://x/p/alma-x2y");
     // Lo guardado completa con los de fábrica del rubro.
@@ -244,4 +244,30 @@ describe("clínicas estéticas (02/12)", () => {
     const preview = parseOutreachImport("nombre,rubro\nAlma Estética,Clínicas estéticas\nMoreta,\n");
     expect(preview.rows.map((r) => r.vertical)).toEqual(["estetica", null]);
   });
+});
+
+// Los mensajes de prospección se escriben como Sofi en WhatsApp (src/lib/agent/prompt.ts, «Cómo escribís por
+// WhatsApp y chat», y src/lib/whatsapp-style.ts): como una persona desde el celular, no como un bot.
+describe("los mensajes de fábrica se escriben como una persona por WhatsApp", () => {
+  const sets = { odontologia: DEFAULT_TEMPLATES, estetica: DEFAULT_TEMPLATES_ESTETICA };
+  // El guion de la llamada no se manda: se lee en voz alta.
+  const sent = TEMPLATE_KEYS.filter((k) => k !== "llamada");
+  for (const [rubro, templates] of Object.entries(sets)) {
+    it(`${rubro}: sin «¿» ni «¡», un emoji como mucho, una pregunta al final y hasta tres párrafos`, () => {
+      for (const key of sent) {
+        for (const message of splitMessages(templates[key])) {
+          const where = `${rubro}.${key}: ${message.slice(0, 60)}`;
+          expect(message, where).not.toMatch(/[¿¡]/);
+          expect((message.match(/\p{Extended_Pictographic}/gu) ?? []).length, where).toBeLessThanOrEqual(1);
+          const paragraphs = message.split(/\n\s*\n/);
+          expect(paragraphs.length, where).toBeLessThanOrEqual(3);
+          // Una sola pregunta, y en el último párrafo.
+          expect((message.match(/\?/g) ?? []).length, where).toBeLessThanOrEqual(1);
+          if (message.includes("?")) expect(paragraphs.at(-1), where).toContain("?");
+          // Sin las fórmulas que una recepcionista no escribe.
+          expect(message, where).not.toMatch(/quedo a (tu|su) disposición|no dudes en|cualquier consulta|espero que te encuentres/i);
+        }
+      }
+    });
+  }
 });
