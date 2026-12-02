@@ -250,6 +250,69 @@ Para cuando se termine la zona de Mar del Plata (lista 3). Se entrega como `list
 
 > Hola {saludo}, ¿cómo estás? Soy Axel, de Turnia. Una pregunta rápida: cuando estás atendiendo, ¿quién le contesta el WhatsApp a los pacientes que escriben para pedir turno? Armé una asistente que lo hace sola, con tu agenda. Si querés, te paso una demo con tu consultorio: es un minuto.
 
+## Cómo mejorar el WhatsApp en frío (02/12)
+
+Una revisión de la secuencia actual con los números que hay y con lo que dicen los estudios de prospección en frío. Las variantes se prueban en Panel → Follow-up como versión «a prueba», que la recibe la mitad de la etapa. Así se compara con datos y no a ojo.
+
+### Dónde se pierde hoy
+
+| Paso | Dato | Lectura |
+| --- | --- | --- |
+| Saludo → respuesta | 215 saludos al 08/11 y 14 respuestas reales en la lectura del 08/11 (unas 6 de cada 100). El 09/11, 3 de 6 contestaron como si fuera un paciente («¿Es por un turno?») | Para WhatsApp en frío, 3 a 5 de cada 100 es lo normal y 10 a 20 con personalización de verdad ([Sendr](https://www.sendr.ai/blog/b2b-whatsapp-cold-outreach-guide), [SBL](https://sbl.so/whatsapp/whatsapp-cold-outreach-reply-rates/)). Hay margen para duplicarlo |
+| Demo enviada → abierta | 149 → 19 (13 %) | El link es donde más se pierde |
+| Abierta → habló con Sofi | 19 → 11 (58 %) | La demo funciona cuando la abren |
+
+**El cuello de botella está antes de la demo:** en que respondan y en que abran el link.
+
+### Qué cambiar, de más a menos impacto
+
+1. **Un saludo honesto, con motivo y una pregunta fácil, en vez de «¿Hablo con la recepción de…?».**
+   - **El problema:** el saludo de hoy suena a paciente. La mitad de las respuestas eran «¿es por un turno?», y cuando aparece la venta se siente un engaño.
+   - **El riesgo:** el bloqueo de quien se sintió engañado es lo que más castiga a un número. Con más de 2 bloqueos cada 100 chats, WhatsApp restringe la cuenta ([wha.tools](https://wha.tools/blog/how-to-warm-up-whatsapp-number)).
+   - **Qué dice la evidencia:** el primer mensaje que funciona tiene cinco partes ([Sellinger](https://sellinger.ai/blog/whatsapp-cold-outreach-b2b), [SBL](https://sbl.so/whatsapp/whatsapp-cold-outreach-b2b-guide/)):
+     - quién sos;
+     - por qué le escribís;
+     - algo concreto de su consultorio;
+     - una pregunta que se conteste con una palabra;
+     - una salida fácil.
+2. **Algo real de su consultorio en la primera línea:** el tratamiento que figura en Doctoralia, el anuncio que pauta, el barrio o la temporada. La personalización que va más allá del nombre casi duplica las respuestas: 17 contra 7 de cada 100 ([Woodpecker, citado por Whali](https://whali.com/blog/cold-email-mistakes-reply-rate)). Las señales ya están en la ficha («Señales», «Especialidad»).
+3. **Entibiar antes de escribir:** una llamada de 30 segundos a la recepción («les mando por WhatsApp una prueba armada para la Dra. X, ¿a qué número?») o seguirlos y escribirles por Instagram. El contacto tibio responde unas 3 veces más que el frío en el mismo canal ([Sendr](https://www.sendr.ai/blog/b2b-whatsapp-cold-outreach-guide)). Probarlo con una tanda de 30 de prioridad 1.
+4. **Menos pasos hasta el link:** hoy son saludo, permiso y link, y en cada paso se pierde gente. La variante A de abajo junta el saludo y el permiso en un solo mensaje honesto.
+5. **Contestar en minutos a quien responde:** la probabilidad de calificar un contacto cae unas 21 veces de 5 a 30 minutos, y quien responde en la primera hora tiene unas 7 veces más chances (estudio de Lead Response Management / MIT y Harvard Business Review, citado por [Sopro](https://sopro.io/resources/blog/why-your-lead-response-times-could-be-killing-your-sales/)). La lectura de WhatsApp es diaria: mandá en tandas cuando puedas mirar el teléfono las 2 horas siguientes. Ese mismo dato es el gancho para las clínicas: «la paciente que no recibe respuesta en minutos le escribe a otra».
+6. **Un audio corto después de la primera respuesta:** 15 a 20 segundos, con su nombre. Es lo más difícil de confundir con un envío masivo. Hoy el audio va recién en el Seguimiento 2.
+7. **Cuidar el número:**
+   - **Volumen:** no más de 20 a 25 chats nuevos por día y por línea.
+   - **Textos:** dos o tres versiones del saludo que se alternan, nunca idénticos.
+   - **Links:** ningún link en el primer mensaje.
+   - **Perfil:** el de WhatsApp Business completo.
+   - **Cuándo frenar:** el día que aparezcan 2 o 3 respuestas enojadas o bloqueos.
+8. **Horario:** de martes a jueves, de 10 a 12 y de 15 a 17. Evitar el lunes a la mañana: la recepción está vaciando la cola del fin de semana y lo nuevo se pierde.
+
+### Las variantes para probar (odontólogos, a la recepción)
+
+Una por vez contra la actual, cada una con 100 a 150 saludos. Con 6 respuestas cada 100, hace falta ese tamaño para ver si una duplica a la otra.
+
+- **A · Honesto y con permiso (junta el Paso 1 y el 2):**
+  > Hola! Soy Axel, de Turnia, de Mar del Plata. No es por un turno 🙂 Le armé al consultorio {del_consultorio} una prueba gratis de una asistente que contesta el WhatsApp cuando están atendiendo o ya cerraron. ¿Te la paso para que la mires? Es un minuto.
+  - Si dicen que sí, va el Paso 3 (el link).
+  - Si no contestan en 24 horas, el Seguimiento 1 de siempre.
+- **B · Pregunta de dolor primero:**
+  > Hola! Soy Axel, de Turnia (Mar del Plata), no es por un turno. Una consulta rápida para recepción: los WhatsApp que entran a la noche y el fin de semana, ¿los contestan el lunes o alguien los mira antes?
+  - Cuando responde, el Paso 2 se apoya en lo que dijo: «justo para eso armé…».
+- **C · El tratamiento de Doctoralia** (para los que lo tienen cargado):
+  > Hola! Soy Axel, de Turnia. Vi que {destinatario} hace implantes: armé una asistente que contesta por WhatsApp las consultas de implantes cuando están atendiendo y da el turno de evaluación. ¿Te la paso para que la pruebes?
+  - Hoy no hay una variable para el tratamiento: se escribe a mano o se suma `{tratamiento}` si funciona.
+
+**Qué no hacer:**
+- Hacerse pasar por paciente.
+- Decir «vi que tardan en contestar» sin haberlo medido.
+- Mandar el mismo texto a todos.
+- Mandar el link de entrada.
+
+**Cómo leer el resultado:** respuestas sin contar las automáticas, sobre saludos enviados, por versión (Follow-up → Resultados). Después, demos abiertas sobre demos enviadas. Si la A gana en respuestas pero pierde en demos abiertas, el saludo atrae curiosos y no interesados.
+
+**En clínicas estéticas:** el mismo criterio ya está en sus mensajes de fábrica (ver «El playbook: demo a pedido»). La variante que más rinde ahí es nombrar el anuncio que pautan.
+
 ## Audios de seguimiento (05/11)
 
 La idea es mandar un audio a cada grupo del funnel de demos de Chapa Labs (`/prospecting/turnia` → Odontólogos). Al 05/11, con «Todo», los grupos son:

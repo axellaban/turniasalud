@@ -38,3 +38,24 @@ describe("tratamientos de una clínica estética", () => {
     expect(manualProfile({ nombre: "X", direccion: null, especialidad: "Odontología" }).prestaciones[1].nombre).toBe("Limpieza dental");
   });
 });
+
+describe("el horario que se carga a pedido", () => {
+  it("entiende los horarios como se escriben y la demo los usa", async () => {
+    const { hoursFromText } = await import("./profile");
+    expect(hoursFromText("Horario: lunes a viernes de 14 a 20 h. Dirección: Olazábal 1515")).toEqual({
+      horarios: [1, 2, 3, 4, 5].map((dia) => ({ dia, desde: "14:00", hasta: "20:00" })),
+      texto: "lunes a viernes de 14 a 20 h. Dirección: Olazábal 1515",
+    });
+    expect(hoursFromText("Atendemos lun a vie 9:30 a 19 hs, sábados de 10 a 14").horarios).toEqual([
+      ...[1, 2, 3, 4, 5].map((dia) => ({ dia, desde: "09:30", hasta: "19:00" })),
+      { dia: 6, desde: "10:00", hasta: "14:00" },
+    ]);
+    expect(hoursFromText("Horario: martes y jueves de 15 a 21").horarios.map((h) => h.dia)).toEqual([2, 4]);
+    expect(hoursFromText("Botox: $280.000")).toEqual({ horarios: [], texto: null });
+    const p = manualProfile({ nombre: "AUREA", direccion: null, especialidad: "Medicina estética" }, "Botox: $796.600\nHorario: lunes a viernes de 14 a 20 h");
+    expect(p.horarios).toHaveLength(5);
+    expect(p.horario_texto).toBe("lunes a viernes de 14 a 20 h");
+    // Sin horario cargado, el de ejemplo de siempre.
+    expect(manualProfile({ nombre: "X", direccion: null, especialidad: "Medicina estética" }).horario_texto).toContain("horario de ejemplo");
+  });
+});

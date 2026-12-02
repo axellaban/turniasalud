@@ -197,6 +197,45 @@ export const DENTAL_TYPES: DemoProfile["prestaciones"] = [
   { nombre: "Urgencia odontológica", especialidad: "Odontología", duracion_min: 30, precio: null, indicaciones: null, primera_vez: false },
 ];
 
+const DAYS: Array<[RegExp, number]> = [
+  [/^dom/, 0], [/^lun/, 1], [/^mar/, 2], [/^mi[eé]/, 3], [/^jue/, 4], [/^vie/, 5], [/^s[aá]b/, 6],
+];
+const dayOf = (word: string) => DAYS.find(([re]) => re.test(word.toLowerCase()))?.[1] ?? null;
+const hhmm = (h: string, m?: string) => `${h.padStart(2, "0")}:${m ?? "00"}`;
+
+/**
+ * El horario que se cargó en «Datos para la demo» («Horario: lunes a viernes de 14 a 20 h, sábados de 10 a 14»),
+ * para que la agenda de la demo ofrezca turnos cuando la clínica atiende y no en el horario de ejemplo. Pura.
+ * Entiende rangos de días («lunes a viernes», «lun a vie»), días sueltos («sábados», «martes y jueves») y
+ * horas con o sin minutos («de 9:30 a 18», «14 a 20 h»). Lo que no entiende lo deja afuera.
+ */
+export function hoursFromText(text: string | null | undefined): { horarios: DemoProfile["horarios"]; texto: string | null } {
+  const line = (text ?? "").split("\n").find((l) => /horario|atend|abierto/i.test(l) && /\d/.test(l));
+  if (!line) return { horarios: [], texto: null };
+  const horarios: DemoProfile["horarios"] = [];
+  const day = String.raw`(lun\w*|mar\w*|mi[eé]\w*|jue\w*|vie\w*|s[aá]b\w*|dom\w*)`;
+  // Los días sueltos que siguen («, sábados», «y jueves») van sin grupo propio: así los números de las horas no se corren.
+  const anyDay = day.replace("(", "(?:");
+  const re = new RegExp(String.raw`${day}(?:\s*(?:a|al|-)\s*${day})?((?:\s*(?:,|y)\s*${anyDay})*)\s*(?:de\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:h|hs)?\s*(?:a|-|hasta)\s*(\d{1,2})(?:[:.](\d{2}))?`, "gi");
+  for (const m of line.matchAll(re)) {
+    const from = dayOf(m[1]);
+    const to = m[2] ? dayOf(m[2]) : from;
+    const extra = (m[3] ?? "").split(/,|\by\b/).map((w) => dayOf(w.trim())).filter((d): d is number => d !== null);
+    if (from === null || to === null) continue;
+    const days: number[] = [];
+    for (let d = from; ; d = (d + 1) % 7) {
+      days.push(d);
+      if (d === to || days.length > 7) break;
+    }
+    const desde = hhmm(m[4], m[5]);
+    const hasta = hhmm(m[6], m[7]);
+    if (desde >= hasta) continue;
+    for (const d of new Set([...days, ...extra])) if (!horarios.some((h) => h.dia === d)) horarios.push({ dia: d, desde, hasta });
+  }
+  horarios.sort((a, b) => a.dia - b.dia);
+  return horarios.length ? { horarios, texto: line.replace(/^\s*horario[s]?\s*(de atenci[oó]n)?\s*:?\s*/i, "").trim() } : { horarios: [], texto: null };
+}
+
 /** Turnos de una clínica estética para la demo sin web: la evaluación y sus tratamientos (o los más pedidos). */
 function aestheticTypes(servicios: string | null | undefined): DemoProfile["prestaciones"] {
   const especialidad = "Medicina estética";
@@ -220,6 +259,7 @@ export function manualProfile(input: ManualClinic, info?: string | null): DemoPr
   const aesthetic = specialty === "Medicina estética";
   // Con sus renglones: cada tratamiento con su precio va en uno.
   const given = (info ?? "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000) || null;
+  const own = hoursFromText(given);
   const prestaciones = aesthetic
     ? aestheticTypes(input.servicios)
     : specialty === "Odontología"
@@ -237,8 +277,9 @@ export function manualProfile(input: ManualClinic, info?: string | null): DemoPr
     descripcion: "",
     direccion: clean(input.direccion, 200),
     telefono: null,
-    horario_texto: "Lunes a viernes de 9 a 18 h (horario de ejemplo de la demo)",
-    horarios: [],
+    // Si se cargó su horario a pedido, la agenda de la demo es la suya; si no, la de ejemplo.
+    horario_texto: own.texto ?? "Lunes a viernes de 9 a 18 h (horario de ejemplo de la demo)",
+    horarios: own.horarios,
     coberturas: [],
     profesionales: input.profesional
       ? [{ nombre: input.profesional, especialidad: specialty, dias: [], bio: services.length ? `Odontología general, ${servicesPhrase(services)}` : null }]
