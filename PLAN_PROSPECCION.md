@@ -142,6 +142,8 @@ Axel entrega desde el **0022, a mano y sin WAHA**. Sofi atiende la demo desde el
 
 El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega por WhatsApp se usa la invitación de la ficha, en lugar del texto anterior que compartía el enlace web. No se envía nada automáticamente al preparar o copiar la invitación.
 
+**Textos aprobados el 02/12:** «whatsapp» va en minúscula. Mensajes y metas controla la invitación, sus variantes y los seguimientos. `{acceso_demo}` se reemplaza por el número, la palabra clave y el enlace; `{link}` también usa el destino de whatsapp al compartir desde la ficha. La tarjeta muestra la vista previa y permite copiar la entrega para recepción, para quien decide o la respuesta «Todavía no».
+
 ### El playbook: demo a pedido
 
 **La decisión: demo a pedido, no la demo armada que se manda en frío.**
@@ -155,23 +157,23 @@ El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega 
 
 **Los pasos.** Los textos están en Mensajes y metas → Clínicas estéticas; acá, el resumen:
 
-1. **Paso 1, el saludo (sin link):** «Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {clínica}: las consultas que entran por WhatsApp a la noche o el finde, ¿las contestan al otro día o alguien las mira antes?».
+1. **Paso 1, el saludo (sin link):** «Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {clínica}: las consultas que entran por whatsapp a la noche o el finde, las contestan al otro día o alguien las mira antes?».
    - Dice quién es y que no es un paciente, y hace una pregunta de una palabra (ver «Cómo mejorar el WhatsApp en frío»).
    - Si viste su anuncio en la Biblioteca de Meta, nombralo.
-2. **Paso 2, cuando responden (sin link):** «Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno. ¿Te armo una gratis con los de {clínica} para que la pruebes como paciente? Me lleva 10 minutos.»
+2. **Paso 2, cuando responden (sin link):** «Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno. Te preparo una demo gratis por whatsapp con los datos de {clínica} para que la pruebes como paciente?».
    - Si contesta la dueña o la médica, va la versión «si contesta el profesional».
    - **Sin datos de estudios en el mensaje** (decisión de Axel, 02/12): corto y directo.
 3. **Si dice que sí (hasta 30 minutos):**
    - Abrís su ficha y cargás en «Datos para la demo» 5 a 10 tratamientos con precio, los horarios y las formas de pago. Lo sacás de su web, de los destacados de Instagram o de su lista de precios. Si no publican precios, se le pregunta: «¿me pasás 3 o 4 precios de lo que más te consultan?».
    - En «Especialidad» van sus tratamientos («botox, labios, láser»): arman los turnos de su demo.
    - Mientras no estén cargados, la ficha avisa antes del link.
-4. **Paso 3, la entrega:** «Lista! La armé con los tratamientos de {clínica}: {link}. Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.»
-5. **Seguimiento 1:** si no contestó el Paso 2 en 24 horas, va el link igual, armado con lo que se encontró. Lo de siempre: es uno de los tres mensajes.
+4. **Paso 3, la entrega:** presenta a Sofi, comparte `{acceso_demo}`, invita a texto y audios y aclara que los turnos son de prueba. Quien la prueba vuelve al chat con Axel para contarle qué le pareció. Para el profesional, ofrece coordinar una charla de quince minutos sin prometer integrar su agenda en ese tiempo.
+5. **Seguimiento 1:** si no contestó el Paso 2 en 24 horas, pregunta si le interesa la demo. No afirma que ya está preparada ni manda el acceso sin que lo pidan. Se registra una sola vez como «recordatorio de permiso», sin contar una demo enviada. Después se espera la respuesta, sin insistir ni iniciar seguimientos de demo. Al responder se habilita la entrega.
 6. **Seguimientos 2 y 3:**
-   - Al día hábil siguiente: «¿pudiste preguntarle algún precio?».
-   - A los dos días: el mensaje listo para reenviar a quien decide.
+   - Al día hábil siguiente: pregunta si probó a Sofi, por texto o audio, y pide feedback.
+   - A los dos días: el mensaje listo para reenviar a quien decide, con el número, la palabra clave y el enlace de la misma clínica.
    - Después no se escribe más.
-7. **Cuando responde que le gustó:** 15 minutos por videollamada para verla con su agenda real. Mismo cierre que en odontología (`COMERCIAL_AGUSTIN.md`).
+7. **Cuando responde que le gustó:** coordinar quince minutos por videollamada para ver cómo usarla en su clínica. Primero conocer qué agenda usa; la integración se acuerda después. Mismo cierre que en odontología (`COMERCIAL_AGUSTIN.md`).
 
 **Cómo subir la respuesta:**
 

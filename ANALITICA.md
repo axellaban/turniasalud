@@ -332,3 +332,5 @@ Con un celular marcado con `?turnia_interno=1`, los eventos llegan igual pero ma
 ### Demo de estética por código en WhatsApp — 02/12/2026
 
 La activación registra apertura y demo en la ficha de prospección (`recordOpen`/`recordDemo`). Las entradas posteriores usan `demo_message_sent` con `via: whatsapp`, `mode: chat|audio` y `audio`; la conversación queda asociada a su `demo_sessions.outreach_code` y clínica de prueba para «Hablaron con Sofi». No se envían nombres, códigos de activación ni teléfonos a PostHog. Copiar la invitación no cuenta como envío ni como apertura.
+
+La invitación de la ficha y las variantes para quien decide o para recepción usan las plantillas de Mensajes y metas. Sus botones de copiar y el enlace «Editar los mensajes» no suman contactos ni aperturas. El enlace al 5483 mantiene la palabra clave de esa clínica; la apertura se cuenta recién al activarla en el chat.

@@ -16,6 +16,7 @@ import {
   whatsappLinks,
   whatsappTemplateKey,
   type Templates,
+  type DemoTemplateAccess,
 } from "@/lib/sales/outreach-messages";
 import { ActionButton, CallButton, CopyButton, InstagramButton, WhatsAppButton } from "./contact-buttons";
 
@@ -41,12 +42,12 @@ export const isConsultorioLine = (p: Outreach) => isBusinessLine(p.phone_kind) |
  * `early`: el próximo todavía no toca (el seguimiento antes de su día, o el Seguimiento 1 antes de las 24 h
  * del Paso 2); se puede adelantar desde la ficha, no desde la lista.
  */
-export const deliversDemo = (key: string) => ["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor", "whatsapp_sin_respuesta"].includes(key);
+export const deliversDemo = (key: string) => ["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor"].includes(key);
 
-export function contactPlan(p: Outreach, templates: Templates, link: string, today: string, demoInvitation?: string | null) {
+export function contactPlan(p: Outreach, templates: Templates, link: string, today: string, demoAccess?: DemoTemplateAccess | null) {
   const closed = CLOSED.includes(p.status) || p.suppressed;
   const key = closed || !p.phone || landlineOnly(p) ? null : whatsappTemplateKey(p);
-  const text = key ? p.vertical === "estetica" && demoInvitation && deliversDemo(key) ? demoInvitation : renderTemplate(templates[key], p, link) : "";
+  const text = key ? renderTemplate(templates[key], p, link, demoAccess) : "";
   // Con «---» son dos mensajes: el chat se abre con el primero y el segundo se copia aparte.
   const parts = splitMessages(text);
   const whatsapp = key && p.phone ? { key, text, parts, ...whatsappLinks(p.phone, parts[0] ?? text) } : null;
@@ -120,9 +121,9 @@ export function OutreachRow({ p, templates, link, today, whatsappDemoEnabled = f
       </div>
       <div className="flex flex-wrap items-center gap-2 lg:max-w-[42%] lg:justify-end">
         {p.vertical === "estetica" && whatsappDemoEnabled && plan.whatsapp && deliversDemo(plan.whatsapp.key) ? (
-          <Link href={`/panel/prospeccion/${p.id}#demo-whatsapp`} className={waClass}>Compartir demo por WhatsApp</Link>
+          <Link href={`/panel/prospeccion/${p.id}#demo-whatsapp`} className={waClass}>Compartir demo por whatsapp</Link>
         ) : plan.whatsapp && !plan.early && (
-          <WhatsAppButton id={p.id} web={plan.whatsapp.web} app={plan.whatsapp.app} className={waClass}>
+          <WhatsAppButton id={p.id} web={plan.whatsapp.web} app={plan.whatsapp.app} className={waClass} permissionReminder={p.vertical === "estetica" && plan.whatsapp.key === "whatsapp_sin_respuesta"}>
             {WA_LABEL[plan.whatsapp.key]}
           </WhatsAppButton>
         )}

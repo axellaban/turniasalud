@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/panel-clinic";
 import { Card, PageHeader, ghostButtonClass } from "@/components/ui";
 import { outreachSettings } from "@/lib/sales/outreach";
-import { TEMPLATE_KEYS, TEMPLATE_LABEL, TEMPLATE_VARIABLES, VERTICALS, VERTICAL_LABEL, defaultTemplates, isVertical, type Vertical } from "@/lib/sales/outreach-messages";
+import { TEMPLATE_KEYS, TEMPLATE_VARIABLES, VERTICALS, VERTICAL_LABEL, defaultTemplates, isVertical, templateLabels, type Vertical } from "@/lib/sales/outreach-messages";
 import { TemplatesForm } from "./templates-form";
 
 export const metadata: Metadata = { title: "Mensajes · Prospección" };
@@ -12,7 +12,7 @@ const DESCRIPTION: Record<Vertical, string> = {
   odontologia:
     "La secuencia de WhatsApp, siempre a la recepción del consultorio: el saludo, el permiso para pasar el link, la demo y el seguimiento. Sin precios ni promesas: el objetivo es que la prueben y se la pasen a los doctores.",
   estetica:
-    "La secuencia para clínicas estéticas: el saludo, el ofrecimiento de armarles la demo con sus tratamientos (a pedido), la entrega cuando ya la cargaste y el seguimiento. El ángulo: pagan cada consulta del anuncio y se enfría si nadie contesta en minutos.",
+    "El contacto lo hacés vos. Cuando aceptan, cargás los datos de la clínica y compartís su demo con Sofi por whatsapp. Estos textos se usan también en la invitación de la ficha y sus seguimientos.",
 };
 
 export default async function MensajesProspeccionPage({ searchParams }: PageProps<"/panel/prospeccion/mensajes">) {
@@ -55,7 +55,7 @@ export default async function MensajesProspeccionPage({ searchParams }: PageProp
           templates={settings.templates}
           defaults={defaultTemplates(vertical)}
           keys={[...TEMPLATE_KEYS]}
-          labels={TEMPLATE_LABEL}
+          labels={templateLabels(vertical)}
           dailyGoal={settings.daily_goal}
           weeklyGoal={settings.weekly_goal}
         />

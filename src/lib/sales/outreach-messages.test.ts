@@ -22,6 +22,7 @@ import {
   DEFAULT_TEMPLATES_ESTETICA,
   defaultTemplates,
   parseVertical,
+  templateLabels,
   type OutreachPerson,
 } from "./outreach-messages";
 
@@ -231,13 +232,42 @@ describe("clínicas estéticas (02/12)", () => {
     expect(abridor).not.toContain("https://");
     // El Paso 2 ofrece armarla a pedido y no lleva link; la entrega sí.
     const permiso = renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_permiso, clinica, "https://x/p/alma-x2y");
-    expect(permiso).toContain("Te armo una gratis con los de Alma Estética Buenos Aires para que la pruebes como paciente?");
+    expect(permiso).toContain("Te preparo una demo gratis por whatsapp con los datos de Alma Estética Buenos Aires para que la pruebes como paciente?");
     expect(permiso).not.toContain("https://");
     expect(renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_entrega, clinica, "https://x/p/alma-x2y")).toContain("https://x/p/alma-x2y");
     // Lo guardado completa con los de fábrica del rubro.
     expect(mergeTemplates({ whatsapp_abridor: "Hola!" }, "estetica")).toMatchObject({ whatsapp_abridor: "Hola!", whatsapp_permiso: DEFAULT_TEMPLATES_ESTETICA.whatsapp_permiso });
     // A los odontólogos no les cambia nada.
     expect(renderTemplate("{consultorio}", { ...person, business_name: "Consultorio Moreta | Ortodoncia" }, "")).toBe("Consultorio Moreta | Ortodoncia");
+  });
+
+  it("la entrega y el reenviable conservan sus textos y el mismo acceso a Sofi", () => {
+    const demo = { phone: "5491130235483", keyword: "SOFIALMA", link: "https://wa.me/5491130235483?text=SOFIALMA" };
+    for (const key of ["whatsapp_entrega", "whatsapp_entrega_profesional", "whatsapp_hablaste_doctor", "whatsapp_reenviable"] as const) {
+      const text = renderTemplate(DEFAULT_TEMPLATES_ESTETICA[key], clinica, "https://x/p/alma-x2y", demo);
+      expect(text).toContain(demo.link);
+      expect(text).toContain("+54 9 11 3023-5483");
+      expect(text).toContain(demo.keyword);
+      expect(text).toContain("audios");
+      expect(text).not.toContain("https://x/p/");
+      expect(text).not.toMatch(/\{\w+\}/);
+    }
+    expect(renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_hablaste_doctor, clinica, "", demo)).toMatch(/^Todavía no!/);
+    const forwarded = splitMessages(renderTemplate(DEFAULT_TEMPLATES_ESTETICA.whatsapp_reenviable, clinica, "", demo));
+    expect(forwarded).toHaveLength(2);
+    expect(forwarded[1]).toContain(demo.keyword);
+    // También respeta plantillas guardadas que todavía usan {link}.
+    expect(renderTemplate("Mi texto {link}", clinica, "web", demo)).toBe(`Mi texto ${demo.link}`);
+    expect(renderTemplate("{link}", person, "web", demo)).toBe("web");
+    expect(renderTemplate("{acceso_demo}", clinica, "web")).toBe("Probala acá: web");
+  });
+
+  it("sin respuesta no manda el acceso y todas las menciones de whatsapp van en minúscula", () => {
+    expect(DEFAULT_TEMPLATES_ESTETICA.whatsapp_sin_respuesta).not.toMatch(/\{link\}|\{acceso_demo\}|dejé armada/);
+    expect(DEFAULT_TEMPLATES_ESTETICA.whatsapp_entrega_profesional).not.toContain("con tu agenda");
+    for (const text of Object.values(DEFAULT_TEMPLATES_ESTETICA)) expect(text.replaceAll("whatsapp", "")).not.toMatch(/whatsapp/i);
+    expect(templateLabels("estetica").whatsapp_sin_respuesta.hint).not.toContain("link directo igual");
+    expect(templateLabels("odontologia").whatsapp_sin_respuesta.hint).toContain("link directo igual");
   });
 
   it("la importación lee la columna «rubro»", () => {

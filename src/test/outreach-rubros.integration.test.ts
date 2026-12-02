@@ -131,7 +131,7 @@ describe.runIf(base)("prospección por rubro", () => {
     const ficha = renderToStaticMarkup(await detail({ params: Promise.resolve({ id: alma }), searchParams: Promise.resolve({}) }));
     expect(ficha).toContain("Antes de mandar el link, cargá sus tratamientos y precios");
     expect(ficha).toContain("Datos para la demo");
-    expect(ficha).toContain("La armé con los tratamientos de Alma Estética Buenos Aires");
+    expect(ficha).toContain("Preparé a Sofi con los datos de Alma Estética Buenos Aires");
 
     const info = "Toxina botulínica tercio superior: $280.000\nDepilación láser axilas: $25.000";
     const edit = { id: alma, name: "Alma Estética Buenos Aires", business_name: "Alma Estética Buenos Aires | Botox · Láser", zone: "CABA", specialty: "Botox, láser", phone: "+5491150000001", phone_kind: "consultorio", priority: "1", vertical: "estetica", demo_info: info };
@@ -152,7 +152,8 @@ describe.runIf(base)("prospección por rubro", () => {
     expect(html).toContain("Sesión de depilación láser");
     expect(html).not.toContain("Limpieza dental");
     // El mensaje para reenviar es el de estética.
-    expect(await outreach.doctorsMessage(pub)).toMatch(/^Hola! Nos armaron gratis esta asistente con los tratamientos de la clínica: https:\/\/turnia\.example\/p\/alma-x2y/);
+    expect(await outreach.doctorsMessage(pub)).toContain("Nos prepararon esta demo gratis de Sofi con los datos de Alma Estética Buenos Aires");
+    expect(await outreach.doctorsMessage(pub)).toContain("https://turnia.example/p/alma-x2y");
     const { generateMetadata } = await import("@/app/(personal)/p/[code]/page");
     expect(JSON.stringify(await generateMetadata({ params: Promise.resolve({ code: "alma-x2y" }), searchParams: Promise.resolve({}) }))).toContain("las consultas que llegan de tus anuncios");
 

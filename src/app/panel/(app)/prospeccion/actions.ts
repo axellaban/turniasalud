@@ -25,6 +25,7 @@ import {
   getOutreach,
   importOutreach,
   recordTouch,
+  recordPermissionReminder,
   saveOutreachSettings,
   setOutreachStatus,
   undoLastTouch,
@@ -60,7 +61,9 @@ export async function touchAction(form: FormData): Promise<ActionState> {
   const channel = text(form, "channel") as OutreachChannel;
   if (!(CHANNELS as readonly string[]).includes(channel)) return { ok: false, message: "Canal desconocido." };
   try {
-    const p = await recordTouch(id, channel, { before: form.get("before") === "1" });
+    const p = form.get("permissionReminder") === "1" && channel === "whatsapp"
+      ? await recordPermissionReminder(id)
+      : await recordTouch(id, channel, { before: form.get("before") === "1" });
     // Recién saludado: la demo va en el próximo mensaje.
     if (p.touches === 0 && p.greeted_at) after(() => ensureDemoPreviews([p.code]));
   } catch (e) {

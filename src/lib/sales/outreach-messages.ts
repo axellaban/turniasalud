@@ -92,6 +92,8 @@ export type OutreachPerson = {
   greeted_at?: string | null;
   /** Cuándo se le mandó el Paso 2 (el gancho que pide permiso para pasar el link). Tampoco cuenta como toque. */
   permission_at?: string | null;
+  /** Estética: ya se mandó el único recordatorio de permiso, sin compartir todavía la demo. */
+  permission_reminded_at?: string | null;
   /** Cuándo respondió por última vez (lo que leyó la lectura de WhatsApp o lo que se registró a mano). */
   last_reply_at?: string | null;
 };
@@ -228,45 +230,48 @@ export const DEFAULT_TEMPLATES: Templates = {
 /**
  * Los de fábrica para las clínicas estéticas (02/12, `PLAN_PROSPECCION.md` → «Lista 5»). Misma secuencia que
  * la de odontólogos, más corta. La demo es **a pedido**: el Paso 2 ofrece armarla con sus tratamientos y
- * precios, y el link sale recién con esos datos cargados en su ficha («Datos para la demo»). Los textos
- * hablan de «la asistente» y de `{link}` sin decir si es una página o un WhatsApp: sirven para las dos.
+ * precios. `{acceso_demo}` lleva el número, la palabra clave y el enlace a Sofi; sin esa línea, el enlace web.
  */
 export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
   // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta de una palabra. «¿Hablo
   // con…?» sonaba a paciente (PLAN_PROSPECCION.md → «Cómo mejorar el WhatsApp en frío»).
   whatsapp_abridor:
-    "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por WhatsApp a la noche o el finde, las contestan al otro día o alguien las mira antes?",
+    "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por whatsapp a la noche o el finde, las contestan al otro día o alguien las mira antes?",
   whatsapp_permiso:
     "Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.\n\n" +
-    "Te armo una gratis con los de {consultorio} para que la pruebes como paciente? Me lleva 10 minutos.",
+    "Te preparo una demo gratis por whatsapp con los datos de {consultorio} para que la pruebes como paciente?",
   whatsapp_permiso_turno:
-    "No, tranqui, no es por un turno! Soy Axel: armo asistentes que contestan el WhatsApp de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.\n\n" +
-    "Te armo una gratis con los de {consultorio} para que la pruebes como paciente?",
+    "No, tranqui, no es por un turno! Soy Axel: armo asistentes que contestan el whatsapp de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.\n\n" +
+    "Te preparo una demo gratis por whatsapp con los datos de {consultorio} para que la pruebes como paciente?",
   whatsapp_permiso_profesional:
-    "Gracias! Armo asistentes que contestan las consultas del WhatsApp en segundos, también de noche y el finde, con tus tratamientos y precios, y dan el turno.\n\n" +
-    "Te armo una gratis para que la pruebes como paciente? Me lleva 10 minutos.",
+    "Gracias! Armo asistentes que contestan las consultas del whatsapp en segundos, también de noche y el finde, con tus tratamientos y precios, y dan el turno.\n\n" +
+    "Te preparo una demo gratis por whatsapp para que la pruebes como paciente?",
   whatsapp_entrega:
-    "Lista! La armé con los tratamientos de {consultorio}: {link}\n\n" +
-    "Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.",
+    "Lista! Preparé a Sofi con los datos de {consultorio}.\n{acceso_demo}\n\n" +
+    "Podés preguntarle por tratamientos, precios o un turno, y mandarle audios. Los turnos son de prueba.\n\n" +
+    "Después contame por este chat qué te pareció 🙂",
   whatsapp_entrega_profesional:
-    "Lista! La armé con tus tratamientos: {link}\n\n" +
-    "Escribile como una paciente: un precio, si duele o qué día hay turno. Si te gusta, en 15 minutos te la muestro con tu agenda.",
+    "Lista! Preparé a Sofi con los datos de tu clínica.\n{acceso_demo}\n\n" +
+    "Podés preguntarle por tratamientos, precios o un turno, y mandarle audios. Los turnos son de prueba.\n\n" +
+    "Si te sirve, coordinamos 15 minutos y vemos cómo usarla en tu clínica.",
   whatsapp_hablaste_doctor:
-    "Todavía no! La armé con los datos públicos de la clínica para que la vean ustedes primero: {link}\n\n" +
-    "Si responde bien, se la pasás a quien decide.",
-  whatsapp_sin_respuesta: "Hola! Igual te la dejé armada con los tratamientos de {consultorio}, por si querés probarla como paciente: {link}",
-  whatsapp_seguimiento: "Hola! Pudiste preguntarle algún precio a la asistente? Si le pifié en algo, avisame.",
+    "Todavía no! Preparé esta demo con los datos de {consultorio} para que la vean ustedes primero.\n{acceso_demo}\n\n" +
+    "Podés escribirle o mandarle audios. Los turnos son de prueba.\n\n" +
+    "Si te gusta, pasásela a quien decide.",
+  whatsapp_sin_respuesta: "Hola! Te interesa que te prepare la demo para probarla por whatsapp?",
+  whatsapp_seguimiento: "Hola! Pudiste probar a Sofi? Podés escribirle o mandarle un audio. Si respondió algo que no coincide con la clínica, avisame.",
   whatsapp_reenviable:
     "Hola! Te dejo abajo un resumen para reenviarle a quien decide en la clínica:" +
     MESSAGE_BREAK +
-    "Hola! Nos armaron gratis esta asistente con los tratamientos de la clínica: {link} . Contesta las consultas del WhatsApp en segundos, también de noche y el finde, y da el turno. Probala como paciente.",
+    "Hola! Nos prepararon esta demo gratis de Sofi con los datos de {consultorio}.\n{acceso_demo}\n\n" +
+    "Contesta consultas por whatsapp sobre tratamientos, precios y turnos. También podés mandarle audios. La agenda es de prueba.",
   whatsapp_feedback: DEFAULT_TEMPLATES.whatsapp_feedback,
   whatsapp_feedback_sistema: DEFAULT_TEMPLATES.whatsapp_feedback_sistema,
   whatsapp_feedback_desconfianza: DEFAULT_TEMPLATES.whatsapp_feedback_desconfianza,
   instagram:
-    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios, y dan el turno. Te armo una gratis con los de {consultorio} para que la pruebes?",
+    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan el whatsapp de la clínica en segundos, con sus tratamientos y precios, y dan el turno. Te preparo una demo gratis con los datos de {consultorio} para que la pruebes?",
   llamada:
-    "Hola, es {consultorio}? Soy Axel, de Turnia. Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios. Me pasás el WhatsApp de quien decide para mandarle una prueba armada con su clínica?",
+    "Hola, es {consultorio}? Soy Axel, de Turnia. Armo asistentes que contestan el whatsapp de la clínica en segundos, con sus tratamientos y precios. Me pasás el whatsapp de quien decide para mandarle una demo gratis con los datos de su clínica?",
 };
 
 /** Los de fábrica del rubro. */
@@ -277,10 +282,32 @@ export const TEMPLATE_VARIABLES = [
   ["{destinatario}", "«la Dra. Pérez» o el nombre completo"],
   ["{consultorio}", "nombre del consultorio en la demo"],
   ["{link}", "su demo"],
+  ["{acceso_demo}", "número, palabra clave y enlace a Sofi, o enlace web si no está habilitada"],
   ["{saludo}", "nombre de pila"],
   ["{nombre}", "nombre completo"],
   ["{zona}", "ciudad"],
 ] as const;
+
+/** Las ayudas de estética describen la entrega actual, sin cambiar la secuencia odontológica. */
+export function templateLabels(vertical: Vertical): typeof TEMPLATE_LABEL {
+  if (vertical !== "estetica") return TEMPLATE_LABEL;
+  const labels = Object.fromEntries(Object.entries(TEMPLATE_LABEL).map(([key, value]) => [key, {
+    title: value.title.replace(/whatsapp/gi, "whatsapp"),
+    hint: value.hint.replace(/whatsapp/gi, "whatsapp"),
+  }])) as typeof TEMPLATE_LABEL;
+  labels.whatsapp_abridor.hint = "Te presenta, aclara que no sos paciente y pregunta cómo atienden las consultas. Sin enlaces.";
+  labels.whatsapp_permiso.hint = "Cuando responden el saludo. Ofrece preparar una demo gratis por whatsapp, sin enviar todavía el acceso.";
+  labels.whatsapp_permiso_profesional.hint = "Cuando contesta la persona responsable de la clínica. Le habla directamente, sin pedirle que reenvíe el mensaje.";
+  labels.whatsapp_entrega.hint = "Cuando aceptan probarla y ya cargaste sus datos. {acceso_demo} incluye el número de Sofi, la palabra clave y el enlace a su whatsapp. Es el mismo texto de «Copiar invitación».";
+  labels.whatsapp_entrega_profesional.hint = "Entrega directa a quien decide. Incluye el acceso a Sofi y ofrece una charla para ver cómo usarla en su clínica.";
+  labels.whatsapp_hablaste_doctor.hint = "Contesta «Todavía no» y comparte el acceso a Sofi para que la recepción pueda probarla primero.";
+  labels.whatsapp_sin_respuesta.hint = "A las 24 horas sin respuesta, vuelve a preguntar si les interesa la demo. No afirma que ya está preparada ni manda el acceso sin que lo pidan.";
+  labels.whatsapp_seguimiento.title = "whatsapp · Seguimiento 2: después de compartir la demo";
+  labels.whatsapp_seguimiento.hint = "Al día hábil siguiente de la entrega. Pregunta si probaron a Sofi por texto o audio y pide feedback.";
+  labels.whatsapp_reenviable.hint = "Son dos mensajes separados por «---». El segundo incluye todo lo necesario para que otra persona pruebe la misma clínica por whatsapp. Después no se insiste.";
+  labels.instagram.hint = "Sin enlaces. Ofrece una demo gratis; si aceptan, se prepara y se comparte el acceso a Sofi.";
+  return labels;
+}
 
 /** Los mensajes guardados en el panel, completando con los de fábrica los que falten. */
 export function mergeTemplates(saved: unknown, vertical: Vertical = "odontologia"): Templates {
@@ -355,7 +382,10 @@ export function ofPractice(person: Pick<OutreachPerson, "name" | "title" | "busi
 /** El nombre del consultorio o la clínica sin lo que Google Maps suma después de « | » o « - ». */
 export const shortBusiness = (name: string | null | undefined) => (name || "").split(/\s+[|–-]\s+/)[0].trim();
 
-export function renderTemplate(template: string, person: OutreachPerson, link: string): string {
+export type DemoTemplateAccess = { keyword: string; phone: string; link: string };
+
+export function renderTemplate(template: string, person: OutreachPerson, link: string, demo?: DemoTemplateAccess | null): string {
+  const whatsapp = person.vertical === "estetica" ? demo : null;
   const values: Record<string, string> = {
     saludo: person.greeting || person.name.split(/\s+/)[0] || "",
     nombre: person.name,
@@ -363,21 +393,26 @@ export function renderTemplate(template: string, person: OutreachPerson, link: s
     // En estética, el nombre de la clínica sin lo que suma Google Maps («Alma Estética | Botox · Láser» → «Alma Estética»).
     consultorio: person.vertical === "estetica" ? shortBusiness(person.business_name) || person.name : person.business_name || `el consultorio de ${person.name}`,
     del_consultorio: ofPractice(person),
-    link,
+    link: whatsapp?.link ?? link,
+    acceso_demo: whatsapp
+      ? `Escribile a Sofi al ${displayOutreachPhone(`+${whatsapp.phone.replace(/\D/g, "")}`)} y mandale ${whatsapp.keyword}.\n${whatsapp.link}\nTocá enviar para arrancar.`
+      : `Probala acá: ${link}`,
     zona: person.zone,
   };
   return template
-    .replace(/\{(saludo|nombre|destinatario|consultorio|del_consultorio|link|zona)\}/g, (_, key: string) => values[key])
+    .replace(/\{(saludo|nombre|destinatario|consultorio|del_consultorio|link|acceso_demo|zona)\}/g, (_, key: string) => values[key])
     // «a el Dr. Arias» → «al Dr. Arias»; «de el Dr.» → «del Dr.».
     .replace(/\b([Aa]|[Dd]e) el Dr\./g, "$1l Dr.");
 }
 
 /** Lo que se sabe para elegir el próximo mensaje de WhatsApp. */
-export type SequenceFacts = Pick<OutreachPerson, "touches" | "greeted_at" | "permission_at" | "last_reply_at">;
+export type SequenceFacts = Pick<OutreachPerson, "vertical" | "touches" | "greeted_at" | "permission_at" | "permission_reminded_at" | "last_reply_at">;
 
 /** Respondió después del Paso 2 (lo que decide entre el Paso 3 y el Seguimiento 1). */
-export const repliedToPermission = (p: SequenceFacts) =>
-  Boolean(p.permission_at && p.last_reply_at && Date.parse(p.last_reply_at) > Date.parse(p.permission_at));
+export const repliedToPermission = (p: SequenceFacts) => {
+  const since = p.vertical === "estetica" && p.permission_reminded_at ? p.permission_reminded_at : p.permission_at;
+  return Boolean(since && p.last_reply_at && Date.parse(p.last_reply_at) > Date.parse(since));
+};
 
 /** El Seguimiento 1 espera 24 horas desde el Paso 2. */
 export const PERMISSION_WAIT_HOURS = 24;
@@ -391,6 +426,7 @@ export function whatsappTemplateKey(person: SequenceFacts): TemplateKey | null {
   if (person.touches >= MAX_TOUCHES) return null;
   if (person.touches === 0 && !person.greeted_at) return "whatsapp_abridor";
   if (person.touches === 0 && !person.permission_at) return "whatsapp_permiso";
+  if (person.touches === 0 && person.vertical === "estetica" && person.permission_reminded_at && !repliedToPermission(person)) return null;
   if (person.touches === 0) return repliedToPermission(person) ? "whatsapp_entrega" : "whatsapp_sin_respuesta";
   return person.touches === 1 ? "whatsapp_seguimiento" : "whatsapp_reenviable";
 }

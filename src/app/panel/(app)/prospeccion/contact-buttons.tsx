@@ -24,7 +24,7 @@ const ErrorText = ({ text }: { text: string | null }) => (text ? <span role="ale
  * Abre el chat con el mensaje escrito, desde el WhatsApp de Axel: en la compu, WhatsApp Web (siempre
  * en la misma pestaña); en el celular, la app. Al tocarlo queda registrado y se programa el seguimiento.
  */
-export function WhatsAppButton({ id, web, app, children, className }: { id: string; web: string; app: string; children: ReactNode; className: string }) {
+export function WhatsAppButton({ id, web, app, children, className, permissionReminder = false }: { id: string; web: string; app: string; children: ReactNode; className: string; permissionReminder?: boolean }) {
   const { pending, error, run } = useRecord();
   return (
     <>
@@ -34,7 +34,7 @@ export function WhatsAppButton({ id, web, app, children, className }: { id: stri
         aria-busy={pending}
         onClick={(e) => {
           if (!window.matchMedia("(pointer: coarse)").matches) e.currentTarget.href = web;
-          run(touchAction, { id, channel: "whatsapp" });
+          run(touchAction, { id, channel: "whatsapp", ...(permissionReminder ? { permissionReminder: "1" } : {}) });
         }}
         className={`${className} ${pending ? "opacity-60" : ""}`}
       >
