@@ -238,16 +238,19 @@ export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
   whatsapp_abridor:
     "Hola! Soy Axel, de Turnia. No es por un turno 🙂 Vi que en {consultorio} reciben las consultas de pacientes por este WhatsApp. " +
     "Una pregunta rápida: las que entran a la noche o el fin de semana, ¿las contestan al otro día o alguien las mira antes?",
+  // El dato es de Harvard Business Review («The Short Life of Online Sales Leads», 2011): 1,25 millones de
+  // consultas; quien intentó contactar dentro de la primera hora tuvo casi 7 veces más chances de tener una
+  // conversación real con quien decide. Mide eso, no turnos: por eso dice «avanzar», no «agendar».
   whatsapp_permiso:
-    "Gracias por contarme! Te pregunto porque en estética la mayoría de las consultas que llegan por anuncio preguntan precio y, si nadie contesta en unos minutos, le escriben a la clínica de al lado.\n\n" +
-    "Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.\n\n" +
+    "Gracias por contarme! Te pregunto porque un estudio de Harvard Business Review, con más de un millón de consultas, mostró que las que se responden dentro de la primera hora tienen casi 7 veces más chances de avanzar que las que se responden después.\n\n" +
+    "Armo asistentes que contestan las consultas de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno: así cada consulta que llega por el anuncio entra en esa primera hora.\n\n" +
     "¿Te armo una gratis con los tratamientos de {consultorio} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
   whatsapp_permiso_turno:
     "No, tranqui, no es por un turno! Soy Axel. Armo asistentes que contestan en segundos, a cualquier hora, las consultas que llegan al WhatsApp de la clínica (sobre todo las de los anuncios), con sus tratamientos y precios, y dan el turno.\n\n" +
     "¿Te armo una gratis con los tratamientos de {consultorio} para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
   whatsapp_permiso_profesional:
-    "Gracias! Te pregunto porque las consultas que llegan por anuncio preguntan precio y, si nadie contesta en minutos, se van a otra clínica: la consulta que pagaste con el anuncio se enfría.\n\n" +
-    "Armo asistentes que las contestan en segundos, también de noche y el fin de semana, con tus tratamientos y precios, y dan el turno. ¿Te armo una gratis para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
+    "Gracias! Te pregunto porque las consultas que se responden dentro de la primera hora tienen casi 7 veces más chances de avanzar (Harvard Business Review lo midió con más de un millón de consultas).\n\n" +
+    "Armo asistentes que las contestan en segundos, también de noche y el fin de semana, con tus tratamientos y precios, y dan el turno: así cada consulta que pagaste con el anuncio entra en esa primera hora. ¿Te armo una gratis para que la pruebes como si fueras una paciente? Me lleva 10 minutos.",
   whatsapp_entrega:
     "Lista! La armé con los tratamientos de {consultorio}: {link}\n\n" +
     "Escribile como una paciente que viene del anuncio: preguntale un precio, si duele o qué día hay turno.\n\n" +
