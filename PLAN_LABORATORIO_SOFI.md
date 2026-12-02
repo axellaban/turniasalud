@@ -54,6 +54,7 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
    - los casos que mejoran y las **regresiones**, que son los casos que bajan 10 puntos o pasan a tener una falla crítica;
    - las dos charlas lado a lado.
 6. **Decisión** (Mejoras):
+   - **Sofi se publica sola con cada deploy de producción** (2/12, `src/lib/agent/auto-publish.ts`): al arrancar la versión nueva (`src/instrumentation.ts`) y cada 10 minutos desde el cron, se compara la huella de lo publicado en ElevenLabs (prompt con las mejoras aprobadas, herramientas y configuración, en `clinics.agent_published_hash`) con la del código. Si cambió, publica una vez el agente general y los propios de cada consultorio, reinicia las charlas abiertas y avisa a Axel por WhatsApp. Los previews no publican. Si falla, el error queda en Panel → Sistema y el cron reintenta. Para apagarlo: `AGENT_AUTOPUBLISH=0` en Vercel. Volver atrás: el deploy anterior en Vercel (al arrancar publica su versión). «Actualizar a Sofi» queda para forzarlo.
    - **Aprobar una mejora de prompt** la publica: corre «Actualizar a Sofi» y reinicia las charlas abiertas. Sofi recibe el prompt del repositorio más las mejoras aprobadas (`src/lib/lab/prompt.ts`) y queda registrada la versión (`lab_versions`). «Quitar de Sofi» la saca y vuelve a publicar.
    - **Una regla del consultorio** necesita que se confirme que el consultorio la aprobó. Se suma al final de sus instrucciones, tiene efecto en la próxima charla y también se puede quitar.
    - **Herramienta o configuración**: queda «aprobada» para implementarla.

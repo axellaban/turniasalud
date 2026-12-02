@@ -2606,3 +2606,12 @@ alter table sales_outreach add column if not exists demo_info text not null defa
 create index if not exists sales_outreach_vertical_idx on sales_outreach (vertical, status);
 -- Mensajes y metas de cada rubro que no es odontología: { "estetica": { templates, daily_goal, weekly_goal } }.
 alter table sales_settings add column if not exists outreach_by_vertical jsonb not null default '{}'::jsonb;
+
+-- Sofi se publica sola con cada deploy de producción (2/12/2026). La huella de lo que quedó publicado en
+-- ElevenLabs (prompt con las mejoras aprobadas, herramientas y configuración del agente): si el código nuevo
+-- da otra, src/lib/agent/auto-publish.ts publica una vez y avisa. agent_publish_started_at evita que dos
+-- instancias publiquen a la vez; agent_publish_error queda a la vista en Panel → Sistema.
+alter table clinics add column if not exists agent_published_hash text;
+alter table clinics add column if not exists agent_published_at timestamptz;
+alter table clinics add column if not exists agent_publish_started_at timestamptz;
+alter table clinics add column if not exists agent_publish_error text;

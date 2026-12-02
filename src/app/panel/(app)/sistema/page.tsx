@@ -55,7 +55,16 @@ export default async function SystemPage() {
             <p className="mt-1 text-sm text-brand-900/60">Crea o actualiza el agente compartido en ElevenLabs, con sus herramientas apuntando a esta app. Usa la clínica principal ({main.name}).</p>
             <div className="mt-3 text-sm">
               {main.elevenlabs_agent_id ? <p><Badge tone="green">Conectado</Badge> <code className="text-xs">{main.elevenlabs_agent_id}</code></p> : <Badge tone="yellow">Sin crear</Badge>}
+              <p className="mt-2 text-xs text-brand-900/65">
+                Se publica sola con cada deploy de producción y con cada mejora aprobada. El botón queda para forzarlo.
+                {main.agent_published_at && <> Última publicación: {new Date(main.agent_published_at).toLocaleString("es-AR", { timeZone: main.timezone, dateStyle: "short", timeStyle: "short" })}.</>}
+              </p>
             </div>
+            {main.agent_publish_error && (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                No se pudo publicar a Sofi: {main.agent_publish_error}. Se reintenta sola cada 10 minutos; si sigue, apretá «Actualizar a Sofi».
+              </p>
+            )}
             <div className="mt-4">
               <AgentSetupButton disabled={!configured.elevenlabs || !configured.tools} />
               {(!configured.elevenlabs || !configured.tools) && <p className="mt-2 text-xs text-red-600">Faltan ELEVENLABS_API_KEY y/o AGENT_TOOLS_SECRET en Vercel.</p>}
