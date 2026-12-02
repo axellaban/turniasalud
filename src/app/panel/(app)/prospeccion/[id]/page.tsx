@@ -41,7 +41,7 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
   const [settings, events, waDemo] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id), demoWhatsappAccess(p)]);
   const link = outreachDemoUrl(p.code);
   const today = todayKey();
-  const plan = contactPlan(p, settings.templates, link, today);
+  const plan = contactPlan(p, settings.templates, link, today, waDemo?.enabled ? waDemo.share : null);
   const waClass = "inline-flex items-center justify-center gap-1 rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166534]";
 
   return (

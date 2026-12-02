@@ -7,7 +7,7 @@ vi.mock("@/lib/analytics-server", () => ({ captureLater: () => {} }));
 const base = testDatabaseUrl();
 const PHONE = "5491155550101", OTHER = "5491155550102";
 const WAHA = "https://demo-waha.test", CHANNEL = "https://channel.test/message";
-const config = { id: "demo-estetica", phone: "5491130235483", url: WAHA, apiKey: "clave-waha-demo-solo-test", webhookHmac: "firma-demo-solo-test", session: "default", enabled: true, revision: 1 };
+const config = { id: "demo-estetica" as const, phone: "5491130235483", url: WAHA, apiKey: "clave-waha-demo-solo-test", webhookHmac: "firma-demo-solo-test", session: "default", enabled: true, revision: 1 };
 const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
 let next = 0;
 async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}) {

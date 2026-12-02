@@ -20,6 +20,7 @@ import {
 import { VERTICALS, VERTICAL_LABEL, isVertical, type Vertical } from "@/lib/sales/outreach-messages";
 import { CollapsibleSection } from "./collapsible-section";
 import { FOLD_COOKIE, parseFolds } from "./folds";
+import { demoWahaConnection } from "@/lib/waha-connections";
 import { OutreachRow, awaitingPitch } from "./outreach-row";
 
 export const metadata: Metadata = { title: "Prospección · Panel" };
@@ -86,7 +87,8 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
   const awaiting = queue ? queue.followups.filter(awaitingPitch) : [];
   const due = queue ? queue.followups.filter((p) => !awaitingPitch(p)) : [];
   const engaged = due.filter((p) => p.opened_at || p.demo_at).length;
-  const row = (p: Parameters<typeof OutreachRow>[0]["p"]) => <OutreachRow key={p.id} p={p} templates={settings.templates} link={outreachDemoUrl(p.code)} today={today} />;
+  const whatsappDemoEnabled = Boolean(demoWahaConnection()?.enabled);
+  const row = (p: Parameters<typeof OutreachRow>[0]["p"]) => <OutreachRow key={p.id} p={p} templates={settings.templates} link={outreachDemoUrl(p.code)} today={today} whatsappDemoEnabled={whatsappDemoEnabled} />;
   const rubroHref = (v: Vertical) => (v === "odontologia" ? "/panel/prospeccion" : `/panel/prospeccion?rubro=${v}`);
   const withRubro = (path: string) => (vertical === "odontologia" ? path : `${path}?rubro=${vertical}`);
 
