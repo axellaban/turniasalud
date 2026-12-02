@@ -7,6 +7,7 @@ import { computeSlots, expandBlocks, isOpenAt, isSlotFree, type BusyInterval, ty
 import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, checkCoverage, coverageKey, durationPhrase, firstSlotOfDayBlocked, isParticular, parseTerms, professionalDoes, receptionOnlyTerm, schedulesForTypes } from "../booking-rules";
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
+import { pastAppointmentDate } from "./past-date";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
 import { notifyN8n } from "../n8n";
@@ -372,6 +373,9 @@ async function findByAppointment(
         : "Para buscar la ficha necesito el DNI y el nombre y apellido. Pedí solo lo que falte y volvé a buscar.",
     };
   }
+  // Una fecha pasada nunca encuentra un turno vigente: casi siempre es el año equivocado.
+  const today = localDateKey(new Date(), (await getClinic(ctx.clinicId)).timezone);
+  if (date < today) return pastAppointmentDate(date, today);
   const result = await identifyByAppointment(ctx.clinicId, phone, {
     name: input.nombre_completo,
     date,
@@ -1641,7 +1645,7 @@ export async function cancelAppointment(ctx: ToolContext, input: { turno_id: str
   const [next] = follower ? await sql<Array<{ name: string }>>`select name from appointment_types where id = ${follower.appointment_type_id}` : [];
   return {
     ok: true,
-    mensaje: `Turno del ${when} cancelado. Ofrecé reprogramarlo.`,
+    mensaje: `Turno del ${when} cancelado. Ofrecé reprogramarlo en una línea corta, una sola vez.`,
     avisados_lista_espera: offered,
     ...(follower && {
       aviso: `En la misma visita, a continuación, tiene ${next?.name ?? "otra práctica"} (turno_id=${follower.id}), que sigue reservada. Preguntale si también la cancela.`,
