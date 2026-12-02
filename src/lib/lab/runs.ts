@@ -1,6 +1,8 @@
 import "server-only";
 import { json, sql } from "../db";
-import { buildDynamicVariables, getClinic } from "../clinic";
+import { buildDynamicVariables, getCatalog, getClinic } from "../clinic";
+import { professionalGender } from "../professional-gender";
+import type { SimWorld } from "./server-rules";
 import { elevenlabs } from "../elevenlabs";
 import type { Clinic } from "../types";
 import { referenceCases, resolveCondition, type Condition, type HistoryLine, type Intent, type LabCase, type Mock, type Situation } from "./cases";
@@ -153,6 +155,23 @@ function snapshot(c: LabCase, vars: Record<string, string>): CaseSnapshot {
     conditions: c.conditions.map((cond) => resolveCondition(cond, vars)),
     history: c.history ?? [],
     maxTurns: c.maxTurns ?? null,
+  };
+}
+
+/** La clínica de verdad para el simulador: profesionales, días de atención y plazos de aviso (server-rules.ts). */
+async function simWorld(clinic: Clinic): Promise<SimWorld> {
+  const catalog = await getCatalog(clinic.id);
+  const allowed = clinic.booking_weekdays;
+  return {
+    now: Date.now(),
+    timeZone: clinic.timezone,
+    cancelNoticeHours: clinic.cancel_notice_hours,
+    rescheduleNoticeHours: clinic.reschedule_notice_hours,
+    professionals: catalog.professionals.map((p) => ({
+      name: p.full_name,
+      gender: professionalGender(p),
+      weekdays: [...new Set(catalog.schedules.filter((s) => s.professional_id === p.id && (allowed == null || allowed.includes(s.weekday))).map((s) => s.weekday))],
+    })),
   };
 }
 
@@ -887,6 +906,7 @@ async function simulatePending(run: LabRun, budgetMs: number): Promise<void> {
   const { spentToday, dailyCap } = await import("./tick");
   const prompt = run.sim_prompt ?? run.prompt_override ?? (await effectivePrompt()).prompt;
   const vars = run.sim_vars ?? {};
+  const world = clinic ? await simWorld(clinic).catch(() => undefined) : undefined;
   while (Date.now() - started < budgetMs) {
     const fresh = await getRun(run.id);
     if (runCost(fresh?.usage ?? null) >= cap) {
@@ -926,6 +946,7 @@ async function simulatePending(run: LabRun, budgetMs: number): Promise<void> {
           mocks: { ...DEFAULT_MOCKS, ...c.mocks },
           history: c.history,
           maxTurns: c.maxTurns,
+          world: world && { ...world, now: Date.now() },
         });
         await sql`
           update lab_results set el_status = 'simulada', transcript = ${json(sim.lines)}, judge_started_at = null, error = null

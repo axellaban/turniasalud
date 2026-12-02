@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { forbidLabApi, labSimModel, labSimulatorAllowed } from "./policy";
 import { TOOL_DEFINITIONS } from "../agent/tools";
 import type { HistoryLine, Mock } from "./cases";
+import { applyServerRules, rememberAppointments, type SimMemory, type SimWorld } from "./server-rules";
 import type { LabLine, LabTool } from "./transcript";
 
 // Simulador propio del Laboratorio de Sofi: el motor de las pruebas (regla de Axel, 28/11, en policy.ts: la
@@ -127,7 +128,13 @@ export async function simulateConversation(input: {
   history: HistoryLine[];
   maxTurns?: number | null;
   client?: Anthropic;
+  /** La clínica de verdad (hora, profesionales, plazos): las respuestas fijas pasan por las reglas del servidor. */
+  world?: SimWorld;
 }): Promise<Simulation> {
+  const memory: SimMemory = new Map();
+  if (input.world) for (const h of input.history) for (const r of h.tool_results ?? []) {
+    try { rememberAppointments(JSON.parse(r.result_value), input.world, memory); } catch { /* texto, no JSON */ }
+  }
   // La única excepción a «nada de API» (policy.ts): simular, con Haiku y con los topes de la corrida y del día.
   const client = input.client ?? (labSimulatorAllowed() ? new Anthropic({ timeout: 120_000, maxRetries: 2 }) : forbidLabApi("simulador del laboratorio"));
   const model = MODEL();
@@ -188,7 +195,9 @@ export async function simulateConversation(input: {
           results.push({ type: "tool_result", tool_use_id: call.id, content: '{"status":"success"}' });
           continue;
         }
-        const result = mockResult(input.mocks[call.name], params);
+        const fixed = mockResult(input.mocks[call.name], params);
+        const result = fixed !== null && input.world ? applyServerRules(call.name, params, fixed, input.world, memory) : fixed;
+        if (result !== null && input.world) rememberAppointments(result, input.world, memory);
         const text = result === null ? `Error: no mock matched for tool '${call.name}'` : JSON.stringify(result).slice(0, TOOL_RESULT_MAX);
         usedTools.push({ name: call.name, params: JSON.stringify(params).slice(0, 1500), result: text, error: result === null });
         results.push({ type: "tool_result", tool_use_id: call.id, content: text, ...(result === null && { is_error: true }) });

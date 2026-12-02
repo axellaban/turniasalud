@@ -131,6 +131,7 @@ La corre el cron `calendario`, cada 10 minutos, desde `src/lib/lab/tick.ts`. Apl
 Pedido de Axel después de medir el consumo en ElevenLabs. Lo principal:
 - **Simulador propio** (`src/lib/lab/simulator.ts`), el motor por defecto. Sofi y el paciente simulado corren directo contra la API de Claude con Haiku, sin ElevenLabs:
   - Sofi recibe el mismo prompt efectivo (con las `{{variables}}` completadas), las mismas herramientas (`TOOL_DEFINITIONS` más `end_call`) y las respuestas fijas del caso;
+  - las respuestas fijas pasan por las reglas del servidor (`src/lib/lab/server-rules.ts`, desde el 2/12/2026): sin horarios pasados, en días en que el profesional no atiende o que no cumplen el filtro pedido (género, desde/hasta, franja), sin cancelar ni mover con menos aviso que el del consultorio y sin buscar turnos con fechas pasadas. Usa la hora real y los profesionales, horarios y plazos de la clínica, así el laboratorio mide a Sofi y no la fecha en que se armó el caso;
   - el prefijo (herramientas y prompt) se guarda en caché;
   - las charlas tienen como máximo 8 turnos y terminan cuando el paciente responde «FIN» o Sofi usa `end_call`.
 - **Un solo juez** (Haiku): ya no evalúa ElevenLabs.
