@@ -1645,7 +1645,7 @@ export async function cancelAppointment(ctx: ToolContext, input: { turno_id: str
   const [next] = follower ? await sql<Array<{ name: string }>>`select name from appointment_types where id = ${follower.appointment_type_id}` : [];
   return {
     ok: true,
-    mensaje: `Turno del ${when} cancelado. No le ofrezcas reprogramar salvo que lo pida.`,
+    mensaje: `Turno del ${when} cancelado. Ofrecé reprogramarlo en una línea corta, una sola vez.`,
     avisados_lista_espera: offered,
     ...(follower && {
       aviso: `En la misma visita, a continuación, tiene ${next?.name ?? "otra práctica"} (turno_id=${follower.id}), que sigue reservada. Preguntale si también la cancela.`,
