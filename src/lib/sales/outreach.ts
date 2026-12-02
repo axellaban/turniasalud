@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { after } from "next/server";
 import { captureLater } from "@/lib/analytics-server";
 import { prospectDistinctId } from "@/lib/analytics-shared";
 import { json, sql } from "@/lib/db";
@@ -59,6 +60,10 @@ export type Outreach = OutreachPerson & {
   vertical: Vertical;
   /** Lo que se cargó «a pedido» para su demo (tratamientos, precios, horarios). */
   demo_info: string;
+  /** Cómo salió la investigación automática de su demo (src/lib/demo/research.ts). */
+  demo_research_status: "investigando" | "lista" | "sin_datos" | "error" | null;
+  demo_research_at: string | null;
+  demo_research_note: string;
   created_at: string;
   /** Otras personas con el mismo teléfono (un consultorio con varios odontólogos). */
   shared: Array<{ name: string; touched: boolean }>;
@@ -517,6 +522,24 @@ export async function setOutreachStatus(id: string, status: OutreachStatus, deta
     return row;
   });
   if (changed) prospectEvent("prospect_status_changed", { ...changed, status }, { status_from: changed.status, status_to: status, touch_number: changed.touches });
+  // Una clínica estética que responde con interés: su demo se investiga y se arma sola, en segundo plano.
+  if (changed && status === "respondio" && changed.vertical === "estetica") scheduleDemoResearch(id);
+}
+
+/**
+ * Investiga y arma la demo de una clínica estética después de responder (src/lib/demo/research.ts). Sin
+ * pedido en curso (un script o un test), no hace nada: queda el botón «Investigar y armar la demo».
+ */
+export function scheduleDemoResearch(id: string, opts: { force?: boolean } = {}): boolean {
+  try {
+    after(async () => {
+      const { researchOutreachDemo } = await import("@/lib/demo/research");
+      await researchOutreachDemo(id, opts).catch((e) => console.error("Demo: investigación", e instanceof Error ? e.message : e));
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export type OutreachEdit = Partial<Pick<Outreach, "name" | "greeting" | "title" | "business_name" | "zone" | "address" | "specialty" | "phone" | "phone_kind" | "instagram" | "email" | "website" | "notes" | "next_action_on" | "agenda_software" | "vertical" | "demo_info">> & { priority?: number };

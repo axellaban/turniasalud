@@ -132,7 +132,7 @@ Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **
 
 Axel entrega desde el **0022, a mano y sin WAHA**. Sofi atiende la demo desde el **5483**, reservado exclusivamente para demos entrantes.
 
-1. En la ficha de la clínica, completar «Datos para la demo» (tratamientos, precios, horarios y pagos).
+1. Marcarla «Respondió» cuando dice que sí: «Datos para la demo» se completa sola con su web y su agenda online (ver el playbook, paso 3). También está el botón «Investigar y armar la demo» de la ficha.
 2. En **Demo en WhatsApp**, copiar la invitación. Incluye el número y la **palabra clave** de la clínica: SOFI más su nombre, todo junto (SOFIAUREA). También trae un enlace de WhatsApp que ya la escribe.
    - **Desde el 02/12, sin palabra clave no se activa:** el nombre solo («AUREA») recibe la indicación de mandar la palabra clave.
    - **Las primeras invitaciones siguen andando:** «DEMO AUREA», «código aurea» y «#aurea».
@@ -161,10 +161,13 @@ El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega 
 2. **Paso 2, cuando responden (sin link):** «Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno. ¿Te armo una gratis con los de {clínica} para que la pruebes como paciente? Me lleva 10 minutos.»
    - Si contesta la dueña o la médica, va la versión «si contesta el profesional».
    - **Sin datos de estudios en el mensaje** (decisión de Axel, 02/12): corto y directo.
-3. **Si dice que sí (hasta 30 minutos):**
-   - Abrís su ficha y cargás en «Datos para la demo» 5 a 10 tratamientos con precio, los horarios y las formas de pago. Lo sacás de su web, de los destacados de Instagram o de su lista de precios. Si no publican precios, se le pregunta: «¿me pasás 3 o 4 precios de lo que más te consultan?».
-   - En «Especialidad» van sus tratamientos («botox, labios, láser»): arman los turnos de su demo.
-   - Mientras no estén cargados, la ficha avisa antes del link.
+3. **Si dice que sí: marcala «Respondió» y la demo se arma sola** (desde el 02/12; Axel no carga datos):
+   - **Qué lee:** su web, con la misma lectura que usa la demo web, y su agenda de AgendaPro si la publica. De AgendaPro saca el catálogo público con precios y duraciones.
+   - **Qué deja cargado:** «Datos para la demo», con los tratamientos con precio (primero la consulta y lo que más se pregunta: toxina, ácido hialurónico, bioestimuladores…), el horario, el equipo, la dirección y su link de turnos online. En «Especialidad» quedan sus tratamientos, que arman los turnos de la demo.
+   - **Cuánto tarda:** alrededor de un minuto. La ficha muestra cómo salió en «Datos de la demo» (`src/lib/demo/research.ts`).
+   - **Si no encuentra web ni agenda,** queda «Sin datos»: ahí sí se le piden 3 o 4 precios.
+   - **Si ya tenía datos cargados a mano,** no los pisa. «Volver a investigar» los rehace.
+   - **Probado con AUREA:** 30 tratamientos con precio de su AgendaPro y el horario de su web («Lun a vie, 14 a 20 h»), que la agenda de la demo usa tal cual.
 4. **Paso 3, la entrega:** «Lista! La armé con los tratamientos de {clínica}: {link}. Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.»
 5. **Seguimiento 1:** si no contestó el Paso 2 en 24 horas, va el link igual, armado con lo que se encontró. Lo de siempre: es uno de los tres mensajes.
 6. **Seguimientos 2 y 3:**
@@ -190,8 +193,7 @@ El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega 
 - **La demo de estética por WhatsApp (02/12, en armado con otra IA):**
   - Una Sofi de clínicas estéticas en un WhatsApp propio.
   - La clínica le escribe con su palabra clave y se activa la demo con su base de conocimiento: la de «Datos para la demo» y la ficha.
-  - Cuando esté, `{link}` de los mensajes de estética pasa a ser el link de WhatsApp con la palabra clave escrita (`wa.me/<número>?text=<palabra clave>`). Los textos ya están escritos para que sirvan con la página o con el WhatsApp.
-  - Falta definir el número y cómo se arma la palabra clave de cada clínica.
+  - **Hecho (02/12):** con la línea prendida, `{link}` de los mensajes de estética es el link de WhatsApp con la palabra clave escrita (`wa.me/<número>?text=SOFI…`). Vale también para el último mensaje, el que se reenvía. La entrega y el Seguimiento 1 usan la invitación de la ficha.
 - **AUREA, armada en el 5483 (02/12):** palabra clave SOFIAUREA. Se carga sola en producción con `supabase/data/2026-12-02-demo-aurea.sql`, que aplica `scripts/migrate-db.mjs` después del esquema. Trae la ficha, los «Datos para la demo» (25 tratamientos con precio de su AgendaPro pública, horario de lunes a viernes de 14 a 20 y las dos médicas) y el código «aurea». No lleva teléfono ni email. Si AUREA ya estaba cargada, solo completa lo que faltaba.
 - **Integración con AgendaPro:** 22 de las 100 lo usan. Sin integración, Sofi da turnos en los horarios que se le reserven (lo mismo que se dice de Doctoralia y Dentalink).
 - **Follow-up y «Mandar audio» para estética:** versiones y audios propios del rubro, para operarla también desde Chapa Labs (`/prospecting/turnia`).

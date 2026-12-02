@@ -41,7 +41,10 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
   const [settings, events, waDemo] = await Promise.all([outreachSettings(p.vertical), outreachEvents(id), demoWhatsappAccess(p)]);
   const link = outreachDemoUrl(p.code);
   const today = todayKey();
-  const plan = contactPlan(p, settings.templates, link, today, waDemo?.enabled ? waDemo.share : null);
+  // En estética, con la línea de demos prendida, {link} es el WhatsApp de la demo con su palabra clave
+  // (también en el último mensaje, el que se reenvía): la demo que se prueba es la del 5483, no la página.
+  const messageLink = p.vertical === "estetica" && waDemo?.enabled && waDemo.link ? waDemo.link : link;
+  const plan = contactPlan(p, settings.templates, messageLink, today, waDemo?.enabled ? waDemo.share : null);
   const waClass = "inline-flex items-center justify-center gap-1 rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166534]";
 
   return (
@@ -184,7 +187,24 @@ export default async function OutreachDetailPage({ params }: PageProps<"/panel/p
                 <a href={waDemo.link} target="_blank" rel="noreferrer" className={smallButtonClass}>Abrir demo en WhatsApp</a>
               </div>
             </> : <p className="mt-2 text-sm text-brand-900/70">La línea de demos todavía no está habilitada.</p>}
-            {!p.demo_info.trim() && <p className="mt-3 text-sm text-amber-800">Completá tratamientos, precios y horarios en «Datos para la demo» antes de compartirla.</p>}
+            {/* Se arma sola cuando responde con interés; el botón la rehace (por ejemplo, si cambió su web). */}
+            <div className="mt-4 border-t border-brand-900/5 pt-3 text-sm" data-testid="demo-research">
+              <p className="font-medium text-brand-950">Datos de la demo</p>
+              <p className="mt-1 text-brand-900/75">
+                {p.demo_research_status === "investigando"
+                  ? "Investigando su web y su agenda online… Tarda alrededor de un minuto: recargá la ficha."
+                  : p.demo_research_status && p.demo_research_note
+                  ? `${p.demo_research_status === "lista" ? "Lista" : p.demo_research_status === "sin_datos" ? "Sin datos" : "No se pudo"}: ${p.demo_research_note}`
+                  : p.demo_info.trim()
+                  ? "Cargados a mano en «Datos para la demo»."
+                  : "Se investiga y se arma sola cuando responde con interés (al pasar a «Respondió»)."}
+              </p>
+              <div className="mt-2">
+                <ActionButton id={p.id} kind="research" value="" className={smallButtonClass}>
+                  {p.demo_info.trim() ? "Volver a investigar" : "Investigar y armar la demo"}
+                </ActionButton>
+              </div>
+            </div>
           </Card>}
           <Card>
             <h2 className="font-semibold text-brand-950">Su demo</h2>

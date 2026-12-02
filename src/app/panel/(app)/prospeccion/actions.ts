@@ -26,6 +26,7 @@ import {
   importOutreach,
   recordTouch,
   saveOutreachSettings,
+  scheduleDemoResearch,
   setOutreachStatus,
   undoLastTouch,
   updateOutreach,
@@ -81,6 +82,18 @@ export async function undoTouchAction(form: FormData): Promise<ActionState> {
   }
   refresh(id);
   return { ok: true, message: "Listo." };
+}
+
+/** «Investigar y armar la demo»: lee su web y su agenda online y completa «Datos para la demo» (tarda ~1 minuto). */
+export async function researchDemoAction(form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const id = text(form, "id");
+  const p = await getOutreach(id);
+  if (!p || p.vertical !== "estetica") return { ok: false, message: "Solo para clínicas estéticas." };
+  // Con el botón se rehace aunque ya tenga datos: los nuevos reemplazan a los anteriores.
+  scheduleDemoResearch(id, { force: true });
+  refresh(id);
+  return { ok: true, message: "Investigando su web y su agenda. Tarda alrededor de un minuto: recargá la ficha." };
 }
 
 export async function statusAction(form: FormData): Promise<ActionState> {

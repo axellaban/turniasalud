@@ -46,6 +46,17 @@ export async function demoWhatsappAccess(p: Outreach) {
   return { code, keyword, phone, link, share, enabled: Boolean(connection?.enabled) };
 }
 
+/**
+ * El link de la demo por WhatsApp (wa.me con la palabra clave escrita) de cada clínica que ya tiene código, para
+ * usarlo como {link} en sus mensajes. Vacío si la línea de demos no está habilitada.
+ */
+export async function whatsappDemoLinks(ids: string[]): Promise<Map<string, string>> {
+  const connection = demoWahaConnection();
+  if (!ids.length || !connection?.enabled || !connection.phone) return new Map();
+  const rows = await sql<{ outreach_id: string; code: string }[]>`select outreach_id, code from demo_whatsapp_codes where outreach_id in ${sql(ids)}`;
+  return new Map(rows.map((r) => [r.outreach_id, `https://wa.me/${connection.phone}?text=${encodeURIComponent(demoKeyword(r.code))}`]));
+}
+
 export async function activeWhatsappDemo(phone: string): Promise<Binding | null> {
   const [binding] = await sql<Binding[]>`select d.* from demo_whatsapp_chats d join clinics c on c.id = d.clinic_id
     where d.phone = ${phone} and d.expires_at > now() and c.is_demo`;

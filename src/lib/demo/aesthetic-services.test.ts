@@ -51,6 +51,8 @@ describe("el horario que se carga a pedido", () => {
       { dia: 6, desde: "10:00", hasta: "14:00" },
     ]);
     expect(hoursFromText("Horario: martes y jueves de 15 a 21").horarios.map((h) => h.dia)).toEqual([2, 4]);
+    // Como lo escriben las webs: abreviado y con coma.
+    expect(hoursFromText("Horario: Lun a vie, 14 a 20 h.").horarios).toEqual([1, 2, 3, 4, 5].map((dia) => ({ dia, desde: "14:00", hasta: "20:00" })));
     expect(hoursFromText("Botox: $280.000")).toEqual({ horarios: [], texto: null });
     const p = manualProfile({ nombre: "AUREA", direccion: null, especialidad: "Medicina estética" }, "Botox: $796.600\nHorario: lunes a viernes de 14 a 20 h");
     expect(p.horarios).toHaveLength(5);

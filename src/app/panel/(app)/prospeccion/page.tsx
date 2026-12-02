@@ -21,6 +21,7 @@ import { VERTICALS, VERTICAL_LABEL, isVertical, type Vertical } from "@/lib/sale
 import { CollapsibleSection } from "./collapsible-section";
 import { FOLD_COOKIE, parseFolds } from "./folds";
 import { demoWahaConnection } from "@/lib/waha-connections";
+import { whatsappDemoLinks } from "@/lib/demo/whatsapp";
 import { OutreachRow, awaitingPitch } from "./outreach-row";
 
 export const metadata: Metadata = { title: "Prospección · Panel" };
@@ -88,7 +89,12 @@ export default async function ProspeccionPage({ searchParams }: PageProps<"/pane
   const due = queue ? queue.followups.filter((p) => !awaitingPitch(p)) : [];
   const engaged = due.filter((p) => p.opened_at || p.demo_at).length;
   const whatsappDemoEnabled = Boolean(demoWahaConnection()?.enabled);
-  const row = (p: Parameters<typeof OutreachRow>[0]["p"]) => <OutreachRow key={p.id} p={p} templates={settings.templates} link={outreachDemoUrl(p.code)} today={today} whatsappDemoEnabled={whatsappDemoEnabled} />;
+  // En estética, el {link} de sus mensajes es el WhatsApp de la demo con su palabra clave (si ya la tiene).
+  const shown = [...(queue ? [...queue.followups, ...queue.fresh] : []), ...(list?.rows ?? [])];
+  const waLinks = vertical === "estetica" ? await whatsappDemoLinks(shown.map((p) => p.id)) : new Map<string, string>();
+  const row = (p: Parameters<typeof OutreachRow>[0]["p"]) => (
+    <OutreachRow key={p.id} p={p} templates={settings.templates} link={waLinks.get(p.id) ?? outreachDemoUrl(p.code)} today={today} whatsappDemoEnabled={whatsappDemoEnabled} />
+  );
   const rubroHref = (v: Vertical) => (v === "odontologia" ? "/panel/prospeccion" : `/panel/prospeccion?rubro=${v}`);
   const withRubro = (path: string) => (vertical === "odontologia" ? path : `${path}?rubro=${vertical}`);
 

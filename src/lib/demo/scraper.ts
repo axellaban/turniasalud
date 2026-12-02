@@ -23,7 +23,8 @@ const CONCURRENCY = 4;
 export const MAX_TEXT_CHARS = 90_000;
 
 export type ScrapedPage = { url: string; title: string; text: string };
-export type ScrapeResult = { url: string; pages: ScrapedPage[]; text: string };
+/** `links`: todos los links que aparecieron (también los de otros sitios, como su agenda online). */
+export type ScrapeResult = { url: string; pages: ScrapedPage[]; text: string; links?: string[] };
 export type Resolver = (hostname: string) => Promise<string[]>;
 
 export class ScrapeError extends Error {}
@@ -282,8 +283,10 @@ export async function scrapeSite(website: string, opts: { resolve?: Resolver; ma
   const seenLines = new Set<string>();
   let queue: string[] = [];
 
+  const allLinks = new Set<string>();
   const add = (url: string, html: string) => {
     const parsed = htmlToText(html);
+    for (const l of parsed.links) if (allLinks.size < 500) allLinks.add(l);
     // Menús, encabezados y pies se repiten en todas las páginas: van una sola vez.
     const fresh = parsed.text.split("\n").filter((l) => {
       const key = l.toLowerCase();
@@ -318,5 +321,5 @@ export async function scrapeSite(website: string, opts: { resolve?: Resolver; ma
     }
     text += block;
   }
-  return { url: base.toString(), pages, text: text.trim() };
+  return { url: base.toString(), pages, text: text.trim(), links: [...allLinks] };
 }

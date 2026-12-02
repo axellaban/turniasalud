@@ -78,6 +78,8 @@ describe.runIf(base)("demo de estética por código: WhatsApp aislado", () => {
     const b = await lib.ensureDemoWhatsappCode((await get(second))!);
     expect(a).toBe("aurea"); expect(b).not.toBe(a);
     expect(await lib.ensureDemoWhatsappCode((await get(first))!)).toBe(a);
+    // En sus mensajes, {link} es este WhatsApp con la palabra clave escrita.
+    expect((await lib.whatsappDemoLinks([first])).get(first)).toBe(`https://wa.me/${config.phone}?text=SOFIAUREA`);
     expect(await (await receive(request("activate", `DEMO ${a}`))).json()).toMatchObject({ demo: "activada" });
     // El código solo no activa nada: hace falta la palabra clave, SOFI + el código.
     expect(await (await receive(request("bare-code", a, OTHER))).json()).toHaveProperty("demo", "sin_codigo");

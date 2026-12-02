@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { statusAction, touchAction, undoTouchAction, type ActionState } from "./actions";
+import { researchDemoAction, statusAction, touchAction, undoTouchAction, type ActionState } from "./actions";
 
 function useRecord() {
   const [pending, startTransition] = useTransition();
@@ -92,7 +92,7 @@ export function ActionButton({
   before = false,
 }: {
   id: string;
-  kind: "status" | "touch" | "undo";
+  kind: "status" | "touch" | "undo" | "research";
   value: string;
   children: ReactNode;
   className: string;
@@ -109,6 +109,8 @@ export function ActionButton({
             ? run(statusAction, { id, status: value })
             : kind === "undo"
               ? run(undoTouchAction, { id })
+              : kind === "research"
+              ? run(researchDemoAction, { id })
               : run(touchAction, { id, channel: value, ...(before ? { before: "1" } : {}) })
         }
         className={`${className} ${pending ? "opacity-60" : ""}`}
