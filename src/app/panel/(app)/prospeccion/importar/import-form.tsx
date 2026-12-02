@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { Notice, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { parseOutreachImport } from "@/lib/sales/outreach-import";
-import { displayOutreachPhone } from "@/lib/sales/outreach-messages";
+import { VERTICALS, VERTICAL_LABEL, displayOutreachPhone, type Vertical } from "@/lib/sales/outreach-messages";
 import { importOutreachAction } from "../actions";
 
 const MAX_BYTES = 3_000_000;
@@ -19,7 +19,7 @@ async function readText(file: File): Promise<string> {
   }
 }
 
-export function ImportOutreachForm() {
+export function ImportOutreachForm({ vertical }: { vertical: Vertical }) {
   const [state, action, pending] = useActionState(importOutreachAction, undefined);
   const [text, setText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export function ImportOutreachForm() {
     return (
       <div className="space-y-4">
         <Notice tone="success">{state.message}</Notice>
-        <Link href="/panel/prospeccion" className={buttonClass}>
+        <Link href={vertical === "odontologia" ? "/panel/prospeccion" : `/panel/prospeccion?rubro=${vertical}`} className={buttonClass}>
           Ver a quién escribirle hoy
         </Link>
       </div>
@@ -41,6 +41,16 @@ export function ImportOutreachForm() {
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="text" value={text} />
+      <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-brand-900">
+        <legend className="mb-1 font-medium">Rubro de la lista</legend>
+        {VERTICALS.map((v) => (
+          <label key={v} className="flex items-center gap-2">
+            <input type="radio" name="rubro" value={v} defaultChecked={v === vertical} className="size-4 accent-brand-600" />
+            {VERTICAL_LABEL[v]}
+          </label>
+        ))}
+        <span className="basis-full text-xs text-brand-900/65">Si el archivo trae la columna «rubro», vale la de cada fila.</span>
+      </fieldset>
       <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-start">
         <label className="block text-sm">
           <span className="font-medium text-brand-900">Pegá las celdas (con la fila de títulos)</span>

@@ -77,11 +77,14 @@ export function BotonReenviar({
   donde,
   codigo,
   className = "",
+  etiqueta = "Reenviárselo a los doctores",
 }: {
   texto: string;
   donde: TalkPlace;
   codigo?: string | null;
   className?: string;
+  /** En una clínica estética: «Pasárselo a quien decide». */
+  etiqueta?: string;
 }) {
   return (
     <a
@@ -93,7 +96,7 @@ export function BotonReenviar({
       className={`${ESTILO.primario} ${className}`}
     >
       <IconoWhatsapp className="h-5 w-5" />
-      Reenviárselo a los doctores
+      {etiqueta}
     </a>
   );
 }

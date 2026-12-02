@@ -97,7 +97,9 @@ export async function rows(id?: string) {
         and (select count(distinct v.patient_id) from conversations v where v.clinic_id = o.clinic_id and v.patient_id is not null and v.started_at >= ${weekStart}) >= ${ACTIVE_MIN_PATIENTS}
         and (select count(*) from appointments a where a.clinic_id = o.clinic_id and a.source <> 'panel' and a.created_at >= ${weekStart}) >= ${ACTIVE_MIN_APPOINTMENTS}) as active
     from sales_outreach o
-    ${id ? sql`where o.id = ${id}` : sql``}`;
+    -- Follow-up (y la cola de Chapa Labs) es la de odontólogos: sus versiones son los mensajes a la recepción
+    -- del consultorio. Las clínicas estéticas se trabajan desde Panel → Prospección → Clínicas estéticas (02/12).
+    ${id ? sql`where o.id = ${id}` : sql`where o.vertical = 'odontologia'`}`;
 }
 
 export const versions = () =>

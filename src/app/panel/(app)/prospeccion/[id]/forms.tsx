@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Field, Notice, buttonClass, inputClass, smallButtonClass } from "@/components/ui";
 import type { Outreach } from "@/lib/sales/outreach";
-import { PHONE_KINDS, PHONE_KIND_LABEL, displayOutreachPhone } from "@/lib/sales/outreach-messages";
+import { PHONE_KINDS, PHONE_KIND_LABEL, VERTICALS, VERTICAL_LABEL, displayOutreachPhone } from "@/lib/sales/outreach-messages";
 import { noteAction, updateOutreachAction } from "../actions";
 
 export function EditOutreachForm({ p }: { p: Outreach }) {
@@ -30,8 +30,17 @@ export function EditOutreachForm({ p }: { p: Outreach }) {
         <Field label="Consultorio" hint="El nombre que ve en su demo.">
           <input name="business_name" defaultValue={p.business_name} maxLength={160} className={inputClass} />
         </Field>
-        <Field label="Especialidad">
+        <Field label="Especialidad" hint={p.vertical === "estetica" ? "Sus tratamientos («toxina botulínica, ácido hialurónico, láser»): arman los turnos de su demo." : undefined}>
           <input name="specialty" defaultValue={p.specialty} maxLength={200} className={inputClass} />
+        </Field>
+        <Field label="Rubro" hint="Decide su cola, sus mensajes y su demo.">
+          <select name="vertical" defaultValue={p.vertical} className={inputClass}>
+            {VERTICALS.map((v) => (
+              <option key={v} value={v}>
+                {VERTICAL_LABEL[v]}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Dirección">
           <input name="address" defaultValue={p.address} maxLength={200} className={inputClass} />
@@ -73,6 +82,19 @@ export function EditOutreachForm({ p }: { p: Outreach }) {
           {["Agenda de papel", "Google Calendar", "Smile Connect", "Dentalink", "Excel o planilla", "WhatsApp y nada más", "Otro sistema"].map((o) => <option key={o} value={o} />)}
         </datalist>
       </div>
+      <Field
+        label="Datos para la demo"
+        hint="Lo que sabe Sofi en su demo: tratamientos con precio y duración, horarios, formas de pago, promociones. Se carga cuando aceptan la demo (sale de su web o su Instagram). Se usa en la próxima demo que se arme desde su link."
+      >
+        <textarea
+          name="demo_info"
+          defaultValue={p.demo_info}
+          rows={p.vertical === "estetica" ? 6 : 3}
+          maxLength={4000}
+          placeholder={"Toxina botulínica (tercio superior): $280.000, 30 min\nÁcido hialurónico labios: $350.000\nDepilación láser axilas: $25.000 la sesión\nLunes a viernes de 10 a 20, sábados de 10 a 14\nEfectivo, transferencia y hasta 3 cuotas sin interés"}
+          className={inputClass}
+        />
+      </Field>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_8rem]">
         <Field label="Notas">
           <textarea name="notes" defaultValue={p.notes} rows={3} maxLength={4000} className={inputClass} />

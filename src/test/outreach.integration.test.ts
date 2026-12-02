@@ -243,7 +243,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
       ["prospect_followup_sent", "prospecto:prueba-x1y", 2],
     ]);
     expect(mocks.capture[2].person).toEqual({
-      set: { prospect_priority: 3, prospect_zone: "Mar del Plata", prospect_specialty: null, prospect_phone_kind: "movil", prospect_status: "contactado", prospect_touches: 1 },
+      set: { prospect_priority: 3, prospect_zone: "Mar del Plata", prospect_specialty: null, prospect_phone_kind: "movil", prospect_status: "contactado", prospect_touches: 1, prospect_vertical: "odontologia" },
       setOnce: { prospect_code: "prueba-x1y" },
     });
     expect(JSON.stringify(mocks.capture)).not.toMatch(/Prueba Deshacer|5492230000001/);
@@ -310,7 +310,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
 
   it("su link de demo registra que la abrió y que la probó, con su nombre como profesional", async () => {
     const pub = await outreach.publicOutreach("lopez-j7k");
-    expect(pub).toEqual({ code: "lopez-j7k", name: "María Elvira López Sánchez", greeting: "María", title: "Dra.", business_name: "Consultorio Odontológico López", zone: "Mar del Plata", address: "Saavedra 3527", specialty: "Ortodoncia", website: null, priority: 2, phone_kind: "movil", status: "respondio", converso: false });
+    expect(pub).toEqual({ code: "lopez-j7k", name: "María Elvira López Sánchez", greeting: "María", title: "Dra.", business_name: "Consultorio Odontológico López", zone: "Mar del Plata", address: "Saavedra 3527", specialty: "Ortodoncia", website: null, priority: 2, phone_kind: "movil", status: "respondio", vertical: "odontologia", converso: false });
     expect(await outreach.publicOutreach("NO VALE")).toBeNull();
 
     const abrir = (await import("@/app/api/p/[code]/route")).POST;
@@ -465,7 +465,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(ficha).toContain("Primero el saludo a la recepción, sin link");
 
     const mensajes = (await import("@/app/panel/(app)/prospeccion/mensajes/page")).default;
-    expect(renderToStaticMarkup(await mensajes())).toContain("Mensajes y metas");
+    expect(renderToStaticMarkup(await mensajes({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain("Mensajes y metas");
     expect(await actions.saveTemplatesAction(undefined, form({ daily_goal: "0", weekly_goal: "250" }))).toMatchObject({ ok: false });
     expect(await actions.saveTemplatesAction(undefined, form({ daily_goal: "40", weekly_goal: "200", whatsapp_entrega: "Acá está! {link}" }))).toMatchObject({ ok: true });
     const settings = await outreach.outreachSettings();
@@ -475,7 +475,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(Object.keys(stored.outreach_templates)).toEqual(["whatsapp_entrega"]);
 
     const importar = (await import("@/app/panel/(app)/prospeccion/importar/page")).default;
-    expect(renderToStaticMarkup(await importar())).toContain("Importar la lista");
+    expect(renderToStaticMarkup(await importar({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain("Importar la lista");
   });
 
   it("la vista previa de WhatsApp queda guardada y sale al instante, también después de un deploy", async () => {

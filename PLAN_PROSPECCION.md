@@ -91,7 +91,7 @@ Se entrega como `recontactar-ads-mdp-miramar.csv` (fuera del repo). Son los de l
 
 ## Lista 5: clínicas estéticas, las 100 de menor esfuerzo y mayor resultado (02/12)
 
-Primer rubro fuera de la odontología. Se entrega como `clinicas-esteticas-top100.csv` (fuera del repo) y se importa en Panel → Prospección → Importar lista, sin marcar «Reemplazar». **Todavía no conviene mandarla:** la demo y los mensajes son odontológicos (ver «Qué falta antes de escribirles»).
+Primer rubro fuera de la odontología. Se entrega como `clinicas-esteticas-top100.csv` (fuera del repo, trae la columna «rubro») y se importa en Panel → Prospección → **Clínicas estéticas** → Importar lista, sin marcar «Reemplazar». Desde el 02/12 tiene su propia pestaña, sus mensajes y su demo (ver «Prospección por rubro» y «El playbook» más abajo).
 
 - **De dónde salen:** Google Maps (por SerpApi), 4 búsquedas («clínica estética», «medicina estética», «centro de estética», «armonización facial») en 18 zonas: siete barrios de CABA, el corredor norte (Vicente López y Olivos, San Isidro y Martínez, Tigre y Nordelta, Pilar), el sur y el oeste del conurbano, La Plata, Mar del Plata, Córdoba, Rosario, Mendoza y Neuquén. Salen 689 lugares; sin dentistas, peluquerías, academias ni hospitales quedan 656, y 593 sin repetir (una fila por web o por nombre, aunque tengan varias sedes).
 - **Cómo se filtró, en orden:**
@@ -105,11 +105,79 @@ Primer rubro fuera de la odontología. Se entrega como `clinicas-esteticas-top10
 - **Falta confirmar Meta Ads clínica por clínica** (Biblioteca de Anuncios de Meta por SerpApi, `meta_ad_library`): SerpApi frenó por límite de uso el 02/12. Cuando se haga, una B con anuncios activos pasa a A, y un anuncio «Enviar mensaje de WhatsApp» suma: es justo el lead que Sofi atiende.
 - **Otras dimensiones que conviene sumar:** tiempo de respuesta de su WhatsApp (escribirles a la noche como paciente y medir cuánto tardan: es el mejor filtro y el mejor gancho), seguidores y actividad de Instagram (su canal principal), cuántos profesionales atienden y si el anuncio manda a WhatsApp o a un formulario.
 
-### Qué falta antes de escribirles
+### Prospección por rubro (02/12)
 
-- **La demo `/p/<código>`:** con «Medicina estética» arma una ficha genérica (consulta de primera vez y control). Para el «esto es para mí» necesita sus tratamientos (toxina botulínica, ácido hialurónico, depilación láser, tratamientos corporales y faciales), como hace `src/lib/demo/dental-services.ts` con los odontológicos.
-- **Los mensajes:** hablan de obras sociales, doctores y urgencias. En estética el dolor es otro: **pagan cada consulta que llega por el anuncio y la responden horas después** (de noche, el fin de semana o con la recepción ocupada), y el que pregunta precio se va al que contesta primero. Ángulo: «ya pagás por cada consulta del anuncio; Sofi la contesta en segundos, a cualquier hora, y le da el turno».
+Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **Clínicas estéticas**. Cada rubro tiene lo suyo:
+
+- **Cola, números y filtros:** «Para hoy», «Esperando respuesta», «Interesados», «Todos», las zonas y las cuatro métricas de arriba cuentan solo al rubro elegido.
+- **Metas:** cada rubro tiene la suya. Estética arranca con 20 primeros contactos por día y 100 por semana, porque cada mensaje lleva más trabajo.
+- **Mensajes:** Mensajes y metas tiene los mensajes de cada rubro, en su pestaña.
+- **Importar:** se elige el rubro de la lista, o se usa la columna «rubro» del archivo. A quien ya estaba no se le cambia el rubro, salvo marcando «Reemplazar» con la columna en el archivo.
+- **Ficha:** se puede cambiar el rubro. Además tiene el campo nuevo **«Datos para la demo»**: tratamientos con precio, horarios y formas de pago.
+- **Demo `/p/<código>` de una clínica estética:**
+  - Dice «la ficha de tu clínica» y muestra sus tratamientos estéticos (`src/lib/demo/aesthetic-services.ts`: toxina botulínica, ácido hialurónico, bioestimuladores, hilos, mesoterapia, láser, faciales, corporales, plasma y dermatología). Si no se reconoce ninguno, muestra los cuatro más pedidos.
+  - El ejemplo es una paciente que llega desde un anuncio.
+  - La vista previa de WhatsApp dice «Sofi, contestando las consultas de tus anuncios».
+  - Al cerrar, el botón es «Pasárselo a quien decide», en lugar de «a los doctores».
+  - Sofi usa los «Datos para la demo» tal cual se cargaron. Lo que no figura ahí no lo inventa.
+- **Qué sigue siendo solo de odontólogos:**
+  - **Follow-up, la cola de Chapa Labs y «Mandar audio»:** sus versiones y sus audios le hablan a la recepción del consultorio. En la pestaña de estética no aparecen los botones.
+  - **`npm run embudo`:** sigue contando a todos juntos. Para separar el embudo, en PostHog cada evento `prospect_*` lleva `prospect_vertical`.
+  - **En Chapa Labs:** la planilla y `?vista=filas` suman la columna «Rubro» al final.
+- **Datos:** `sales_outreach.vertical` (`odontologia`, por defecto, o `estetica`), `sales_outreach.demo_info` y `sales_settings.outreach_by_vertical`. Lo prueba `src/test/outreach-rubros.integration.test.ts`.
+
+### El playbook: demo a pedido
+
+**La decisión: demo a pedido, no la demo armada que se manda en frío.**
+
+- **Lo que pasó con los odontólogos:** con la demo armada y mandada en frío, de 149 demos enviadas se abrieron 19 (13 %) y hablaron con Sofi 11 (`EMBUDO.md`, al 08/11). El link sin pedirlo es lo que menos se abre, y por eso el 09/11 se pasó a pedir permiso antes de mandarlo.
+- **Por qué en estética, más todavía:** lo primero que pregunta una paciente que viene de un anuncio es el precio. Una demo genérica contesta «eso lo confirma la recepción», que es justo el problema que les queremos resolver.
+- **Qué gana la demo a pedido:**
+  - **Precios reales:** armada con sus tratamientos y precios (salen de su web o su Instagram), la demo los contesta, y eso es lo que impresiona.
+  - **Un sí antes del link:** el «dale, armala» es un compromiso chico, y quien pidió algo lo abre.
+  - **Poco trabajo:** con 100 clínicas y quizá 15 a 25 que digan que sí, son 10 minutos por cada una.
+
+**Los pasos.** Los textos están en Mensajes y metas → Clínicas estéticas; acá, el resumen:
+
+1. **Paso 1, el saludo (sin link):** «Hola! ¿Hablo con {clínica}?». Confirma el número y, si contestan, habilita el link sin que WhatsApp bloquee la línea.
+2. **Paso 2, cuando responden (sin link):**
+   - Vi que hacen anuncios que llevan a este WhatsApp.
+   - La mayoría de esas consultas preguntan precio, y si no les contestan en minutos le escriben a la clínica de al lado.
+   - Armo asistentes que contestan en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.
+   - «¿Te la armo con los tratamientos de {clínica} para que la pruebes como si fueras una paciente? Es gratis y me lleva 10 minutos.»
+3. **Si dice que sí (hasta 30 minutos):**
+   - Abrís su ficha y cargás en «Datos para la demo» 5 a 10 tratamientos con precio, los horarios y las formas de pago. Lo sacás de su web, de los destacados de Instagram o de su lista de precios. Si no publican precios, se le pregunta: «¿me pasás 3 o 4 precios de lo que más te consultan?».
+   - En «Especialidad» van sus tratamientos («botox, labios, láser»): arman los turnos de su demo.
+   - Mientras no estén cargados, la ficha avisa antes del link.
+4. **Paso 3, la entrega:**
+   - «Lista! La armé con los tratamientos de {clínica}: {link}».
+   - Que le escriba como una paciente que viene del anuncio: un precio, si duele, qué día hay turno.
+   - Que se la pase a quien decide.
+5. **Seguimiento 1:** si no contestó el Paso 2 en 24 horas, va el link igual, armado con lo que se encontró. Lo de siempre: es uno de los tres mensajes.
+6. **Seguimientos 2 y 3:**
+   - Al día hábil siguiente: «¿pudiste preguntarle algún precio?».
+   - A los dos días: el mensaje listo para reenviar a quien decide.
+   - Después no se escribe más.
+7. **Cuando responde que le gustó:** 15 minutos por videollamada para verla con su agenda real. Mismo cierre que en odontología (`COMERCIAL_AGUSTIN.md`).
+
+**Cómo subir la respuesta:**
+
+- **Primero las de nivel A:** las que tienen Google Ads activo. Dentro de ellas, las que pautan en Meta con anuncios que llevan a WhatsApp, cuando eso esté confirmado.
+- **Horario:** de 10 a 12 y de 15 a 17. Es cuando la recepción contesta el WhatsApp de la clínica. Nunca después de las 20.
+- **Si el Paso 1 lo contesta la dueña o la médica:** va el Paso 2 «si contesta el profesional».
+- **Si solo tienen fijo (29 de las 100):** el mensaje de Instagram, que es el mismo ofrecimiento, sin link.
+- **Personalizar el Paso 2 con su anuncio:** si se vio el anuncio en la Biblioteca de Meta, nombrarlo («vi el anuncio de botox de noviembre»). Es lo que más sube la respuesta y lleva 30 segundos.
+- **No exagerar ni inventar:** sin «vi que tardan en contestar» si no se midió, y sin clientes ni números.
+- **Vara para la primera semana** (supuesto para planificar, no un dato): 20 por día, 100 en la semana.
+  - Apuntá a 25 o 30 respuestas, 15 que pidan la demo y 5 reuniones.
+  - Si con 40 enviados respondieron menos de 6, cambiá el Paso 1 o el horario, no el canal.
+
+### Qué queda
+
 - **Integración con AgendaPro:** 22 de las 100 lo usan. Sin integración, Sofi da turnos en los horarios que se le reserven (lo mismo que se dice de Doctoralia y Dentalink).
+- **Follow-up y «Mandar audio» para estética:** versiones y audios propios del rubro, para operarla también desde Chapa Labs (`/prospecting/turnia`).
+- **`npm run embudo` por rubro.**
+- **Confirmar Meta Ads** clínica por clínica cuando SerpApi se libere.
 
 ## Lista 2: otras ciudades (Tucumán, La Rioja, Bahía Blanca, La Plata; 1.247 personas, 02/11)
 
