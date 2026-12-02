@@ -13,6 +13,7 @@ import {
 } from "@/lib/lab/proposals";
 import { advanceRun, allCases, getRun, startRun } from "@/lib/lab/runs";
 import { fillCoverage } from "@/lib/lab/coverage";
+import { WEAK_CELL_THRESHOLD, weakCellCases } from "@/lib/lab/weak-cells";
 import { storedTranscript, transcriptText } from "@/lib/lab/transcript";
 import { LAB_SUBSCRIPTION_MESSAGE } from "@/lib/lab/policy";
 
@@ -43,6 +44,29 @@ export async function labRunBattery(_prev: LabFormState, form: FormData): Promis
   try {
     const repeat = Number(text(form, "repetir") || 1);
     id = await startRun({ clinic, kind: "bateria", label: "Batería pedida desde el panel", cases: await allCases(clinic.id), repeat, createdBy: ACTOR });
+  } catch (e) {
+    return fail(e);
+  }
+  startNow(id);
+  redirect(`/panel/laboratorio/corridas/${id}`);
+}
+
+/**
+ * Solo las celdas flojas del mapa (menos de 85 en la última batería) y los casos nuevos, dos veces cada uno.
+ * Va como «jugar»: no cuenta como batería ni cambia el puntaje oficial ni el mapa.
+ */
+export async function labRunWeakCells(_prev: LabFormState, form: FormData): Promise<LabFormState> {
+  const clinic = await adminClinic(form);
+  let id: string;
+  try {
+    const [latest] = await sql<Array<{ id: string }>>`
+      select id from lab_runs where clinic_id = ${clinic.id} and kind = 'bateria' and status = 'terminada' order by finished_at desc limit 1`;
+    if (!latest) return { ok: false, message: "Todavía no hay una batería terminada: corré la batería completa primero." };
+    const scores = await sql<Array<{ case_id: string; score: string }>>`
+      select case_id, avg(score) as score from lab_results where run_id = ${latest.id} and score is not null group by case_id`;
+    const cases = weakCellCases(await allCases(clinic.id), new Map(scores.map((r) => [r.case_id, Number(r.score)])));
+    if (!cases.length) return { ok: true, message: `Ninguna celda está por debajo de ${WEAK_CELL_THRESHOLD}.` };
+    id = await startRun({ clinic, kind: "jugar", label: `Celdas flojas (menos de ${WEAK_CELL_THRESHOLD}): ${cases.length} casos`, cases, repeat: 2, createdBy: ACTOR });
   } catch (e) {
     return fail(e);
   }
