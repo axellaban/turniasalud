@@ -4,7 +4,7 @@ import { DIMENSIONS, INTENTS, SITUATIONS, VALID_CELLS, isValidCell, type Dimensi
 import type { LabFinding } from "./judge";
 import type { LabProposal } from "./proposals";
 import { allCases, type LabResult, type LabRun } from "./runs";
-import { aggregateReviews, type Dims, type RunAggregate, type Verdict } from "./score";
+import { SCORE_RULE, aggregateReviews, type Dims, type RunAggregate, type Verdict } from "./score";
 
 // Lo que muestran las pantallas del Laboratorio de Sofi (Panel → Turnia → Laboratorio de Sofi).
 
@@ -38,23 +38,27 @@ export const SITUATION_LABEL: Record<string, string> = {
   sin_agenda: "Sin agenda",
 };
 
-type ReviewRow = { score: string | null; critical: boolean; dims: Dims | null; findings: LabFinding[] | null; is_test: boolean };
+type ReviewRow = { score: string | null; critical: boolean; dims: Dims | null; findings: LabFinding[] | null; is_test: boolean; score_rule: number | null };
 
 export type Overview = {
   latest: LabRun | null;
   previous: LabRun | null;
   running: LabRun | null;
   history: Array<Pick<LabRun, "id" | "score" | "spread" | "prompt_hash" | "finished_at" | "critical_count">>;
-  real: RunAggregate & { count: number };
-  tests: RunAggregate & { count: number };
+  /** oldRule: cuántas de esas charlas se puntuaron con una regla anterior (no se comparan con la batería). */
+  real: RunAggregate & { count: number; oldRule: number };
+  tests: RunAggregate & { count: number; oldRule: number };
   pending: number;
   experimentsReady: number;
   failing: Array<{ text: string; dim: Dimension; count: number; cases: string[] }>;
   realProblems: Array<{ text: string; dim: string; count: number; example: string }>;
 };
 
-const asAggregate = (rows: ReviewRow[]) =>
-  ({ ...aggregateReviews(rows.map((r) => ({ score: num(r.score), critical: r.critical, dims: r.dims }))), count: rows.length });
+const asAggregate = (rows: ReviewRow[]) => ({
+  ...aggregateReviews(rows.map((r) => ({ score: num(r.score), critical: r.critical, dims: r.dims }))),
+  count: rows.length,
+  oldRule: rows.filter((r) => (r.score_rule ?? 1) < SCORE_RULE).length,
+});
 
 export async function labOverview(clinicId: string): Promise<Overview> {
   const [batteries, [running], reviews, [counts]] = await Promise.all([
@@ -63,7 +67,7 @@ export async function labOverview(clinicId: string): Promise<Overview> {
       order by finished_at desc limit 8`,
     sql<LabRun[]>`select * from lab_runs where clinic_id = ${clinicId} and status in ('preparando', 'corriendo', 'puntuando') order by created_at desc limit 1`,
     sql<ReviewRow[]>`
-      select score, critical, dims, findings, is_test from lab_reviews
+      select score, critical, dims, findings, is_test, score_rule from lab_reviews
       where clinic_id = ${clinicId} and error is null and reviewed_at > now() - interval '7 days'`,
     sql<Array<{ pending: number; ready: number }>>`
       select count(*) filter (where status = 'pendiente')::int as pending,

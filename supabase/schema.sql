@@ -2645,3 +2645,9 @@ alter table sales_outreach add constraint sales_outreach_demo_research_status_ch
   check (demo_research_status is null or demo_research_status in ('investigando', 'lista', 'sin_datos', 'error'));
 alter table sales_outreach add column if not exists demo_research_at timestamptz;
 alter table sales_outreach add column if not exists demo_research_note text not null default '';
+
+-- Laboratorio (04/12/2026): la nota del juez sale de sus hallazgos, no de un número a ojo (score_rule = 3,
+-- src/lib/lab/score.ts). Las corridas anteriores las vuelve a puntuar rescoreHistory() con los hallazgos
+-- guardados, sin volver a evaluar. Las charlas reales guardan con qué regla se puntuaron: el panel no las
+-- compara con una batería de otra regla.
+alter table lab_reviews add column if not exists score_rule int;

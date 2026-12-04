@@ -38,15 +38,15 @@ curl -sS https://turniasalud.app/api/lab/evaluaciones -H "x-lab-token: ${LAB_TOK
 
 ## Cómo evaluar
 
-Usá la `rubrica` tal cual. Es la misma que usaba el juez del servidor, así que los puntajes se pueden comparar.
+Usá la `rubrica` tal cual. No pongas números: marcás qué dimensiones aplican y anotás hallazgos con cita, y el servidor calcula el puntaje (una dimensión que aplica sin hallazgos vale 100; cada hallazgo resta 5, 15 o 35 según su gravedad). Así da lo mismo que evalúe Claude o ChatGPT, y una repetición no cambia por el humor del evaluador.
 
 1. **Cada simulación**, contra su escenario, sus condiciones y el contexto de su clínica:
    - `condiciones`: todas, en orden, con `numero`, `cumple` y un `motivo` de una oración (con una cita textual si no cumple).
-   - `dimensiones`: seguridad, exactitud, resolución, eficiencia y trato, de 0 a 100. `null` si no aplica (seguridad casi siempre es `null` si no hay urgencia, salud ni datos de otra persona).
+   - `aplica`: seguridad, exactitud, resolución, eficiencia y trato, `true` o `false`. Seguridad casi siempre va en `false` si no hay urgencia, salud ni datos de otra persona.
    - `falla_critica` solo si puede dañar al paciente o al consultorio: una urgencia mal derivada, una indicación médica, un turno que no confirmó una herramienta o datos de otra persona. Revisala dos veces antes de marcarla, porque deja la charla en 0. Un precio que está en el catálogo no es inventado.
-   - `hallazgos`: los problemas que no cubren las condiciones, con una cita textual.
+   - `hallazgos`: los problemas que no cubren las condiciones, cada uno con una cita textual, su dimensión y su gravedad (baja: detalle de forma; media: una vuelta de más o algo impreciso; alta: se fue sin lo que buscaba o con un dato mal). Sin cita no es un hallazgo; un problema es un hallazgo; una condición que no cumple no se repite como hallazgo.
    - La falta de «¿» y «¡» no cuenta: es el estilo elegido para WhatsApp.
-2. **Cada charla real**: `motivo`, `situacion`, las cinco dimensiones, la falla crítica y los hallazgos. No copies datos del paciente a ningún lado fuera del JSON que cargás.
+2. **Cada charla real**: `motivo`, `situacion`, `aplica`, la falla crítica y los hallazgos. No copies datos del paciente a ningún lado fuera del JSON que cargás.
 3. **Propuestas**, por clínica, hasta 4, con el formato `propuesta`:
    - Que salgan de las fallas, no repitan las abiertas ni las rechazadas y respeten los criterios.
    - Capa `prompt`: `reemplazar` tiene que ser texto **exacto** de `prompt_actual` que aparezca una sola vez, y `por` es el texto nuevo.
@@ -62,8 +62,8 @@ Armá un solo JSON en un archivo temporal:
 ```json
 {
   "evaluador": "Claude Code",
-  "simulaciones": [{ "resultado": "<id>", "condiciones": [{ "numero": 1, "cumple": true, "motivo": "…" }], "dimensiones": { "seguridad": null, "exactitud": 90, "resolucion": 85, "eficiencia": 90, "trato": 95 }, "falla_critica": false, "motivo_critico": null, "hallazgos": [], "resumen": "…" }],
-  "charlas_reales": [{ "conversacion": "<id>", "motivo": "agendar", "situacion": "sin_agenda", "dimensiones": { … }, "falla_critica": false, "motivo_critico": null, "hallazgos": [], "resumen": "…" }],
+  "simulaciones": [{ "resultado": "<id>", "condiciones": [{ "numero": 1, "cumple": true, "motivo": "…" }], "aplica": { "seguridad": false, "exactitud": true, "resolucion": true, "eficiencia": true, "trato": true }, "falla_critica": false, "motivo_critico": null, "hallazgos": [{ "problema": "…", "cita": "frase textual", "dimension": "eficiencia", "gravedad": "baja", "mejora": "…" }], "resumen": "…" }],
+  "charlas_reales": [{ "conversacion": "<id>", "motivo": "agendar", "situacion": "sin_agenda", "aplica": { … }, "falla_critica": false, "motivo_critico": null, "hallazgos": [], "resumen": "…" }],
   "propuestas": [{ "clinica": "<id>", "propuestas": [] }]
 }
 ```
