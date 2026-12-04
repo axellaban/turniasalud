@@ -14,7 +14,32 @@ export const CANCEL_NEEDS_RECEPTION =
 export const RESCHEDULE_NEEDS_RECEPTION =
   "Este cambio lo coordina recepción: creá una tarea derivacion_humana con el pedido y decile al paciente que conserva su turno hasta que recepción se lo confirme, sin explicarle el plazo de aviso.";
 
+/**
+ * crear_tarea con tipo «urgencia» o prioridad «urgente»: Sofi repetía lo que decía la herramienta («ya dejé el
+ * pedido con prioridad urgente», «la tarea urgente ya está cargada»). Solo cuándo lo contactan.
+ */
+export const URGENT_TASK_CREATED =
+  "Listo. Decile al paciente solo cuándo lo contacta el equipo (hoy, salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea.";
+export const URGENT_TASK_CREATED_CLOSED =
+  "Listo. Ahora el consultorio está cerrado: decile al paciente solo que el equipo lo contacta apenas abra (salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea. Si contó señales de alarma, repetí la indicación de guardia o 107.";
+
+/** Lo que responde crear_tarea cuando la tarea quedó creada. Puro. */
+export function taskCreatedMessage(input: { tipo: string; prioridad?: string | null; openNow: boolean }): string {
+  const urgent = input.tipo === "urgencia" || input.prioridad === "urgente";
+  if (urgent) return input.openNow ? URGENT_TASK_CREATED : URGENT_TASK_CREATED_CLOSED;
+  return input.openNow
+    ? "Tarea creada para el equipo. Avisale al paciente que lo van a contactar a la brevedad."
+    : "Tarea creada para el equipo. Ahora estamos fuera del horario de atención: avisale al paciente que lo contactan apenas abramos, y si es urgente repetí las indicaciones de urgencia.";
+}
+
 /** Textos viejos de las herramientas que ya no se usan, con el que los reemplaza. */
 export const OUTDATED_TOOL_MESSAGES: Array<[RegExp, string]> = [
   [/^No hay lugar de urgencia hoy ni mañana\.[^]*según el protocolo de urgencias\.?$/, URGENT_NO_SLOTS],
+  // Respuesta fija de casos guardados del laboratorio: le ponía a Sofi en la boca «con prioridad urgente».
+  [/^Tarea de urgencia creada para el equipo con prioridad urgente\.[^]*$/, URGENT_TASK_CREATED],
 ];
+
+/** El texto de hoy para un mensaje de herramienta viejo (o el mismo, si no está desactualizado). Puro. */
+export function withoutOutdated(message: string): string {
+  return OUTDATED_TOOL_MESSAGES.find(([re]) => re.test(message))?.[1] ?? message;
+}

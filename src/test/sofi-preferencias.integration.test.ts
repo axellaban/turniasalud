@@ -149,7 +149,8 @@ describe.runIf(url)("consultar_disponibilidad con las preferencias del paciente"
     const r = await tool({ tipo_turno_id: control, profesional_genero: "mujer" });
     expect(r.turnos).toEqual([]);
     expect(r.mensaje).toContain(`Busqué hasta el ${dm(day(60))}`);
-    expect(r.mensaje).toContain("preguntale si quiere que busque sin esa condición");
+    // Pidió una mujer: se respeta y se pregunta antes de ofrecer a otro profesional (criterio de Axel).
+    expect(r.mensaje).toContain("preguntale si le sirve con otro profesional antes de ofrecérselo");
     expect(r.aviso_preferencias).toBeUndefined();
   });
 
@@ -163,6 +164,31 @@ describe.runIf(url)("consultar_disponibilidad con las preferencias del paciente"
       expect(r.buscado).toEqual({ desde: dm(today()), hasta: dm(day(14)) });
       expect(r.seguir_buscando).toEqual({ desde: day(15), hasta: day(28) });
       expect(r.mensaje).toContain("Todavía no le digas que no hay turnos");
+    } finally {
+      await sql`delete from smile_connect_connections where clinic_id = ${clinicId}`;
+    }
+  });
+
+  it("de a dos semanas y sin lugar a la hora pedida: ofrece ya lo más cercano y deja seguir buscando", async () => {
+    // Mejora del laboratorio 32c97e63: antes seguía buscando de a dos semanas y el paciente se iba sin
+    // opciones aunque había lugar a las 17:30. Las próximas dos semanas, de 18 a 19 está todo ocupado.
+    for (let i = 0; i <= 15; i++) {
+      await sql`
+        insert into schedule_blocks (clinic_id, professional_id, starts_at, ends_at, reason)
+        values (${clinicId}, ${mininni}, ${`${day(i)}T18:00:00-03:00`}, ${`${day(i)}T19:00:00-03:00`}, 'Reunión')`;
+    }
+    await sql`
+      insert into smile_connect_connections (clinic_id, token_hash, token_hint, encrypted_token, api_key_encrypted, api_mode)
+      values (${clinicId}, 'hash-prueba-2', 'prueba', 'x', 'x', 'lectura')`;
+    try {
+      const r = (await tool({ tipo_turno_id: control, desde_hora: "18:00" }, "5491100008004")) as Result & { turnos_cercanos?: Slot[]; seguir_buscando?: unknown };
+      expect(r.turnos).toEqual([]);
+      expect(r.turnos_cercanos!.length).toBeGreaterThan(0);
+      expect(local(r.turnos_cercanos![0].inicio)).toBe("17:30");
+      expect(r.seguir_buscando).toEqual({ desde: day(15), hasta: day(28) });
+      expect(r.mensaje).toContain("ofrecé en la misma respuesta estos, que son los más cercanos");
+      expect(r.mensaje).toContain("No le preguntes antes");
+      expect(r.mensaje).toContain(`desde=${day(15)}`);
     } finally {
       await sql`delete from smile_connect_connections where clinic_id = ${clinicId}`;
     }

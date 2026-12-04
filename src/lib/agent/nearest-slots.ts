@@ -63,7 +63,14 @@ export function nearestToWindow<T>(slots: T[], startOf: (s: T) => number | null,
     .map((x) => x.s);
 }
 
-/** El texto para Sofi cuando ofrece los cercanos. */
-export function nearestMessage(asked: string): string {
-  return `No hay turnos con lo que pidió (${asked}), pero hay horarios cercanos: son los de turnos_cercanos. Decíselo y ofrecé primero el primero de la lista, que es el más cercano («A esa hora no tengo; lo más cercano es…»), con día y hora. Si no le sirven, ofrecé buscar más adelante.`;
+/**
+ * El texto para Sofi cuando ofrece los cercanos: en la misma respuesta, sin preguntar antes (mejora del
+ * laboratorio 32c97e63). Si ese horario puede aparecer más adelante, cómo seguir buscando.
+ */
+export function nearestMessage(asked: string, later: { desde: string; hasta: string } | null = null): string {
+  return `Con lo que pidió (${asked}) no hay turnos en las fechas buscadas. Decile que con esa condición no hay y ofrecé en la misma respuesta estos, que son los más cercanos (turnos_cercanos, el primero es el más cercano: «A esa hora no tengo; lo más cercano es…»), con día y hora. No le preguntes antes si quiere que busques otro horario.${
+    later
+      ? ` Si no le sirven y prefiere esperar a ese horario, buscá más adelante con desde=${later.desde} y hasta=${later.hasta}, con los mismos datos.`
+      : " Si no le sirven, ofrecé buscar más adelante."
+  }`;
 }

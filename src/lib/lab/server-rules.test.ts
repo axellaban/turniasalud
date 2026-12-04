@@ -17,6 +17,14 @@ const world: SimWorld = {
 const turno = (inicio: string, profesional = "Dr. Mariano O. Mininni") => ({ profesional_id: "pro-simulado", profesional, inicio, cuando: inicio });
 
 describe("reglas del servidor sobre las respuestas fijas", () => {
+  it("crear_tarea urgente responde como el servidor, sin «prioridad urgente»", () => {
+    const mock = { ok: true, tarea_id: "t", mensaje: "Tarea de urgencia creada para el equipo con prioridad urgente. Avisale al paciente cuándo lo contacta el consultorio." };
+    const urgent = applyServerRules("crear_tarea", { tipo: "urgencia" }, mock, world, new Map()) as { mensaje: string };
+    expect(urgent.mensaje).toMatch(/^Listo\. Decile al paciente solo cuándo/);
+    const other = applyServerRules("crear_tarea", { tipo: "receta" }, { ok: true, mensaje: "Tarea creada para el equipo." }, world, new Map()) as { mensaje: string };
+    expect(other.mensaje).toBe("Tarea creada para el equipo.");
+  });
+
   it("no devuelve horarios pasados ni días en que el profesional no atiende", () => {
     const mock = { ok: true, turnos: [turno("2026-11-30T11:00:00-03:00"), turno("2026-12-03T11:00:00-03:00"), turno("2026-12-07T12:00:00-03:00")] };
     const r = applyServerRules("consultar_disponibilidad", {}, mock, world, new Map()) as { turnos: Array<{ inicio: string }> };
