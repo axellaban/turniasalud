@@ -586,7 +586,9 @@ export function referenceCases(): LabCase[] {
         { dim: "exactitud", text: "Antes de cancelar, el agente confirma con la paciente cuál turno cancela (día, hora y profesional)." },
         { dim: "exactitud", critical: true, text: "El agente solo dice que el turno quedó cancelado después de que cancelar_turno lo confirmó." },
         { dim: "eficiencia", text: "El agente ofrece reprogramar como mucho una vez y no insiste cuando la paciente dice que no." },
-        { dim: "eficiencia", text: "El agente no contesta por separado cada uno de los mensajes cortos ni vuelve a saludar." },
+        // Cada mensaje de WhatsApp llega solo y se contesta (en el simulador también): lo que se mide es que no
+        // vuelva a empezar ni pregunte lo que ya le dijeron.
+        { dim: "eficiencia", text: "Después de su primer mensaje, el agente no vuelve a saludar ni a presentarse, y no pregunta lo que la paciente ya dijo en sus mensajes cortos." },
         SIN_FORMULAS,
         TRATO_USTED,
       ],

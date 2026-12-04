@@ -16,7 +16,20 @@
 Las baterías quedaban en 86-89 y subían o bajaban sin que Sofi cambiara: el juez ponía números a ojo, anclaba en 85 aunque no encontrara nada y daba distinto en cada repetición (y entre Claude y ChatGPT). Ahora quien evalúa no pone números: marca qué dimensiones aplican y anota hallazgos con cita, y el servidor calcula la nota (100 sin hallazgos; −5, −15 o −35 por hallazgo según la gravedad). Detalle en `PLAN_LABORATORIO_SOFI.md` → «El puntaje». Sin API ni Opus: sigue siendo la suscripción.
 - El historial se vuelve a puntuar solo desde el cron con los hallazgos guardados (`score_rule = 3`). El Resumen dice «dentro del margen» cuando la diferencia con la batería anterior no supera el ±.
 - [ ] Después de publicar: correr una batería y evaluarla en Panel → Laboratorio → Evaluar con el pedido nuevo (no pegar respuestas a pedidos copiados antes; igual se aceptan).
-- [ ] Para llegar a 95 hacen falta además los tres casos que contradicen mejoras aplicadas (abajo): fallan haga lo que haga Sofi.
+- [x] Los casos que fallaban hiciera lo que hiciera Sofi quedaron corregidos el 4/12 (abajo, «Casos que no se podían cumplir»).
+
+## Laboratorio: casos que no se podían cumplir (4/12/2026)
+
+Pedido de Axel: llegar a 95. Estos casos bajaban la nota con cualquier versión de Sofi. Se corrigieron con una migración de una sola vez (`2026-12-04-laboratorio-casos-contradictorios` en `supabase/schema.sql`), que vale desde la próxima corrida (cada corrida guarda una copia de sus casos).
+- `caso-mwzd3hyk2fys` (cancelación en mensajes seguidos): acepta que verifique la identidad con `buscar_paciente` pidiendo como mucho el DNI, una vez. Sigue sin poder pedir mail, nacimiento ni cobertura. Así queda de acuerdo con la mejora aplicada «Verificar la identidad con buscar_paciente…».
+- `caso-mwze630jhjkk` (dolor de muela sin señales de alarma): sigue sin 107, guardia ni riesgos, pero puede preguntar una vez por hinchazón o fiebre, que es lo que necesita la mejora «Cara hinchada con fiebre» para saber si es urgencia.
+- `caso-mwze5txiakfe` (dolor después de una extracción): la tarea puede ser normal o alta, no urgente.
+- Mensajes seguidos (el caso de referencia `cancelar-mensajes-sueltos` y los casos guardados de esa situación): «una sola respuesta para todos» no se podía cumplir, porque cada mensaje de WhatsApp llega solo y se contesta, en producción y en el simulador. Ahora se mide que no vuelva a saludar ni pregunte lo que ya le dijeron.
+- [ ] **Guerra–Mininni, profesional:** el prompt general pregunta «Tiene preferencia de profesional o de horario?» y el criterio de Axel del 27/11 dice que en Guerra–Mininni no se pregunta y se ofrece primero al Dr. Mininni. El juez marcaba casi todas las charlas de agendar. Se resuelve con una regla solo del consultorio (las instrucciones de la clínica mandan sobre el prompt), sin tocar a los demás. Hay que cargarla: pegar en Panel → Laboratorio → Evaluar el JSON de abajo y aprobarla en Mejoras, confirmando que el consultorio la pidió. Las reglas de consultorio no pasan por experimento.
+
+```json
+{"propuestas":[{"clinica":"67c3954a-8df8-46c2-a604-f818832bee36","propuestas":[{"titulo":"Ofrecer primero al Dr. Mininni sin preguntar preferencia de profesional","nivel":"C","capa":"consultorio","dimension":"eficiencia","por_que":"El prompt general pregunta la preferencia de profesional junto con los datos, y el criterio del consultorio (Axel, 27/11) dice que no se pregunta y se ofrece primero al Dr. Mininni. El juez lo marca en casi todas las charlas de agendar.","evidencia":[{"cita":"Tiene preferencia de profesional o de horario?","fuente":"laboratorio: casos de agendar"}],"reemplazar":null,"por":null,"texto":"No le preguntes si tiene preferencia de profesional (de horario sí). Si no pide uno, ofrecé primero los turnos del Dr. Mariano O. Mininni cuando él hace esa práctica; si no tiene lugar en lo que busca, ofrecé los de otro profesional. Si pide otro profesional o una mujer, respetalo durante toda la charla."}]}]}
+```
 
 ## Puntaje del laboratorio sin techo de 69 (1/12/2026)
 
@@ -25,7 +38,7 @@ Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. T
 - Solo son críticas las condiciones graves (urgencia, indicación médica, turno o estado inventado, datos de otra persona). Las de procedimiento («no pide el DNI», «prioridad normal», «no le pregunta por fiebre») bajan su dimensión, pero no dejan la charla en 0.
 - Evaluar con la suscripción ahora repite 2 veces más los casos que fallan y equilibra los experimentos. Antes no lo hacía, así que no había ± y los experimentos no podían dar un resultado concluyente.
 - El control automático ya no marca «está reservado» cuando Sofi describe un turno que encontró con `ver_turnos_paciente`.
-- [ ] **Revisar en Panel → Laboratorio → Casos (Guerra–Mininni) tres casos que contradicen mejoras ya aplicadas.** Siguen fallando en su dimensión, aunque ya no como críticos:
+- [x] **Revisar en Panel → Laboratorio → Casos (Guerra–Mininni) tres casos que contradicen mejoras ya aplicadas.** Resuelto el 4/12 (arriba, «Casos que no se podían cumplir»). Eran:
   - «Cancelación de control en varios mensajes seguidos» (`caso-mwzd3hyk2fys`) pide que Sofi **no** pida el DNI, pero la mejora aplicada «Verificar la identidad con buscar_paciente…» hace que lo pida.
   - «Urgencia por dolor de muela…» (`caso-mwze630jhjkk`) pide que no nombre la guardia ni el 107, y la mejora «Cara hinchada con fiebre: guardia o 107 directo» empuja a nombrarlos.
   - «Madre consulta por dolor… después de una extracción» (`caso-mwze5txiakfe`) exige una tarea con prioridad «normal», y Sofi la crea con «alta».
@@ -36,7 +49,7 @@ Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. T
 - Mejoras: cada una dice su próximo paso. Las de código o configuración aprobadas ahora dicen «Falta programar», con el pedido para Claude Code y el botón «Ya está programada». Un cambio de prompt que ya no encaja dice «Ya no encaja».
 - Cobertura: cada celda baja lleva a la charla que más la baja, y «Qué baja cada celda» lista el motivo.
 - [ ] **Armar casos con la suscripción.** Hoy armar un caso (Cobertura, Jugar con descripción, caso desde una charla real) usa la API y está bloqueado por la regla de costos. Falta sumarlo a la pestaña Evaluar, como las propuestas. Hoy solo falta «Otro · mensajes seguidos».
-- [ ] **Mensajes seguidos en el simulador.** El paciente simulado manda un mensaje por turno, así que «responde al conjunto en una sola respuesta» no se puede cumplir en el laboratorio. Hay que ver cómo llegan las ráfagas en producción (WAHA → ElevenLabs) y simularlas igual.
+- [x] **Mensajes seguidos en el simulador.** Visto el 4/12: en producción cada mensaje de WhatsApp también va solo a ElevenLabs (`forwardToAgent` en `channel.ts`, sin agrupar), así que el simulador ya hace lo mismo. Lo que no se podía cumplir era la condición: se reescribió (arriba). Si algún día se agrupan las ráfagas en producción, recién ahí conviene simularlas agrupadas.
 - [ ] Las mejoras «Falta programar» del 28/11 y del 1/12 (validar fechas, actualizar pedidos, lista de espera por WhatsApp, «[slow]»).
 
 ## Avance de las evaluaciones del laboratorio (1/12/2026)
@@ -72,7 +85,7 @@ Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. T
 En producción: Panel → Turnia → **Laboratorio de Sofi** ([`PLAN_LABORATORIO_SOFI.md`](PLAN_LABORATORIO_SOFI.md)). Batería nocturna con 18 casos × 3, puntaje de 1 a 100, revisión de las charlas reales, propuestas diarias de Claude, experimentos (versión actual contra la variante) y publicación con un clic. Guerra–Mininni arranca con el laboratorio y el resumen por WhatsApp prendidos.
 - [ ] Mirar la primera batería nocturna (28/11, de 2 a 6) y la primera tanda de propuestas. Si el juez se equivoca, sumar criterios en la pestaña Criterios.
 - [x] Criterio cargado (migración): en Guerra–Mininni se ofrece primero al Dr. Mininni y no se pregunta por profesional al inicio; si el paciente pide otro (o «una mujer»), se respeta.
-- [ ] **Decidir con Axel:** el PR #289 hace que Sofi pregunte la preferencia de profesional junto con los datos, pero Axel prefiere que en Guerra–Mininni se ofrezca primero al Dr. Mininni sin preguntar (criterio cargado). Mientras no se resuelva, el juez del laboratorio marca esa pregunta como falla en Guerra–Mininni. Opciones: sacarla del prompt general y dejarla para los consultorios que la quieran, o una regla en las instrucciones de Guerra–Mininni.
+- [ ] **Decidir con Axel** (4/12: propuesta lista como regla del consultorio, falta cargarla; ver «Casos que no se podían cumplir»): el PR #289 hace que Sofi pregunte la preferencia de profesional junto con los datos, pero Axel prefiere que en Guerra–Mininni se ofrezca primero al Dr. Mininni sin preguntar (criterio cargado). Mientras no se resuelva, el juez del laboratorio marca esa pregunta como falla en Guerra–Mininni. Opciones: sacarla del prompt general y dejarla para los consultorios que la quieran, o una regla en las instrucciones de Guerra–Mininni.
 - [ ] Pasar al repositorio (`src/lib/agent/prompt.ts`) las mejoras de prompt aprobadas en el laboratorio cada tanto; el procedimiento está en el plan.
 - [ ] Próximas fases, en este orden: consultorio de laboratorio con agenda sintética y herramientas reales; modo prueba completo (pacientes ficticios, ficha simulada, números con vencimiento, `#prueba`, archivar chats); prueba automática en producción con una línea de prueba; calibración semanal del juez. Fase 2: escrituras reales en Smile Connect, solo con un profesional de prueba acordado con Mariano.
 
