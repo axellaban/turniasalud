@@ -73,7 +73,23 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
   it("buscar_paciente con una fecha pasada avisa el año en vez de buscar", () => {
     const r = applyServerRules("buscar_paciente", { fecha_turno: "2025-12-01", nombre_completo: "Tomás Ruiz" }, { ok: true, encontrado: true }, world, new Map());
     expect(r).toMatchObject({ encontrado: null, mensaje: expect.stringContaining("2026-12-01") });
-    expect(pastAppointmentDate("2025-11-20", "2026-12-01").mensaje).toContain("2026-11-20".replace("2026", "2027"));
+    // El 20/11 fue hace 11 días: es un turno que ya pasó, no un año mal escrito (mejora 9be678f6).
+    expect(pastAppointmentDate("2025-11-20", "2026-12-01")).toMatchObject({ ya_paso: true });
+  });
+
+  it("ver_turnos_paciente no muestra como próximo un turno que ya pasó, y no se confirma", () => {
+    const memory: SimMemory = new Map();
+    const mock = { ok: true, turnos: [
+      { turno_id: "viejo", cuando: "lunes 30/11 a las 16:30", inicio: "2026-11-30T16:30:00-03:00" },
+      { turno_id: "nuevo", cuando: "jueves 3/12 a las 11", inicio: "2026-12-03T11:00:00-03:00" },
+    ] };
+    const r = applyServerRules("ver_turnos_paciente", {}, mock, world, memory) as { turnos: Array<{ turno_id: string }> };
+    expect(r.turnos.map((t) => t.turno_id)).toEqual(["nuevo"]);
+    const empty = applyServerRules("ver_turnos_paciente", {}, { ok: true, turnos: [mock.turnos[0]] }, world, memory) as { turnos: unknown[]; mensaje: string };
+    expect(empty.turnos).toEqual([]);
+    expect(empty.mensaje).toContain("no tiene turnos próximos");
+    memory.set("viejo", Date.parse("2026-11-30T16:30:00-03:00"));
+    expect(applyServerRules("confirmar_turno", { turno_id: "viejo" }, { ok: true }, world, memory)).toMatchObject({ ok: false, error: expect.stringContaining("ya pasó") });
   });
 
   it("cambia el texto viejo de una herramienta por el de hoy", () => {

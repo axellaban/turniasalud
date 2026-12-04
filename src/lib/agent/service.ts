@@ -7,7 +7,7 @@ import { computeSlots, expandBlocks, isOpenAt, isSlotFree, type BusyInterval, ty
 import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, checkCoverage, coverageKey, durationPhrase, firstSlotOfDayBlocked, isParticular, parseTerms, professionalDoes, receptionOnlyTerm, schedulesForTypes } from "../booking-rules";
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
-import { pastAppointmentDate } from "./past-date";
+import { PAST_APPOINTMENT, pastAppointmentDate } from "./past-date";
 import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_NO_SLOTS, taskCreatedMessage } from "./tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow, windowReachable } from "./nearest-slots";
 import { normalizePhone } from "../phone";
@@ -1529,7 +1529,7 @@ function assertNotOver(appt: Appointment) {
 export async function confirmAppointment(ctx: ToolContext, input: { turno_id: string }) {
   const clinic = await getClinic(ctx.clinicId);
   const { patient, appt } = await getOwnAppointment(ctx, input.turno_id);
-  if (new Date(appt.starts_at).getTime() < Date.now()) throw new ToolError("Ese turno ya pasó.");
+  if (new Date(appt.starts_at).getTime() < Date.now()) throw new ToolError(PAST_APPOINTMENT);
   await sql`update appointments set status = 'confirmado', confirmed_at = coalesce(confirmed_at, now()) where id = ${appt.id}`;
   await notifyN8n("turno.confirmado", { clinic_id: clinic.id, appointment: appt, patient });
   return {

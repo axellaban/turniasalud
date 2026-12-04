@@ -15,7 +15,7 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
 - [x] **32c97e63-682b-48d3-94a1-81c60e1064f5 · Que consultar_disponibilidad devuelva lo más cercano cuando el filtro no da nada.**
   - Si el filtro de franja u hora no devuelve turnos, buscar sin el filtro y devolver los 2 o 3 horarios más cercanos al pedido, con «Decile que con esa condición no hay y ofrecé en la misma respuesta estos, que son los más cercanos».
   - Sacar la instrucción de preguntar antes de ofrecer. Ya existe `src/lib/agent/nearest-slots.ts`: revisar qué hace.
-- [ ] **9be678f6-8be7-4790-ba6d-203c66862d53 · Que buscar_paciente distinga un turno ya pasado de un año mal escrito.**
+- [x] **9be678f6-8be7-4790-ba6d-203c66862d53 · Que buscar_paciente distinga un turno ya pasado de un año mal escrito.**
   - Si `fecha_turno` es del año en curso y cae en los últimos 30 días: «ese turno ya pasó: decíselo y ofrecé uno nuevo». Sugerir otro año solo si el año de la fecha es anterior al actual.
   - `ver_turnos_paciente` no debe listar como próximos los turnos anteriores a ahora, o los marca con `pasado: true`.
   - Hacer lo mismo en el laboratorio (`pastAppointmentDate` en `src/lib/lab/server-rules.ts`).
