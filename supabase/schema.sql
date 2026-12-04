@@ -2709,3 +2709,23 @@ begin
     insert into data_migrations (name) values ('2026-12-04-laboratorio-casos-contradictorios');
   end if;
 end $$;
+
+-- Laboratorio (04/12/2026), pedido de Axel: la regla de Guerra–Mininni sobre el profesional queda como
+-- sugerencia en Mejoras (pendiente). No se aplica sola: el equipo la aprueba a mano, confirmando que el
+-- consultorio la pidió, y recién ahí se suma a las instrucciones del consultorio. Una sola vez.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-12-04-laboratorio-propuesta-profesional-mininni') then
+    insert into lab_proposals (clinic_id, level, layer, dimension, title, why, evidence, change)
+    select c.id, 'C', 'consultorio', 'eficiencia',
+      'Ofrecer primero al Dr. Mininni sin preguntar preferencia de profesional',
+      'El prompt general pregunta la preferencia de profesional junto con los datos, y el criterio del consultorio (Axel, 27/11) dice que no se pregunta y se ofrece primero al Dr. Mininni. El juez lo marca en casi todas las charlas de agendar.',
+      '[{"cita": "Tiene preferencia de profesional o de horario?", "fuente": "laboratorio: casos de agendar"}]'::jsonb,
+      jsonb_build_object('text', 'No le preguntes si tiene preferencia de profesional (de horario sí). Si no pide uno, ofrecé primero los turnos del Dr. Mariano O. Mininni cuando él hace esa práctica; si no tiene lugar en lo que busca, ofrecé los de otro profesional. Si pide otro profesional o una mujer, respetalo durante toda la charla.')
+    from clinics c
+    where c.id = '67c3954a-8df8-46c2-a604-f818832bee36'
+      and not exists (select 1 from lab_proposals p where p.clinic_id = c.id
+                       and lower(p.title) = lower('Ofrecer primero al Dr. Mininni sin preguntar preferencia de profesional'));
+    insert into data_migrations (name) values ('2026-12-04-laboratorio-propuesta-profesional-mininni');
+  end if;
+end $$;
