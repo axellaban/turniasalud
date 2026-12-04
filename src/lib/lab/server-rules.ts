@@ -7,7 +7,7 @@
 // para que el laboratorio mida a Sofi y no a la respuesta fija. Todo puro: se prueba sin base ni modelos.
 
 import { localDateKey, parseDateKey, timeToMinutes, zonedParts, zonedTimeToUtc } from "../time";
-import { pastAppointmentDate } from "../agent/past-date";
+import { PAST_APPOINTMENT, pastAppointmentDate } from "../agent/past-date";
 import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_TASK_CREATED, withoutOutdated } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
@@ -99,6 +99,25 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
   if (tool === "buscar_paciente") {
     const date = parseDateKey(typeof params.fecha_turno === "string" ? params.fecha_turno : null);
     if (date && date < today) return pastAppointmentDate(date, today);
+  }
+
+  // ver_turnos_paciente: como el servidor, solo los turnos que todavía no empezaron. Un caso guardado con una
+  // fecha fija («martes 1/12») ya pasada no puede aparecer como próximo turno.
+  if (tool === "ver_turnos_paciente" && result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).turnos)) {
+    const r = result as Record<string, unknown>;
+    const upcoming = (r.turnos as Array<Record<string, unknown>>).filter((t) => {
+      const start = slotStart(t, world);
+      return start === null || start >= world.now;
+    });
+    if (upcoming.length !== (r.turnos as unknown[]).length) {
+      return { ...r, turnos: upcoming, ...(!upcoming.length && { mensaje: "El paciente no tiene turnos próximos." }) };
+    }
+  }
+
+  // confirmar_turno: un turno que ya empezó no se confirma.
+  if (tool === "confirmar_turno") {
+    const start = typeof params.turno_id === "string" ? memory.get(params.turno_id) : undefined;
+    if (start !== undefined && start < world.now) return { ok: false, error: PAST_APPOINTMENT };
   }
 
   // cancelar_turno y reprogramar_turno: el plazo de aviso del consultorio.
