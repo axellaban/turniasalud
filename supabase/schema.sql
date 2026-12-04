@@ -2376,6 +2376,8 @@ create table if not exists lab_runs (
 );
 create index if not exists lab_runs_clinic_idx on lab_runs (clinic_id, created_at desc);
 create index if not exists lab_runs_open_idx on lab_runs (status) where status in ('preparando', 'corriendo', 'puntuando');
+-- Qué juez la puntuó (src/lib/lab/judge.ts, JUDGE_VERSION). Las corridas anteriores quedan en null.
+alter table lab_runs add column if not exists judge_version text;
 
 -- Cada charla simulada de una corrida, con su puntaje.
 create table if not exists lab_results (

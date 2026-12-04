@@ -44,7 +44,7 @@ export type Overview = {
   latest: LabRun | null;
   previous: LabRun | null;
   running: LabRun | null;
-  history: Array<Pick<LabRun, "id" | "score" | "spread" | "prompt_hash" | "finished_at" | "critical_count">>;
+  history: Array<Pick<LabRun, "id" | "score" | "spread" | "prompt_hash" | "finished_at" | "critical_count" | "judge_version">>;
   real: RunAggregate & { count: number };
   tests: RunAggregate & { count: number };
   pending: number;

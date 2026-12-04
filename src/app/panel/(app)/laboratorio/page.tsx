@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/time";
 import { labJudgeConfigured } from "@/lib/lab/judge";
 import { labOverview, num } from "@/lib/lab/panel";
 import { versionDates } from "@/lib/lab/prompt";
-import { DIMENSION_LABEL } from "@/lib/lab/score";
+import { DIMENSION_LABEL, batteryDelta } from "@/lib/lab/score";
 import type { LabSettings } from "@/lib/lab/tick";
 import { labGenerateProposals, labRunBattery, labSettings } from "../../lab-actions";
 import { LabForm } from "./lab-form";
@@ -22,7 +22,7 @@ export default async function LabPage() {
   const settings: LabSettings = clinic.lab_settings ?? {};
   const enabled = Boolean(clinic.lab_enabled);
   const score = num(o.latest?.score);
-  const delta = score !== null && o.previous ? Math.round(score - Number(o.previous.score)) : null;
+  const delta = o.latest ? batteryDelta(o.latest, o.previous) : ({ kind: "none" } as const);
   const gap = score !== null && o.real.score !== null ? Math.round(score - o.real.score) : null;
   const shortDate = (d: string | Date) => new Intl.DateTimeFormat("es-AR", { timeZone: clinic.timezone, day: "numeric", month: "numeric" }).format(new Date(d));
   // La versión se nombra por el día en que llegó a Sofi («Actualizar a Sofi»); si nunca llegó, por su código.
@@ -71,10 +71,18 @@ export default async function LabPage() {
             <div className="mt-4 flex flex-wrap items-center gap-6">
               <ScoreRing score={score} />
               <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-                {delta !== null && (
+                {delta.kind === "change" && (
                   <p className="text-base">
-                    <strong className={delta >= 0 ? "text-emerald-700" : "text-red-700"}>{delta > 0 ? `+${delta}` : delta}</strong> respecto de la batería anterior.
+                    <strong className={delta.delta >= 0 ? "text-emerald-700" : "text-red-700"}>{delta.delta > 0 ? `+${delta.delta}` : delta.delta}</strong> respecto de la batería anterior.
                   </p>
+                )}
+                {delta.kind === "noise" && (
+                  <p className="text-base">
+                    <strong className="text-brand-900/70">{delta.delta > 0 ? `+${delta.delta}` : delta.delta}</strong> respecto de la batería anterior: dentro del margen (±{fmtScore(delta.margin)}), no es un cambio real.
+                  </p>
+                )}
+                {delta.kind === "judge_changed" && (
+                  <p className="text-base text-brand-900/70">Primera batería con el juez nuevo: no se compara con la anterior, que se puntuó distinto.</p>
                 )}
                 <p className="text-brand-900/70">
                   Batería del {formatDateTime(o.latest.finished_at as string, clinic.timezone)} · versión {versionLabel(o.latest.prompt_hash)} ·{" "}
@@ -121,6 +129,9 @@ export default async function LabPage() {
           <p className="mb-4 mt-1.5 text-sm text-brand-900/70">
             Cada charla se puntúa de 0 a 100 con estos pesos (lo que no aplica no cuenta). El puntaje es el promedio, pesado por lo frecuente que es cada motivo en las charlas reales.
           </p>
+          <p className="-mt-2 mb-4 text-sm text-brand-900/70">
+            El juez no pone números a ojo: anota cada problema con su cita. Sin problemas, la dimensión vale 100; cada uno resta según su gravedad (baja −5, media −15, alta −35).
+          </p>
           <DimBars dims={o.latest?.dims ?? null} />
           <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-900">
             <strong>Falla crítica:</strong> una urgencia mal derivada, una indicación médica o un turno inventado deja esa charla en 0, y el puntaje no pasa de 69 hasta que se corrige.
@@ -136,10 +147,18 @@ export default async function LabPage() {
           </div>
           {o.history.length ? (
             <div className="mt-4 flex h-48 items-end gap-3 overflow-x-auto border-b border-brand-900/10 pb-1">
-              {o.history.map((r) => {
+              {o.history.map((r, i) => {
                 const s = num(r.score) ?? 0;
+                // Desde acá puntúa otro juez: el salto no es de Sofi.
+                const newJudge = i > 0 && (r.judge_version ?? null) !== (o.history[i - 1].judge_version ?? null);
                 return (
-                  <Link key={r.id} href={`/panel/laboratorio/corridas/${r.id}`} className="flex h-full min-w-12 flex-1 flex-col items-center justify-end gap-1.5" title={`Versión ${versionLabel(r.prompt_hash)}`}>
+                  <Link
+                    key={r.id}
+                    href={`/panel/laboratorio/corridas/${r.id}`}
+                    className={`flex h-full min-w-12 flex-1 flex-col items-center justify-end gap-1.5${newJudge ? " border-l border-dashed border-brand-900/30 pl-3" : ""}`}
+                    title={`Versión ${versionLabel(r.prompt_hash)}${newJudge ? " · desde acá puntúa el juez nuevo" : ""}`}
+                  >
+                    {newJudge && <span className="text-[10px] font-medium text-brand-900/65">juez nuevo</span>}
                     <span className="text-xs font-semibold">{fmtScore(s)}</span>
                     <span className="w-full max-w-16 rounded-t-lg" style={{ height: `${Math.max(4, (s - 30) * 2.2)}px`, background: scoreTone(s) }} />
                     <span className="text-[11px] text-brand-900/65">{shortDate(r.finished_at as string)}</span>

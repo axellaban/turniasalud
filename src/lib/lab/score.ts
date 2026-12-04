@@ -29,6 +29,41 @@ export const DIMENSION_HELP: Record<Dimension, string> = {
 /** Techo del puntaje de una corrida con alguna falla crítica. */
 export const CRITICAL_CAP = 69;
 
+export type Severity = "alta" | "media" | "baja";
+
+/** Cuánto le resta cada hallazgo del juez a su dimensión. */
+export const FINDING_PENALTY: Record<Severity, number> = { alta: 35, media: 15, baja: 5 };
+
+/**
+ * La nota del juez en cada dimensión sale de sus hallazgos, no de un número puesto a ojo (un juez sin
+ * escala ancla en 85 aunque la charla esté bien, y ese número cambia de una vuelta a otra). Una dimensión
+ * que aplica y no tiene hallazgos vale 100; cada hallazgo resta según su gravedad. Una dimensión con un
+ * hallazgo aplica aunque el juez la haya marcado como que no. Puro.
+ */
+export function judgeDims(applies: Partial<Record<Dimension, boolean>>, findings: Array<{ dimension: Dimension; gravedad: Severity }>): Dims {
+  const dims: Dims = {};
+  for (const d of DIMENSIONS) {
+    const mine = findings.filter((f) => f.dimension === d);
+    dims[d] = applies[d] || mine.length ? Math.max(0, 100 - mine.reduce((acc, f) => acc + FINDING_PENALTY[f.gravedad], 0)) : null;
+  }
+  return dims;
+}
+
+/**
+ * Si la diferencia entre dos baterías es un cambio real: tienen que estar puntuadas por el mismo juez y
+ * la diferencia tiene que superar el ± de las dos. Puro.
+ */
+export function batteryDelta(
+  latest: { score: number | string | null; spread: number | string | null; judge_version?: string | null },
+  previous: { score: number | string | null; spread: number | string | null; judge_version?: string | null } | null,
+): { kind: "none" } | { kind: "judge_changed" } | { kind: "noise" | "change"; delta: number; margin: number } {
+  if (!previous || latest.score === null || previous.score === null) return { kind: "none" };
+  if ((latest.judge_version ?? null) !== (previous.judge_version ?? null)) return { kind: "judge_changed" };
+  const delta = Math.round(Number(latest.score) - Number(previous.score));
+  const margin = Math.max(Number(latest.spread ?? 0), Number(previous.spread ?? 0));
+  return { kind: Math.abs(delta) <= margin ? "noise" : "change", delta, margin: round(margin) };
+}
+
 export type Verdict = { dim: Dimension; pass: boolean; critical?: boolean; text: string; reason?: string };
 export type Dims = Partial<Record<Dimension, number | null>>;
 export type ConversationScore = { score: number | null; dims: Record<Dimension, number | null>; critical: boolean };

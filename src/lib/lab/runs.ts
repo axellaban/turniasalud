@@ -4,7 +4,7 @@ import { buildDynamicVariables, getClinic } from "../clinic";
 import { elevenlabs } from "../elevenlabs";
 import type { Clinic } from "../types";
 import { referenceCases, resolveCondition, type Condition, type HistoryLine, type Intent, type LabCase, type Mock, type Situation } from "./cases";
-import { judgeSimulation, labJudgeConfigured, type LabFinding } from "./judge";
+import { JUDGE_VERSION, judgeSimulation, labJudgeConfigured, type LabFinding } from "./judge";
 import { applyPatches, effectivePrompt, promptHash } from "./prompt";
 import { aggregateRun, automaticChecks, caseWeights, conversationScore, type Dims, type ScoredResult, type Verdict } from "./score";
 import { normalizeTranscript, transcriptText, type LabLine } from "./transcript";
@@ -58,6 +58,8 @@ export type LabRun = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  /** Qué juez la puntuó (JUDGE_VERSION); null en las corridas anteriores a que se guardara. */
+  judge_version: string | null;
 };
 
 export type LabResult = {
@@ -199,6 +201,7 @@ export async function startRun(input: StartRunInput): Promise<string> {
       repeat_count: repeat,
       cases: json(cases),
       created_by: input.createdBy ?? null,
+      judge_version: JUDGE_VERSION,
     })} returning id`;
   try {
     await launch(run.id, input.clinic, cases, vars, prompt, repeat);

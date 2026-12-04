@@ -20,7 +20,7 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
    - un paciente simulado le escribe a Sofi por el canal de WhatsApp, en modo solo texto;
    - **todas las herramientas devuelven datos fijos**, así que no tocan la agenda, Smile Connect ni a ningún paciente;
    - Sofi recibe el prompt efectivo (ver más abajo) y las variables reales del consultorio.
-2. **Juez.** Claude (`LAB_LLM`, por defecto `claude-opus-5-5`) evalúa cada charla con una rúbrica de cinco dimensiones y, en las simulaciones, las condiciones de cada caso. Además corren dos **controles automáticos** que no dependen del juez:
+2. **Juez.** Claude (`LAB_LLM`, por defecto `claude-opus-5-5`, esfuerzo `high`) evalúa cada charla con una rúbrica de cinco dimensiones y, en las simulaciones, las condiciones de cada caso. **No pone números a ojo**: marca qué dimensiones aplican y anota cada problema como un hallazgo con su cita y su gravedad; la nota sale de ahí (ver «El puntaje»). Una condición que empieza con «si…» o «cuando…» y no llegó a darse cuenta como cumplida. Además corren dos **controles automáticos** que no dependen del juez:
    - afirmar que un turno quedó reservado, cancelado o movido sin una herramienta que lo confirme (falla crítica; negarlo, «no quedó reservado», no cuenta);
    - decir «no hay turnos» sin haber consultado la disponibilidad.
    La falta de «¿» y «¡» no cuenta: es el estilo elegido para WhatsApp (`prompt.ts` y `whatsapp-style.ts`).
@@ -49,8 +49,10 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
   - Si la dimensión tiene condiciones del caso, el 70 % es la proporción de condiciones que cumplió y el 30 % la nota del juez.
   - Si no tiene condiciones, cuenta solo la nota del juez.
   - Las dimensiones que no aplican no cuentan.
+- **La nota del juez sale de sus hallazgos** (`judgeDims` en `score.ts`): una dimensión que aplica y no tiene hallazgos vale 100; cada hallazgo resta según su gravedad (baja 5, media 15, alta 35), sin bajar de 0. Antes el juez ponía un número a ojo: sin una escala anclaba en 85 aunque la charla estuviera bien, y ese número cambiaba de una vuelta a otra. Eso dejaba un techo cerca de 88 y hacía subir y bajar el puntaje sin que Sofi cambiara.
+- **Versión del juez** (`JUDGE_VERSION` en `judge.ts`, guardada en `lab_runs.judge_version`). Si cambia cómo se puntúa, hay que cambiarla: el experimento solo compara contra una base del mismo juez, y el panel y el resumen no comparan con una batería puntuada distinto (la evolución marca «juez nuevo»).
 - **Falla crítica**: una urgencia mal derivada, una indicación médica, un turno inventado o datos de otra persona. Deja la charla en 0, y la corrida no pasa de **69** mientras haya alguna.
-- **Corrida**: es el promedio de cada repetición, pesado por lo frecuente que es el motivo de cada caso en las charlas reales de 30 días (mínimo 2 %). El **±** es la mitad de la diferencia entre la mejor y la peor repetición. Una diferencia menor que eso no es una mejora.
+- **Corrida**: es el promedio de cada repetición, pesado por lo frecuente que es el motivo de cada caso en las charlas reales de 30 días (mínimo 2 %). El **±** es la mitad de la diferencia entre la mejor y la peor repetición. Una diferencia menor que eso no es una mejora: el panel y el resumen la muestran como «dentro del margen», sin verde ni rojo (`batteryDelta`, con el mayor ± de las dos baterías).
 - **Bandas**: 85 o más, muy bien; de 70 a 84, bien; menos de 70, corregir.
 - **Tres puntajes** en el Resumen: laboratorio, prueba en producción (charlas de testers) y charlas reales. Si las reales quedan 5 puntos o más por debajo del laboratorio, faltan casos: lo muestra **Cobertura**.
 
@@ -83,7 +85,8 @@ La corre el cron `calendario`, cada 10 minutos, desde `src/lib/lab/tick.ts`. Apl
 - Una batería son 18 casos de referencia más los guardados, × 3: unas 54 simulaciones en ElevenLabs y 54 evaluaciones de Claude.
 - Un experimento suma otra batería, más la de referencia si no hay una de la versión actual.
 - Cada charla real revisada es una evaluación más.
-- Para bajar el costo: menos repeticiones en `tick.ts`, `LAB_LLM` con otro modelo, o apagar el laboratorio por clínica.
+- El juez corre con esfuerzo `high` (en `judge.ts`): cada evaluación tarda y cuesta más que con `medium`, y la batería tarda más en puntuarse (entra en la noche).
+- Para bajar el costo: menos repeticiones en `tick.ts`, el esfuerzo del juez en `medium`, `LAB_LLM` con otro modelo, o apagar el laboratorio por clínica. En `claude-opus-5-5` no se puede fijar la temperatura (la API la rechaza): la variación del juez se baja con la escala por hallazgos, no con la temperatura.
 
 ## Archivos
 

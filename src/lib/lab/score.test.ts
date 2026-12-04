@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DIMENSIONS, INTENTS, SITUATIONS, VALID_CELLS, isValidCell, referenceCases, resolveCondition } from "./cases";
-import { aggregateRun, automaticChecks, band, caseWeights, compareRuns, conversationScore, questionsWithoutOpening, type ScoredResult } from "./score";
+import { aggregateRun, automaticChecks, band, batteryDelta, caseWeights, compareRuns, conversationScore, judgeDims, questionsWithoutOpening, type ScoredResult } from "./score";
 import { normalizeTranscript, transcriptText, type LabLine } from "./transcript";
 import { applyPatches, patchProblem, promptHash } from "./prompt";
 
@@ -40,6 +40,56 @@ describe("puntaje de una charla", () => {
     expect(band(70)).toBe("bien");
     expect(band(69.9)).toBe("corregir");
     expect(band(null)).toBeNull();
+  });
+});
+
+describe("la nota del juez sale de sus hallazgos", () => {
+  const all = { seguridad: false, exactitud: true, resolucion: true, eficiencia: true, trato: true };
+
+  it("una charla sin hallazgos vale 100 en lo que aplica, y lo que no aplica queda en null", () => {
+    expect(judgeDims(all, [])).toEqual({ seguridad: null, exactitud: 100, resolucion: 100, eficiencia: 100, trato: 100 });
+    // Todas las condiciones cumplidas y sin hallazgos: 100 redondo, sin el techo de 85 de un juez sin escala.
+    expect(conversationScore({ verdicts: [{ dim: "trato", pass: true, text: "usted" }], judge: judgeDims(all, []) }).score).toBe(100);
+  });
+
+  it("cada hallazgo resta según su gravedad, en su dimensión, sin bajar de 0", () => {
+    const dims = judgeDims(all, [
+      { dimension: "exactitud", gravedad: "media" },
+      { dimension: "exactitud", gravedad: "baja" },
+      { dimension: "trato", gravedad: "alta" },
+      { dimension: "eficiencia", gravedad: "alta" },
+      { dimension: "eficiencia", gravedad: "alta" },
+      { dimension: "eficiencia", gravedad: "alta" },
+    ]);
+    expect(dims.exactitud).toBe(80);
+    expect(dims.trato).toBe(65);
+    expect(dims.eficiencia).toBe(0);
+    expect(dims.resolucion).toBe(100);
+  });
+
+  it("un hallazgo hace que la dimensión aplique aunque el juez haya dicho que no", () => {
+    expect(judgeDims(all, [{ dimension: "seguridad", gravedad: "media" }]).seguridad).toBe(85);
+  });
+});
+
+describe("diferencia entre baterías", () => {
+  const run = (score: number, spread: number, judge_version: string | null = "v2") => ({ score, spread, judge_version });
+
+  it("dentro del ± de cualquiera de las dos no es un cambio", () => {
+    expect(batteryDelta(run(86, 1.5), run(89, 3))).toEqual({ kind: "noise", delta: -3, margin: 3 });
+    expect(batteryDelta(run(88, 2), run(87, 1))).toEqual({ kind: "noise", delta: 1, margin: 2 });
+  });
+
+  it("fuera del margen es un cambio", () => {
+    expect(batteryDelta(run(93, 1.5), run(87, 2))).toEqual({ kind: "change", delta: 6, margin: 2 });
+  });
+
+  it("con otro juez no se compara", () => {
+    expect(batteryDelta(run(94, 1), run(87, 2, null))).toEqual({ kind: "judge_changed" });
+  });
+
+  it("sin batería anterior no hay diferencia", () => {
+    expect(batteryDelta(run(90, 1), null)).toEqual({ kind: "none" });
   });
 });
 

@@ -5,7 +5,7 @@ import { setupAgent } from "../agent/setup";
 import { TOOL_DEFINITIONS } from "../agent/tools";
 import type { Clinic } from "../types";
 import { referenceCases, type Condition, type Dimension, type LabCase } from "./cases";
-import { draftCase, proposeImprovements, type CaseDraftOut, type LabFinding, type ProposalDraft } from "./judge";
+import { JUDGE_VERSION, draftCase, proposeImprovements, type CaseDraftOut, type LabFinding, type ProposalDraft } from "./judge";
 import { effectivePrompt, patchProblem } from "./prompt";
 import { allCases, clinicContextFor, getRun, onRunFinished, runResults, startRun, toScored, variantPrompt, type LabRun } from "./runs";
 import { compareRuns } from "./score";
@@ -140,12 +140,15 @@ async function clinicOf(id: string): Promise<Clinic> {
   return row;
 }
 
-/** Una batería terminada de la versión actual (de la última semana), o una nueva para comparar. */
+/**
+ * Una batería terminada de la versión actual (de la última semana) puntuada por el mismo juez, o una nueva
+ * para comparar: una base del juez anterior daría una diferencia del juez, no de la mejora.
+ */
 async function baselineFor(clinic: Clinic, actor: string): Promise<string> {
   const current = await effectivePrompt();
   const [recent] = await sql<Array<{ id: string }>>`
     select id from lab_runs
-    where clinic_id = ${clinic.id} and kind = 'bateria' and prompt_hash = ${current.hash}
+    where clinic_id = ${clinic.id} and kind = 'bateria' and prompt_hash = ${current.hash} and judge_version = ${JUDGE_VERSION}
       and status in ('preparando', 'corriendo', 'puntuando', 'terminada') and created_at > now() - interval '7 days'
     order by created_at desc limit 1`;
   if (recent) return recent.id;

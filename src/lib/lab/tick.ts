@@ -11,7 +11,7 @@ import { generateProposals } from "./proposals";
 import { fillCoverage } from "./coverage";
 import { reviewRecentConversations } from "./reviews";
 import { advanceRun, allCases, openRuns, startRun } from "./runs";
-import { aggregateReviews, type Dims } from "./score";
+import { aggregateReviews, batteryDelta, type Dims } from "./score";
 
 // La rutina del Laboratorio de Sofi. La corre el cron «calendario» (cada 10 minutos):
 //   - de 2 a 6 (hora del consultorio), una batería por noche para cada clínica con el laboratorio prendido;
@@ -136,8 +136,8 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 /** El resumen del día, o null si no hay nada nuevo para contar. */
 export async function digestText(clinic: Clinic): Promise<string | null> {
-  const batteries = await sql<Array<{ score: string | null; finished_at: string }>>`
-    select score, finished_at from lab_runs where clinic_id = ${clinic.id} and kind = 'bateria' and status = 'terminada' and score is not null
+  const batteries = await sql<Array<{ score: string | null; spread: string | null; judge_version: string | null; finished_at: string }>>`
+    select score, spread, judge_version, finished_at from lab_runs where clinic_id = ${clinic.id} and kind = 'bateria' and status = 'terminada' and score is not null
     order by finished_at desc limit 2`;
   const fresh = batteries[0] && Date.now() - new Date(batteries[0].finished_at).getTime() < 26 * 3600_000;
   const reviews = await sql<Array<{ score: string | null; critical: boolean; dims: Dims | null; findings: Array<{ problema: string }> | null }>>`
@@ -152,8 +152,13 @@ export async function digestText(clinic: Clinic): Promise<string | null> {
   const top = [...problems.entries()].sort((a, b) => b[1] - a[1])[0];
   const lines = [`*Laboratorio de Sofi · ${clinic.name}*`];
   if (batteries[0]) {
-    const delta = batteries[1]?.score && batteries[0].score ? Math.round(Number(batteries[0].score) - Number(batteries[1].score)) : null;
-    lines.push(`Puntaje en el laboratorio: *${fmt(batteries[0].score)}*${delta !== null ? ` (${signed(delta)})` : ""}`);
+    const d = batteryDelta(batteries[0], batteries[1] ?? null);
+    const note =
+      d.kind === "judge_changed" ? " (juez nuevo: no se compara con la anterior)"
+        : d.kind === "noise" ? ` (${signed(d.delta)}, dentro del margen de ±${fmt(d.margin)}: no es un cambio)`
+          : d.kind === "change" ? ` (${signed(d.delta)})`
+            : "";
+    lines.push(`Puntaje en el laboratorio: *${fmt(batteries[0].score)}*${note}`);
   }
   if (reviews.length) lines.push(`Charlas reales, últimos 7 días: *${fmt(real.score)}* (${reviews.length} charlas)`);
   if (top) lines.push(`Lo que más se repite: ${top[0]}`);
