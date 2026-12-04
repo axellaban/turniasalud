@@ -89,7 +89,7 @@ async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
   if (url === `${WAHA}/api/sessions/default`) return json({ name: "default", status: "WORKING", me: { id: "5491122223333@c.us", pushName: "Turnia" } });
   if (url === "https://n8n.test/webhook/turnia") return json({ ok: true });
   if (url === CHANNEL) return json({ conversation_id: `conv_demo_${++fake.conversation}`, status: "queued" }, 202);
-  if (url === "https://odontosur.com.ar/") return html("Odonto Sur | Banfield", `<a href="/equipo">Equipo</a><p>Odontología integral</p>`);
+  if (url === "https://odontosur.com.ar/") return html("Odonto Sur | Banfield", `<a href="/equipo">Equipo</a><p>Odontología integral en Banfield: implantes, ortodoncia y limpiezas. Pedí tu turno por WhatsApp.</p>`);
   if (url === "https://odontosur.com.ar/equipo") return html("Equipo", "<p>Dra. Ana Pérez · Dr. Luis Gil</p>");
   if (url.startsWith("https://api.anthropic.com/v1/messages")) {
     return json({

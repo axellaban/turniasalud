@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { isConfigured } from "@/lib/env";
 import { syncLeadsToSheet } from "@/lib/leads-sheet";
+import { looksLikeSpamLead } from "@/lib/leads-spam";
 import { notifyN8n } from "@/lib/n8n";
 import { queueTurniaSheetSync } from "@/lib/sheets/turnia-sheet";
 
@@ -44,6 +45,8 @@ export async function pedirDemo(_prev: EstadoLead | undefined, form: FormData): 
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisá los datos." };
   const l = parsed.data;
+  // Avisos falsos de dominios, SEO y similares: no se guardan ni avisan (el bot ve «listo»).
+  if (looksLikeSpamLead(l)) return { ok: true };
   if (!isConfigured().database) return { error: "El formulario todavía no está conectado. Probá de nuevo más tarde." };
   try {
     const [row] = await sql<{ id: string }[]>`

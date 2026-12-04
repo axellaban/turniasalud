@@ -55,8 +55,27 @@ export const PHONE_KIND_LABEL: Record<PhoneKind, string> = { movil: "Celular", c
 /** Lo atiende el consultorio (la recepción), no la persona. */
 export const isBusinessLine = (kind: PhoneKind | null) => kind === "consultorio" || kind === "fijo";
 
+/**
+ * El rubro de cada prospecto: odontólogos (desde el 26/10) o clínicas estéticas (desde el 02/12). Cada
+ * rubro tiene su cola, sus métricas, sus metas y sus mensajes; la demo `/p/<código>` se arma con los
+ * tratamientos del rubro.
+ */
+export const VERTICALS = ["odontologia", "estetica"] as const;
+export type Vertical = (typeof VERTICALS)[number];
+export const VERTICAL_LABEL: Record<Vertical, string> = { odontologia: "Odontólogos", estetica: "Clínicas estéticas" };
+/** El rubro de un texto («estetica», «Clínicas estéticas», «Medicina estética»); null si no se reconoce. */
+export function parseVertical(raw: string | null | undefined): Vertical | null {
+  const t = (raw ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/estetic|aesthet|dermato|cosmiat|cosmetolog|\bspa\b/.test(t)) return "estetica";
+  if (/odonto|dental|dentist/.test(t)) return "odontologia";
+  return null;
+}
+export const isVertical = (v: unknown): v is Vertical => typeof v === "string" && (VERTICALS as readonly string[]).includes(v);
+
 export type OutreachPerson = {
   code: string;
+  /** El rubro: decide los mensajes y la demo. Sin el dato, odontología. */
+  vertical?: Vertical;
   name: string;
   greeting: string;
   title: string;
@@ -167,16 +186,16 @@ export const DEFAULT_TEMPLATES: Templates = {
   whatsapp_abridor: "Buenas! Hablo con la recepción de {destinatario}?",
   whatsapp_permiso:
     "Qué tal! Soy Axel. Sé que en recepción viven a mil con el WhatsApp, así que les armé gratis una ayudante virtual cargada con los datos de {destinatario}.\n\n" +
-    "Sirve para que conteste sola las preguntas repetidas de obras sociales, precios y horarios fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
-    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. ¿Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
+    "Sirve para que conteste sola las preguntas repetidas (si atienden tal obra social, cuánto sale, a qué hora abren) fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
+    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
   whatsapp_permiso_turno:
     "No, tranqui, no es por un turno! Soy Axel. Sé que en recepción viven a mil con el WhatsApp, así que les armé gratis una ayudante virtual cargada con los datos de {destinatario}.\n\n" +
-    "Contesta sola las preguntas repetidas de obras sociales, precios y horarios, también fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
-    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. ¿Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
+    "Contesta sola las preguntas repetidas (si atienden tal obra social, cuánto sale, a qué hora abren), también fuera de hora, así no llegan el lunes a la mañana con 100 mensajes atrasados.\n\n" +
+    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. Te paso el link por acá y la probás 20 segundos como paciente a ver si le pifié en algo?",
   whatsapp_permiso_profesional:
     "Qué tal! Soy Axel. Te armé gratis una ayudante virtual para el WhatsApp del consultorio, cargada con tus datos.\n\n" +
-    "Contesta sola las preguntas repetidas de obras sociales, precios y horarios, también fuera de hora, y te rellena los huecos de turnos que se cancelan sobre la hora.\n\n" +
-    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. ¿Te paso el link por acá y la probás 20 segundos como si fueras un paciente?",
+    "Contesta sola las preguntas repetidas (si atienden tal obra social, cuánto sale, a qué hora abren), también fuera de hora, y te rellena los huecos de turnos que se cancelan sobre la hora.\n\n" +
+    "Seguro tiene algún error porque la armé rápido con la info que encontré en internet. Te paso el link por acá y la probás 20 segundos como si fueras un paciente?",
   whatsapp_entrega:
     "Acá tenés: {link}\n\n" +
     "Mandale un audio o escribile haciéndole alguna pregunta difícil como si fueras un paciente real!\n\n" +
@@ -191,7 +210,7 @@ export const DEFAULT_TEMPLATES: Templates = {
   whatsapp_sin_respuesta:
     "Buenas! Sé que en recepción no paran un segundo, así que te dejo directo acá la prueba que armé para {destinatario} por si querés chusmear en 20 segundos si cargué bien los datos: {link}",
   whatsapp_seguimiento:
-    "Buenas! ¿Cómo va? Che, te consulto rápido: ¿pudiste hacerle alguna pregunta difícil al link que te pasé ayer o mostrárselo a los doctores? Avisame si le pifié en alguna obra social así ya lo corrijo!",
+    "Buenas! Che, te consulto rápido: pudiste hacerle alguna pregunta difícil al link que te pasé ayer o mostrárselo a los doctores? Avisame si le pifié en alguna obra social así ya lo corrijo!",
   whatsapp_reenviable:
     "Buenas! Para no robarte más tiempo a vos en recepción, te dejo acá abajo un resumen cortito listo por si querés tocar \"Reenviar\" y pasárselo directo al WhatsApp de los doctores así lo evalúan ellos:" +
     MESSAGE_BREAK +
@@ -201,10 +220,57 @@ export const DEFAULT_TEMPLATES: Templates = {
   whatsapp_feedback_desconfianza:
     "Te entiendo, hacés bien en cuidarte con los links. No te mando nada más por acá. Si en algún momento te da curiosidad, te la muestro en una llamada de 5 minutos, sin tocar nada.",
   instagram:
-    "Hola {saludo}! Soy Axel, de Turnia. Armé una demo de Sofi con tu consultorio: contesta el WhatsApp cuando estás atendiendo o fuera de horario y da los turnos sola. ¿Te paso el link para probarla? Es un minuto.",
+    "Hola {saludo}! Soy Axel, de Turnia. Armé una demo de Sofi con tu consultorio: contesta el WhatsApp cuando estás atendiendo o fuera de horario y da los turnos sola. Te paso el link para probarla? Es un minuto.",
   llamada:
-    "Hola, ¿qué tal? ¿Es el consultorio de {destinatario}? Soy Axel, de Turnia. Le preparé una demo de una asistente que contesta el WhatsApp del consultorio y da turnos cuando nadie puede atender. ¿Me pasás un WhatsApp para mandársela? Si es el de {saludo}, mejor: así la prueba directo.",
+    "Hola, qué tal? Es el consultorio de {destinatario}? Soy Axel, de Turnia. Le preparé una demo de una asistente que contesta el WhatsApp del consultorio y da turnos cuando nadie puede atender. Me pasás un WhatsApp para mandársela? Si es el de {saludo}, mejor: así la prueba directo.",
 };
+
+/**
+ * Los de fábrica para las clínicas estéticas (02/12, `PLAN_PROSPECCION.md` → «Lista 5»). Misma secuencia que
+ * la de odontólogos, más corta. La demo es **a pedido**: el Paso 2 ofrece armarla con sus tratamientos y
+ * precios, y el link sale recién con esos datos cargados en su ficha («Datos para la demo»). Los textos
+ * hablan de «la asistente» y de `{link}` sin decir si es una página o un WhatsApp: sirven para las dos.
+ */
+export const DEFAULT_TEMPLATES_ESTETICA: Templates = {
+  // Honesto desde el primer mensaje: quién es, que no es un paciente y una pregunta de una palabra. «¿Hablo
+  // con…?» sonaba a paciente (PLAN_PROSPECCION.md → «Cómo mejorar el WhatsApp en frío»).
+  whatsapp_abridor:
+    "Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {consultorio}: las consultas que entran por WhatsApp a la noche o el finde, las contestan al otro día o alguien las mira antes?",
+  whatsapp_permiso:
+    "Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno.\n\n" +
+    "Te armo una gratis con los de {consultorio} para que la pruebes como paciente? Me lleva 10 minutos.",
+  whatsapp_permiso_turno:
+    "No, tranqui, no es por un turno! Soy Axel: armo asistentes que contestan el WhatsApp de la clínica en segundos, a cualquier hora, con sus tratamientos y precios, y dan el turno.\n\n" +
+    "Te armo una gratis con los de {consultorio} para que la pruebes como paciente?",
+  whatsapp_permiso_profesional:
+    "Gracias! Armo asistentes que contestan las consultas del WhatsApp en segundos, también de noche y el finde, con tus tratamientos y precios, y dan el turno.\n\n" +
+    "Te armo una gratis para que la pruebes como paciente? Me lleva 10 minutos.",
+  whatsapp_entrega:
+    "Lista! La armé con los tratamientos de {consultorio}: {link}\n\n" +
+    "Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.",
+  whatsapp_entrega_profesional:
+    "Lista! La armé con tus tratamientos: {link}\n\n" +
+    "Escribile como una paciente: un precio, si duele o qué día hay turno. Si te gusta, en 15 minutos te la muestro con tu agenda.",
+  whatsapp_hablaste_doctor:
+    "Todavía no! La armé con los datos públicos de la clínica para que la vean ustedes primero: {link}\n\n" +
+    "Si responde bien, se la pasás a quien decide.",
+  whatsapp_sin_respuesta: "Hola! Igual te la dejé armada con los tratamientos de {consultorio}, por si querés probarla como paciente: {link}",
+  whatsapp_seguimiento: "Hola! Pudiste preguntarle algún precio a la asistente? Si le pifié en algo, avisame.",
+  whatsapp_reenviable:
+    "Hola! Te dejo abajo un resumen para reenviarle a quien decide en la clínica:" +
+    MESSAGE_BREAK +
+    "Hola! Nos armaron gratis esta asistente con los tratamientos de la clínica: {link} . Contesta las consultas del WhatsApp en segundos, también de noche y el finde, y da el turno. Probala como paciente.",
+  whatsapp_feedback: DEFAULT_TEMPLATES.whatsapp_feedback,
+  whatsapp_feedback_sistema: DEFAULT_TEMPLATES.whatsapp_feedback_sistema,
+  whatsapp_feedback_desconfianza: DEFAULT_TEMPLATES.whatsapp_feedback_desconfianza,
+  instagram:
+    "Hola! Soy Axel, de Turnia (no es por un turno 🙂). Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios, y dan el turno. Te armo una gratis con los de {consultorio} para que la pruebes?",
+  llamada:
+    "Hola, es {consultorio}? Soy Axel, de Turnia. Armo asistentes que contestan el WhatsApp de la clínica en segundos, con sus tratamientos y precios. Me pasás el WhatsApp de quien decide para mandarle una prueba armada con su clínica?",
+};
+
+/** Los de fábrica del rubro. */
+export const defaultTemplates = (vertical: Vertical = "odontologia"): Templates => (vertical === "estetica" ? DEFAULT_TEMPLATES_ESTETICA : DEFAULT_TEMPLATES);
 
 export const TEMPLATE_VARIABLES = [
   ["{del_consultorio}", "«del Consultorio Odontológico Pérez» o «del consultorio de la Dra. Pérez»"],
@@ -217,8 +283,8 @@ export const TEMPLATE_VARIABLES = [
 ] as const;
 
 /** Los mensajes guardados en el panel, completando con los de fábrica los que falten. */
-export function mergeTemplates(saved: unknown): Templates {
-  const out = { ...DEFAULT_TEMPLATES };
+export function mergeTemplates(saved: unknown, vertical: Vertical = "odontologia"): Templates {
+  const out = { ...defaultTemplates(vertical) };
   if (saved && typeof saved === "object") {
     for (const key of TEMPLATE_KEYS) {
       const value = (saved as Record<string, unknown>)[key];
@@ -286,12 +352,16 @@ export function ofPractice(person: Pick<OutreachPerson, "name" | "title" | "busi
   return `del consultorio de ${recipientLabel(person)}`;
 }
 
+/** El nombre del consultorio o la clínica sin lo que Google Maps suma después de « | » o « - ». */
+export const shortBusiness = (name: string | null | undefined) => (name || "").split(/\s+[|–-]\s+/)[0].trim();
+
 export function renderTemplate(template: string, person: OutreachPerson, link: string): string {
   const values: Record<string, string> = {
     saludo: person.greeting || person.name.split(/\s+/)[0] || "",
     nombre: person.name,
     destinatario: recipientLabel(person),
-    consultorio: person.business_name || `el consultorio de ${person.name}`,
+    // En estética, el nombre de la clínica sin lo que suma Google Maps («Alma Estética | Botox · Láser» → «Alma Estética»).
+    consultorio: person.vertical === "estetica" ? shortBusiness(person.business_name) || person.name : person.business_name || `el consultorio de ${person.name}`,
     del_consultorio: ofPractice(person),
     link,
     zona: person.zone,
@@ -414,7 +484,8 @@ export function weekStart(key: string): string {
   return addDaysKey(key, weekday === 0 ? -6 : 1 - weekday);
 }
 
-export function googleSearchUrl(person: Pick<OutreachPerson, "name" | "zone">, instagram = false): string {
-  const query = instagram ? `site:instagram.com ${person.name} odontología ${person.zone}` : `"${person.name}" odontología ${person.zone}`;
+export function googleSearchUrl(person: Pick<OutreachPerson, "name" | "zone" | "vertical">, instagram = false): string {
+  const rubro = person.vertical === "estetica" ? "estética" : "odontología";
+  const query = instagram ? `site:instagram.com ${person.name} ${rubro} ${person.zone}` : `"${person.name}" ${rubro} ${person.zone}`;
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }

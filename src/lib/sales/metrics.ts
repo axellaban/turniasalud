@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "@/lib/db";
 import { DEFAULT_TZ } from "@/lib/time";
-import { DEMO_VERSIONS, ESFERA_DESDE, type DemoVersion } from "@/lib/demo-version";
+import { CHAT_DESDE, DEMO_VERSIONS, ESFERA_DESDE, type DemoVersion } from "@/lib/demo-version";
 import { conversoSql, fijoSinRespuesta } from "./outreach";
 
 // Métricas agregadas para el tablero de Chapa Labs (/api/metricas): prospección, demos, pedidos de
@@ -167,7 +167,7 @@ export async function turniaMetrics({ from, to }: Range) {
   // apertura, la única que queda con fecha. Lo que se compara es «abrieron → hablaron con Sofi»; «la
   // empezaron» en A era tocar «Probar la demo» y en B ya es la charla. Toda la base, sin el rango.
   const byVersion = await sql<Array<{ version: DemoVersion; abrieron: number; empezaron: number; hablaron: number }>>`
-    select case when opened_at < ${ESFERA_DESDE}::timestamptz then 'con_probar' else 'esfera' end as version,
+    select case when opened_at < ${ESFERA_DESDE}::timestamptz then 'con_probar' when opened_at < ${CHAT_DESDE}::timestamptz then 'esfera' else 'chat' end as version,
       count(*)::int as abrieron,
       count(*) filter (where demo_at is not null)::int as empezaron,
       count(*) filter (where ${conversoSql()})::int as hablaron

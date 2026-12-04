@@ -1,6 +1,6 @@
 # Prospección: odontólogos de Mar del Plata y Miramar
 
-Actualizado: 09/11/2026 (la secuencia de WhatsApp a la recepción). Estrategia, plan de la semana del 26 al 30/10 (meta: 250 primeros contactos) y cómo usar Panel → Prospección. **No contiene datos de contacto**: la lista se entrega aparte y vive solo en la base de Turnia.
+Actualizado: 02/12/2026 (lista 5: clínicas estéticas). Estrategia, plan de la semana del 26 al 30/10 (meta: 250 primeros contactos) y cómo usar Panel → Prospección. **No contiene datos de contacto**: la lista se entrega aparte y vive solo en la base de Turnia.
 
 ## La táctica, en cinco líneas
 
@@ -89,6 +89,117 @@ Se entrega como `recontactar-ads-mdp-miramar.csv` (fuera del repo). Son los de l
 - **El ángulo:** «ya pagás por cada consulta; las que llegan a la noche o el finde se enfrían hasta que alguien contesta». No es un cuarto WhatsApp: a quien ya usó los tres, se le habla por otro canal (llamada, Instagram de su consultorio, email o visita). La columna «otros_canales» trae el Instagram, el email o el WhatsApp de su web.
 - **Marcarlos en el panel:** `marcar-ads-en-turnia.csv` (código, nombre y señales) se importa en Panel → Prospección → Importar lista **con «Reemplazar» marcado**. Solo cambia «Señales»: queda «Hace Google Ads» o «Hace anuncios en Instagram y Facebook» con la fecha, delante de lo que ya decía. En Chapa Labs aparecen con la marca y se encuentran buscando «ads».
 
+## Lista 5: clínicas estéticas, las 100 de menor esfuerzo y mayor resultado (02/12)
+
+Primer rubro fuera de la odontología. Se entrega como `clinicas-esteticas-top100.csv` (fuera del repo, trae la columna «rubro») y se importa en Panel → Prospección → **Clínicas estéticas** → Importar lista, sin marcar «Reemplazar». Desde el 02/12 tiene su propia pestaña, sus mensajes y su demo (ver «Prospección por rubro» y «El playbook» más abajo).
+
+- **De dónde salen:** Google Maps (por SerpApi), 4 búsquedas («clínica estética», «medicina estética», «centro de estética», «armonización facial») en 18 zonas: siete barrios de CABA, el corredor norte (Vicente López y Olivos, San Isidro y Martínez, Tigre y Nordelta, Pilar), el sur y el oeste del conurbano, La Plata, Mar del Plata, Córdoba, Rosario, Mendoza y Neuquén. Salen 689 lugares; sin dentistas, peluquerías, academias ni hospitales quedan 656, y 593 sin repetir (una fila por web o por nombre, aunque tengan varias sedes).
+- **Cómo se filtró, en orden:**
+  1. **Sin chatbot con IA.** Se abrió cada web (436) con un navegador y se buscaron los widgets (Tidio, ManyChat, Cliengo, Botmaker, GoHighLevel, Landbot, Chatbase, Botpress y otros). Solo 10 tienen uno, y quedan afuera. El chat de Wix o de HubSpot (lo atiende una persona) no descalifica. **No se puede ver desde afuera si su WhatsApp ya tiene un bot**: se descubre en el primer mensaje.
+  2. **Que paguen anuncios.** Google Ads confirmado en el [Centro de Transparencia de Anuncios](https://adstransparency.google.com/?region=AR) por el dominio de su web (anuncios de los últimos 90 días), y en su web la etiqueta de conversiones de Google Ads o el píxel de Meta. Las plataformas de turnos (AgendaPro, tuturno.io, agendamas.app, agora.red) no cuentan como su dominio.
+  3. **Fuera:** cadenas (el mismo nombre en tres zonas o más), las de Uruguay, Chile y Paraguay que aparecían en las búsquedas, y las que ya tienen chatbot.
+- **El puntaje:** anuncios (hasta 50 puntos: Meta activo 30 y 10 más si el anuncio lleva a WhatsApp, Google Ads de los últimos 90 días 25, solo el píxel 12 o solo la etiqueta 8), tamaño por reseñas de Google (de 30 a 400, 15 puntos: con movimiento y sin una gerencia que decida; más de 1.000 suele ser una red), medicina estética (10: ticket alto, el lead vale más), un celular o WhatsApp publicado (10), puntaje de 4,6 o más (4), dos o tres sedes (3: un mismo dueño con más volumen), agenda online (2) y domingo cerrado (2).
+- **Niveles:** **A** = pauta confirmada (Google Ads activo o, cuando esté, Meta Ads activo) y WhatsApp publicado (prioridad 1). **B** = solo el píxel o la etiqueta en la web, o pauta confirmada sin celular (prioridad 2). **C** = sin señales de pauta (prioridad 3; no entra en las 100).
+- **Qué hay en las 100:** 24 A y 76 B. 81 de medicina estética. 28 con Google Ads activo, 71 con el píxel de Meta. 71 con celular o WhatsApp y 29 solo con fijo (a esos, por Instagram: 79 lo publican en su web). 22 usan agenda online, casi siempre AgendaPro.
+- **Por zona (A y B, 115 en total):** CABA 39, corredor norte 31, sur del conurbano 11, Córdoba 10, Mendoza 7, Rosario 5, La Plata 4, Mar del Plata 3. **La cabeza de playa es CABA norte y el corredor norte** (Palermo, Recoleta, Belgrano, Núñez, Vicente López, Olivos, San Isidro, Nordelta y Pilar): ahí está el 60 % de las que pautan, se pueden visitar en el día y se conocen entre sí. Mar del Plata casi no pauta en estética.
+- **Falta confirmar Meta Ads clínica por clínica** (Biblioteca de Anuncios de Meta por SerpApi, `meta_ad_library`): SerpApi frenó por límite de uso el 02/12. Cuando se haga, una B con anuncios activos pasa a A, y un anuncio «Enviar mensaje de WhatsApp» suma: es justo el lead que Sofi atiende.
+- **Otras dimensiones que conviene sumar:** tiempo de respuesta de su WhatsApp (escribirles a la noche como paciente y medir cuánto tardan: es el mejor filtro y el mejor gancho), seguidores y actividad de Instagram (su canal principal), cuántos profesionales atienden y si el anuncio manda a WhatsApp o a un formulario.
+
+### Prospección por rubro (02/12)
+
+Panel → Prospección tiene dos pestañas arriba de todo: **Odontólogos** y **Clínicas estéticas**. Cada rubro tiene lo suyo:
+
+- **Cola, números y filtros:** «Para hoy», «Esperando respuesta», «Interesados», «Todos», las zonas y las cuatro métricas de arriba cuentan solo al rubro elegido.
+- **Metas:** cada rubro tiene la suya. Estética arranca con 20 primeros contactos por día y 100 por semana, porque cada mensaje lleva más trabajo.
+- **Mensajes:** Mensajes y metas tiene los mensajes de cada rubro, en su pestaña.
+- **Importar:** se elige el rubro de la lista, o se usa la columna «rubro» del archivo. A quien ya estaba no se le cambia el rubro, salvo marcando «Reemplazar» con la columna en el archivo.
+- **Ficha:** se puede cambiar el rubro. Además tiene el campo nuevo **«Datos para la demo»**: tratamientos con precio, horarios y formas de pago.
+- **Demo `/p/<código>` de una clínica estética:**
+  - Dice «la ficha de tu clínica» y muestra sus tratamientos estéticos (`src/lib/demo/aesthetic-services.ts`: toxina botulínica, ácido hialurónico, bioestimuladores, hilos, mesoterapia, láser, faciales, corporales, plasma y dermatología). Si no se reconoce ninguno, muestra los cuatro más pedidos.
+  - El ejemplo es una paciente que llega desde un anuncio.
+  - La vista previa de WhatsApp dice «Sofi, contestando las consultas de tus anuncios».
+  - Al cerrar, el botón es «Pasárselo a quien decide», en lugar de «a los doctores».
+  - Sofi usa los «Datos para la demo» tal cual se cargaron. Lo que no figura ahí no lo inventa.
+  - Si ahí figura el horario («Horario: lunes a viernes de 14 a 20 h»), la agenda de la demo ofrece turnos en ese horario.
+  - Desde el 02/12 la demo abre en el chat, en los dos rubros (versión C de `EMBUDO.md`).
+- **Qué sigue siendo solo de odontólogos:**
+  - **Follow-up, la cola de Chapa Labs y «Mandar audio»:** sus versiones y sus audios le hablan a la recepción del consultorio. En la pestaña de estética no aparecen los botones.
+  - **`npm run embudo`:** sigue contando a todos juntos. Para separar el embudo, en PostHog cada evento `prospect_*` lleva `prospect_vertical`.
+  - **En Chapa Labs:** la planilla y `?vista=filas` suman la columna «Rubro» al final.
+- **Datos:** `sales_outreach.vertical` (`odontologia`, por defecto, o `estetica`), `sales_outreach.demo_info` y `sales_settings.outreach_by_vertical`. Lo prueba `src/test/outreach-rubros.integration.test.ts`.
+
+### Demo de estética dentro de WhatsApp (02/12)
+
+Axel entrega desde el **0022, a mano y sin WAHA**. Sofi atiende la demo desde el **5483**, reservado exclusivamente para demos entrantes.
+
+1. Marcarla «Respondió» cuando dice que sí: «Datos para la demo» se completa sola con su web y su agenda online (ver el playbook, paso 3). También está el botón «Investigar y armar la demo» de la ficha.
+2. En **Demo en WhatsApp**, copiar la invitación. Incluye el número y la **palabra clave** de la clínica: SOFI más su nombre, todo junto (SOFIAUREA). También trae un enlace de WhatsApp que ya la escribe.
+   - **Desde el 02/12, sin palabra clave no se activa:** el nombre solo («AUREA») recibe la indicación de mandar la palabra clave.
+   - **Las primeras invitaciones siguen andando:** «DEMO AUREA», «código aurea» y «#aurea».
+   - **Con la demo abierta,** un mensaje como «Sofi gracias» sigue la charla.
+3. Quien la prueba manda ese mensaje al 5483. Sofi abre la misma ficha que usa la demo web y sigue ahí por texto y notas de voz, sin volver a pedir el código en cada mensaje.
+4. Los turnos son de prueba. Cada chat tiene su propia agenda y cambiar de código cambia de clínica. `SALIR` termina la demo y ofrece el WhatsApp personal de Axel para seguir.
+
+El enlace web `/p/<código>` sigue disponible como alternativa. Para la entrega por WhatsApp se usa la invitación de la ficha, en lugar del texto anterior que compartía el enlace web. No se envía nada automáticamente al preparar o copiar la invitación.
+
+### El playbook: demo a pedido
+
+**La decisión: demo a pedido, no la demo armada que se manda en frío.**
+
+- **Lo que pasó con los odontólogos:** con la demo armada y mandada en frío, de 149 demos enviadas se abrieron 19 (13 %) y hablaron con Sofi 11 (`EMBUDO.md`, al 08/11). El link sin pedirlo es lo que menos se abre, y por eso el 09/11 se pasó a pedir permiso antes de mandarlo.
+- **Por qué en estética, más todavía:** lo primero que pregunta una paciente que viene de un anuncio es el precio. Una demo genérica contesta «eso lo confirma la recepción», que es justo el problema que les queremos resolver.
+- **Qué gana la demo a pedido:**
+  - **Precios reales:** armada con sus tratamientos y precios (salen de su web o su Instagram), la demo los contesta, y eso es lo que impresiona.
+  - **Un sí antes del link:** el «dale, armala» es un compromiso chico, y quien pidió algo lo abre.
+  - **Poco trabajo:** con 100 clínicas y quizá 15 a 25 que digan que sí, son 10 minutos por cada una.
+
+**Los pasos.** Los textos están en Mensajes y metas → Clínicas estéticas; acá, el resumen:
+
+1. **Paso 1, el saludo (sin link):** «Hola! Soy Axel, de Turnia, no es por un turno 🙂 Una pregunta rápida para {clínica}: las consultas que entran por WhatsApp a la noche o el finde, ¿las contestan al otro día o alguien las mira antes?».
+   - Dice quién es y que no es un paciente, y hace una pregunta de una palabra (ver «Cómo mejorar el WhatsApp en frío»).
+   - Si viste su anuncio en la Biblioteca de Meta, nombralo.
+2. **Paso 2, cuando responden (sin link):** «Gracias! Armo asistentes que contestan esas consultas en segundos, a cualquier hora, con los tratamientos y precios de la clínica, y dan el turno. ¿Te armo una gratis con los de {clínica} para que la pruebes como paciente? Me lleva 10 minutos.»
+   - Si contesta la dueña o la médica, va la versión «si contesta el profesional».
+   - **Sin datos de estudios en el mensaje** (decisión de Axel, 02/12): corto y directo.
+3. **Si dice que sí: marcala «Respondió» y la demo se arma sola** (desde el 02/12; Axel no carga datos):
+   - **Qué lee:** su web, con la misma lectura que usa la demo web, y su agenda de AgendaPro si la publica. De AgendaPro saca el catálogo público con precios y duraciones.
+   - **Qué deja cargado:** «Datos para la demo», con los tratamientos con precio (primero la consulta y lo que más se pregunta: toxina, ácido hialurónico, bioestimuladores…), el horario, el equipo, la dirección y su link de turnos online. En «Especialidad» quedan sus tratamientos, que arman los turnos de la demo.
+   - **Cuánto tarda:** alrededor de un minuto. La ficha muestra cómo salió en «Datos de la demo» (`src/lib/demo/research.ts`).
+   - **Si no encuentra web ni agenda,** queda «Sin datos»: ahí sí se le piden 3 o 4 precios.
+   - **Si ya tenía datos cargados a mano,** no los pisa. «Volver a investigar» los rehace.
+   - **Probado con AUREA:** 30 tratamientos con precio de su AgendaPro y el horario de su web («Lun a vie, 14 a 20 h»), que la agenda de la demo usa tal cual.
+4. **Paso 3, la entrega:** «Lista! La armé con los tratamientos de {clínica}: {link}. Escribile como una paciente del anuncio: un precio, si duele o qué día hay turno. Si te gusta, pasásela a quien decide.»
+5. **Seguimiento 1:** si no contestó el Paso 2 en 24 horas, va el link igual, armado con lo que se encontró. Lo de siempre: es uno de los tres mensajes.
+6. **Seguimientos 2 y 3:**
+   - Al día hábil siguiente: «¿pudiste preguntarle algún precio?».
+   - A los dos días: el mensaje listo para reenviar a quien decide.
+   - Después no se escribe más.
+7. **Cuando responde que le gustó:** 15 minutos por videollamada para verla con su agenda real. Mismo cierre que en odontología (`COMERCIAL_AGUSTIN.md`).
+
+**Cómo subir la respuesta:**
+
+- **Primero las de nivel A:** las que tienen Google Ads activo. Dentro de ellas, las que pautan en Meta con anuncios que llevan a WhatsApp, cuando eso esté confirmado.
+- **Horario:** de 10 a 12 y de 15 a 17. Es cuando la recepción contesta el WhatsApp de la clínica. Nunca después de las 20.
+- **Si el Paso 1 lo contesta la dueña o la médica:** va el Paso 2 «si contesta el profesional».
+- **Si solo tienen fijo (29 de las 100):** el mensaje de Instagram, que es el mismo ofrecimiento, sin link.
+- **Personalizar el Paso 2 con su anuncio:** si se vio el anuncio en la Biblioteca de Meta, nombrarlo («vi el anuncio de botox de noviembre»). Es lo que más sube la respuesta y lleva 30 segundos.
+- **No exagerar ni inventar:** sin «vi que tardan en contestar» si no se midió, y sin clientes ni números.
+- **Vara para la primera semana** (supuesto para planificar, no un dato): 20 por día, 100 en la semana.
+  - Apuntá a 25 o 30 respuestas, 15 que pidan la demo y 5 reuniones.
+  - Si con 40 enviados respondieron menos de 6, cambiá el Paso 1 o el horario, no el canal.
+
+### Qué queda
+
+- **La demo de estética por WhatsApp (02/12, en armado con otra IA):**
+  - Una Sofi de clínicas estéticas en un WhatsApp propio.
+  - La clínica le escribe con su palabra clave y se activa la demo con su base de conocimiento: la de «Datos para la demo» y la ficha.
+  - **Hecho (02/12):** con la línea prendida, `{link}` de los mensajes de estética es el link de WhatsApp con la palabra clave escrita (`wa.me/<número>?text=SOFI…`). Vale también para el último mensaje, el que se reenvía. La entrega y el Seguimiento 1 usan la invitación de la ficha.
+- **AUREA, armada en el 5483 (02/12):** palabra clave SOFIAUREA. Se carga sola en producción con `supabase/data/2026-12-02-demo-aurea.sql`, que aplica `scripts/migrate-db.mjs` después del esquema. Trae la ficha, los «Datos para la demo» (25 tratamientos con precio de su AgendaPro pública, horario de lunes a viernes de 14 a 20 y las dos médicas) y el código «aurea». No lleva teléfono ni email. Si AUREA ya estaba cargada, solo completa lo que faltaba.
+- **Integración con AgendaPro:** 22 de las 100 lo usan. Sin integración, Sofi da turnos en los horarios que se le reserven (lo mismo que se dice de Doctoralia y Dentalink).
+- **Follow-up y «Mandar audio» para estética:** versiones y audios propios del rubro, para operarla también desde Chapa Labs (`/prospecting/turnia`).
+- **`npm run embudo` por rubro.**
+- **Confirmar Meta Ads** clínica por clínica cuando SerpApi se libere.
+
 ## Lista 2: otras ciudades (Tucumán, La Rioja, Bahía Blanca, La Plata; 1.247 personas, 02/11)
 
 Para cuando se termine la zona de Mar del Plata (lista 3). Se entrega como `lista-odontologos-2-sin-repetidos.csv` (fuera del repo; reemplaza a `lista-odontologos-bahia-laplata-costa.csv`, que no hay que importar) y se importa sin marcar «Reemplazar». Vienen ordenados: primero los celulares.
@@ -147,6 +258,7 @@ Para cuando se termine la zona de Mar del Plata (lista 3). Se entrega como `list
 | **Seguimiento 3 · El mensaje para reenviar** (`whatsapp_reenviable`) | 48-72 h después (dos días hábiles). Dos mensajes | Uno a la recepción («te dejo acá abajo un resumen cortito listo por si querés tocar "Reenviar"…») y, aparte, el que reenvían: «Hola Doc! Nos armaron esta prueba gratis cargada con los datos del consultorio: {link} …» | Sí, el tercero. Después no se escribe más |
 | **Feedback de no interesados** (`whatsapp_feedback`) | A quien respondió que no le interesa, una vez | «Gracias por contestarme. No te escribo más. Si me decís en una línea por qué no te sirve, me ayudás un montón.» | No (pasa a «No le interesa») |
 
+- **Que no parezcan de IA (02/12):** los mensajes de fábrica de los dos rubros siguen las reglas de Sofi por WhatsApp (`src/lib/agent/prompt.ts`): sin «¿» ni «¡», una idea por párrafo, hasta tres párrafos, una sola pregunta y al final, un emoji como mucho y sin fórmulas («quedo a disposición»). Lo vigila un test (`outreach-messages.test.ts`). Además, se pasan por **Slop Monstruo** (`.claude/skills/slop-monstruo`: `python3 .claude/skills/slop-monstruo/slop_monstruo.py <archivo>`). Al 02/12, estética da 5/5 y odontología 5/5 con una excepción justificada: «20 segundos como paciente» es lo que tarda la prueba, no una cifra inventada. Si se edita un mensaje en el panel, conviene pasarlo por el checker antes de guardarlo.
 - **Dos mensajes en un texto:** una línea con `---` los separa (`MESSAGE_BREAK`, `splitMessages`). «Audios y mensajes» los manda uno después del otro (con «escribiendo…» entre medio); el panel abre el chat con el primero y deja copiar el segundo; Follow-up de Chapa los muestra como «Mensaje 1 de 2» y «2 de 2».
 - **Quién respondió** (decide el Paso 2, el 3 o el Seguimiento 1): la hora del último mensaje suyo que leyó la lectura de WhatsApp (`sales_whatsapp_chats.last_received_at`) o una respuesta registrada a mano (Follow-up → respuesta, o «Respondió» en el panel). Lo que anota la propia lectura no cuenta: su hora no es la de la respuesta (`lastReplySql` en `src/lib/sales/outreach.ts`).
 - **Cómo se registra:** `recordTouch` sigue el orden: el primer WhatsApp es el Paso 1, el segundo el Paso 2 y desde ahí, uno de los tres. Un envío que dice su paso (desde Chapa con la plantilla, en lote con `step`, o desde «Audios y mensajes») registra el link como uno de los tres aunque no figure el Paso 2. PostHog: `prospect_greeting_sent`, `prospect_permission_sent`, `prospect_pitch_sent` y `prospect_followup_sent`.
@@ -159,6 +271,71 @@ Para cuando se termine la zona de Mar del Plata (lista 3). Se entrega como `list
 **Variante si responden poco** (pregunta primero, sin link):
 
 > Hola {saludo}, ¿cómo estás? Soy Axel, de Turnia. Una pregunta rápida: cuando estás atendiendo, ¿quién le contesta el WhatsApp a los pacientes que escriben para pedir turno? Armé una asistente que lo hace sola, con tu agenda. Si querés, te paso una demo con tu consultorio: es un minuto.
+
+## Cómo mejorar el WhatsApp en frío (02/12)
+
+Una revisión de la secuencia actual con los números que hay y con lo que dicen los estudios de prospección en frío. Las variantes se prueban en Panel → Follow-up como versión «a prueba», que la recibe la mitad de la etapa. Así se compara con datos y no a ojo.
+
+### Dónde se pierde hoy
+
+| Paso | Dato | Lectura |
+| --- | --- | --- |
+| Saludo → respuesta | 215 saludos al 08/11 y 14 respuestas reales en la lectura del 08/11 (unas 6 de cada 100). El 09/11, 3 de 6 contestaron como si fuera un paciente («¿Es por un turno?») | Para WhatsApp en frío, 3 a 5 de cada 100 es lo normal y 10 a 20 con personalización de verdad ([Sendr](https://www.sendr.ai/blog/b2b-whatsapp-cold-outreach-guide), [SBL](https://sbl.so/whatsapp/whatsapp-cold-outreach-reply-rates/)). Hay margen para duplicarlo |
+| Demo enviada → abierta | 149 → 19 (13 %) | El link es donde más se pierde |
+| Abierta → habló con Sofi | 19 → 11 (58 %) | La demo funciona cuando la abren |
+
+**El cuello de botella está antes de la demo:** en que respondan y en que abran el link.
+
+### Qué cambiar, de más a menos impacto
+
+1. **Un saludo honesto, con motivo y una pregunta fácil, en vez de «¿Hablo con la recepción de…?».**
+   - **El problema:** el saludo de hoy suena a paciente. La mitad de las respuestas eran «¿es por un turno?», y cuando aparece la venta se siente un engaño.
+   - **El riesgo:** el bloqueo de quien se sintió engañado es lo que más castiga a un número. Con más de 2 bloqueos cada 100 chats, WhatsApp restringe la cuenta ([wha.tools](https://wha.tools/blog/how-to-warm-up-whatsapp-number)).
+   - **Qué dice la evidencia:** el primer mensaje que funciona tiene cinco partes ([Sellinger](https://sellinger.ai/blog/whatsapp-cold-outreach-b2b), [SBL](https://sbl.so/whatsapp/whatsapp-cold-outreach-b2b-guide/)):
+     - quién sos;
+     - por qué le escribís;
+     - algo concreto de su consultorio;
+     - una pregunta que se conteste con una palabra;
+     - una salida fácil.
+2. **Algo real de su consultorio en la primera línea:** el tratamiento que figura en Doctoralia, el anuncio que pauta, el barrio o la temporada. La personalización que va más allá del nombre casi duplica las respuestas: 17 contra 7 de cada 100 ([Woodpecker, citado por Whali](https://whali.com/blog/cold-email-mistakes-reply-rate)). Las señales ya están en la ficha («Señales», «Especialidad»).
+3. **Entibiar antes de escribir:** una llamada de 30 segundos a la recepción («les mando por WhatsApp una prueba armada para la Dra. X, ¿a qué número?») o seguirlos y escribirles por Instagram. El contacto tibio responde unas 3 veces más que el frío en el mismo canal ([Sendr](https://www.sendr.ai/blog/b2b-whatsapp-cold-outreach-guide)). Probarlo con una tanda de 30 de prioridad 1.
+4. **Menos pasos hasta el link:** hoy son saludo, permiso y link, y en cada paso se pierde gente. La variante A de abajo junta el saludo y el permiso en un solo mensaje honesto.
+5. **Contestar en minutos a quien responde:**
+   - **El dato:** quien intenta contactar dentro de la primera hora tiene casi 7 veces más chances de tener una conversación real con quien decide ([Harvard Business Review, 2011](https://hbr.org/2011/03/the-short-life-of-online-sales-leads), 1,25 millones de consultas). Otro estudio, citado por [Sopro](https://sopro.io/resources/blog/why-your-lead-response-times-could-be-killing-your-sales/), lo lleva a 21 veces entre 5 y 30 minutos.
+   - **En la práctica:** la lectura de WhatsApp es diaria, así que mandá en tandas cuando puedas mirar el teléfono las 2 horas siguientes.
+6. **Un audio corto después de la primera respuesta:** 15 a 20 segundos, con su nombre. Es lo más difícil de confundir con un envío masivo. Hoy el audio va recién en el Seguimiento 2.
+7. **Cuidar el número:**
+   - **Volumen:** no más de 20 a 25 chats nuevos por día y por línea.
+   - **Textos:** dos o tres versiones del saludo que se alternan, nunca idénticos.
+   - **Links:** ningún link en el primer mensaje.
+   - **Perfil:** el de WhatsApp Business completo.
+   - **Cuándo frenar:** el día que aparezcan 2 o 3 respuestas enojadas o bloqueos.
+8. **Horario:** de martes a jueves, de 10 a 12 y de 15 a 17. Evitar el lunes a la mañana: la recepción está vaciando la cola del fin de semana y lo nuevo se pierde.
+
+### Las variantes para probar (odontólogos, a la recepción)
+
+Una por vez contra la actual, cada una con 100 a 150 saludos. Con 6 respuestas cada 100, hace falta ese tamaño para ver si una duplica a la otra.
+
+- **A · Honesto y con permiso (junta el Paso 1 y el 2):**
+  > Hola! Soy Axel, de Turnia, de Mar del Plata. No es por un turno 🙂 Le armé al consultorio {del_consultorio} una prueba gratis de una asistente que contesta el WhatsApp cuando están atendiendo o ya cerraron. ¿Te la paso para que la mires? Es un minuto.
+  - Si dicen que sí, va el Paso 3 (el link).
+  - Si no contestan en 24 horas, el Seguimiento 1 de siempre.
+- **B · Pregunta de dolor primero:**
+  > Hola! Soy Axel, de Turnia (Mar del Plata), no es por un turno. Una consulta rápida para recepción: los WhatsApp que entran a la noche y el fin de semana, ¿los contestan el lunes o alguien los mira antes?
+  - Cuando responde, el Paso 2 se apoya en lo que dijo: «justo para eso armé…».
+- **C · El tratamiento de Doctoralia** (para los que lo tienen cargado):
+  > Hola! Soy Axel, de Turnia. Vi que {destinatario} hace implantes: armé una asistente que contesta por WhatsApp las consultas de implantes cuando están atendiendo y da el turno de evaluación. ¿Te la paso para que la pruebes?
+  - Hoy no hay una variable para el tratamiento: se escribe a mano o se suma `{tratamiento}` si funciona.
+
+**Qué no hacer:**
+- Hacerse pasar por paciente.
+- Decir «vi que tardan en contestar» sin haberlo medido.
+- Mandar el mismo texto a todos.
+- Mandar el link de entrada.
+
+**Cómo leer el resultado:** respuestas sin contar las automáticas, sobre saludos enviados, por versión (Follow-up → Resultados). Después, demos abiertas sobre demos enviadas. Si la A gana en respuestas pero pierde en demos abiertas, el saludo atrae curiosos y no interesados.
+
+**En clínicas estéticas:** el mismo criterio ya está en sus mensajes de fábrica (ver «El playbook: demo a pedido»). La variante que más rinde ahí es nombrar el anuncio que pautan.
 
 ## Audios de seguimiento (05/11)
 

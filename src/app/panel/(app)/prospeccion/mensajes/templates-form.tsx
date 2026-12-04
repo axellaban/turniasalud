@@ -2,10 +2,11 @@
 
 import { useActionState, useState } from "react";
 import { Field, Notice, buttonClass, inputClass, smallButtonClass } from "@/components/ui";
-import type { TemplateKey, Templates } from "@/lib/sales/outreach-messages";
+import type { TemplateKey, Templates, Vertical } from "@/lib/sales/outreach-messages";
 import { saveTemplatesAction } from "../actions";
 
 export function TemplatesForm({
+  vertical,
   templates,
   defaults,
   keys,
@@ -13,6 +14,7 @@ export function TemplatesForm({
   dailyGoal,
   weeklyGoal,
 }: {
+  vertical: Vertical;
   templates: Templates;
   defaults: Templates;
   keys: TemplateKey[];
@@ -24,6 +26,7 @@ export function TemplatesForm({
   const [values, setValues] = useState(templates);
   return (
     <form action={action} className="mt-5 space-y-6">
+      <input type="hidden" name="rubro" value={vertical} />
       <div className="grid gap-4 sm:grid-cols-2 sm:max-w-md">
         <Field label="Primeros contactos por día" hint="De a uno. Más de 50 por día desde un mismo número es riesgoso.">
           <input name="daily_goal" type="number" min={1} max={200} defaultValue={dailyGoal} className={inputClass} />

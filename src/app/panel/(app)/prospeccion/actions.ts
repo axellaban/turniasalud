@@ -11,11 +11,13 @@ import {
   OUTREACH_STATUSES,
   PHONE_KINDS,
   TEMPLATE_KEYS,
+  isVertical,
   normalizeInstagram,
   outreachPhone,
   type OutreachChannel,
   type OutreachStatus,
   type PhoneKind,
+  type Vertical,
 } from "@/lib/sales/outreach-messages";
 import {
   OutreachError,
@@ -24,6 +26,7 @@ import {
   importOutreach,
   recordTouch,
   saveOutreachSettings,
+  scheduleDemoResearch,
   setOutreachStatus,
   undoLastTouch,
   updateOutreach,
@@ -79,6 +82,18 @@ export async function undoTouchAction(form: FormData): Promise<ActionState> {
   }
   refresh(id);
   return { ok: true, message: "Listo." };
+}
+
+/** «Investigar y armar la demo»: lee su web y su agenda online y completa «Datos para la demo» (tarda ~1 minuto). */
+export async function researchDemoAction(form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const id = text(form, "id");
+  const p = await getOutreach(id);
+  if (!p || p.vertical !== "estetica") return { ok: false, message: "Solo para clínicas estéticas." };
+  // Con el botón se rehace aunque ya tenga datos: los nuevos reemplazan a los anteriores.
+  scheduleDemoResearch(id, { force: true });
+  refresh(id);
+  return { ok: true, message: "Investigando su web y su agenda. Tarda alrededor de un minuto: recargá la ficha." };
 }
 
 export async function statusAction(form: FormData): Promise<ActionState> {
@@ -137,6 +152,8 @@ export async function updateOutreachAction(_prev: ActionState, form: FormData): 
     next_action_on: next || null,
     // Sin el campo en el formulario, se conserva lo que había.
     agenda_software: form.has("agenda_software") ? text(form, "agenda_software").slice(0, 80) || null : undefined,
+    vertical: form.has("vertical") ? (isVertical(text(form, "vertical")) ? (text(form, "vertical") as Vertical) : undefined) : undefined,
+    demo_info: form.has("demo_info") ? text(form, "demo_info").slice(0, 4000) : undefined,
     priority: Number(text(form, "priority")) || 2,
   };
   try {
@@ -172,7 +189,9 @@ export async function importOutreachAction(_prev: ImportState, form: FormData): 
   const preview = parseOutreachImport(raw);
   if (!preview.rows.length) return { ok: false, message: preview.problems[0]?.reason ?? "No encontramos filas para importar." };
   const overwrite = form.get("actualizar") === "1";
-  const { codes, ...result } = await importOutreach(preview.rows, { overwrite });
+  const rubro = text(form, "rubro");
+  const vertical: Vertical = isVertical(rubro) ? rubro : "odontologia";
+  const { codes, ...result } = await importOutreach(preview.rows, { overwrite, vertical });
   refreshPreviews(codes);
   refresh();
   const already = overwrite ? "con los datos del archivo" : "solo se completó lo que faltaba";
@@ -186,8 +205,10 @@ export async function importOutreachAction(_prev: ImportState, form: FormData): 
 export async function saveTemplatesAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   await requireAdmin();
   const templates = Object.fromEntries(TEMPLATE_KEYS.map((key) => [key, String(form.get(key) ?? "")]));
+  const rubro = text(form, "rubro");
+  const vertical: Vertical = isVertical(rubro) ? rubro : "odontologia";
   try {
-    await saveOutreachSettings({ templates, daily_goal: Number(text(form, "daily_goal")), weekly_goal: Number(text(form, "weekly_goal")) });
+    await saveOutreachSettings({ templates, daily_goal: Number(text(form, "daily_goal")), weekly_goal: Number(text(form, "weekly_goal")), vertical });
   } catch (e) {
     return fail(e);
   }

@@ -61,6 +61,7 @@ describe.runIf(base)("métricas del tablero", () => {
     expect(m.prospeccion.porVersionDemo).toEqual({
       con_probar: expect.objectContaining({ abrieron: 2, empezaron: 1, hablaron: 0 }),
       esfera: expect.objectContaining({ abrieron: 0, empezaron: 0, hablaron: 0 }),
+      chat: expect.objectContaining({ abrieron: 0, empezaron: 0, hablaron: 0, label: "C · Abre en el chat (desde el 02/12)" }),
     });
     expect(m.prospeccion.porCanal).toEqual([
       { canal: "whatsapp", contactados: 2, respondieron: 1, probaron_demo: 1, clientes: 0 },

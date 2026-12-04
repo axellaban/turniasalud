@@ -28,6 +28,22 @@ import { ScrapeError, scrapeSite } from "./scraper";
 const ACTIVE_HOURS = 24;
 /** Si el análisis no terminó en este tiempo (la función se cortó), se avisa y se puede reintentar. */
 const STUCK_MINUTES = 4;
+/** Menos texto que esto en toda la web (sin títulos repetidos): no hay con qué armar la demo. */
+const MIN_SITE_CHARS = 80;
+
+const readableChars = (site: ScrapeResult) => site.pages.reduce((n, p) => n + p.text.replace(/\s+/g, " ").trim().length, 0);
+
+/** Por qué no se armó la demo, guardado en demo_sessions.error. */
+export const DEMO_ERRORS = {
+  poco_texto: "La web casi no tiene texto para leer.",
+  no_salud: "No parece la web de un consultorio de salud.",
+} as const;
+
+export function demoErrorReason(error: string | null | undefined): keyof typeof DEMO_ERRORS | null {
+  const found = Object.entries(DEMO_ERRORS).find(([, text]) => error === text);
+  return found ? (found[0] as keyof typeof DEMO_ERRORS) : null;
+}
+
 /** Horario de prueba cuando la web no dice cuándo atienden. */
 const DEFAULT_HOURS = [1, 2, 3, 4, 5].map((dia) => ({ dia, desde: "09:00", hasta: "18:00" }));
 
@@ -73,7 +89,7 @@ export type DemoOutcome = { handled: true; status: DemoStatus; analyze?: string 
 async function latestSession(phone: string): Promise<DemoSession | null> {
   const [s] = await sql<DemoSession[]>`
     select * from demo_sessions
-    where phone = ${phone} and updated_at > now() - make_interval(hours => ${ACTIVE_HOURS})
+    where phone = ${phone} and waha_connection_id is null and updated_at > now() - make_interval(hours => ${ACTIVE_HOURS})
     order by updated_at desc limit 1`;
   return s ?? null;
 }
@@ -274,20 +290,30 @@ export async function analyzeDemo(sessionId: string): Promise<void> {
   if (!(await stillActive())) return;
   try {
     // Sin web no hay nada que leer: la ficha sale del nombre del consultorio.
+    // Si viene del link de su demo (/p/<código>), lo que se cargó a pedido en su ficha (tratamientos, precios).
+    const [ficha] = session.manual_name && session.outreach_code
+      ? await sql<Array<{ demo_info: string }>>`select demo_info from sales_outreach where code = ${session.outreach_code}`
+      : [];
     const manual = session.manual_name
-      ? manualProfile({
-          nombre: session.manual_name,
-          direccion: session.manual_address,
-          especialidad: session.manual_specialty,
-          profesional: session.manual_professional,
-          servicios: session.manual_services,
-        })
+      ? manualProfile(
+          {
+            nombre: session.manual_name,
+            direccion: session.manual_address,
+            especialidad: session.manual_specialty,
+            profesional: session.manual_professional,
+            servicios: session.manual_services,
+          },
+          ficha?.demo_info,
+        )
       : null;
     const site = manual ? null : await scrapeSite(session.website);
+    // Una portada con dos frases no alcanza para armar un consultorio: Sofi respondería sin datos.
+    if (site && readableChars(site) < MIN_SITE_CHARS) throw new ScrapeError(DEMO_ERRORS.poco_texto);
     const [active] = await sql`select id from demo_sessions where id = ${session.id} and status = 'analizando'`;
     if (!active) return;
     if (!(await stillActive())) return;
     const profile = manual ?? (await buildProfile(site!));
+    if ("noEsSalud" in profile && profile.noEsSalud) throw new ScrapeError(DEMO_ERRORS.no_salud);
     const clinic = await createDemoClinic(profile, site?.url ?? "", { id: session.id, pages: site?.pages.length ?? 0, site: site ?? undefined });
     if (!clinic) return; // la persona salió o pidió otra demo mientras leíamos
     captureLater("demo_prepared", demoPerson(session), {
@@ -315,7 +341,11 @@ export async function analyzeDemo(sessionId: string): Promise<void> {
         error_kind: scrapeFailed ? "scrape" : "other",
         preparation_ms: Date.now() - new Date(session.created_at).getTime(),
       });
-    if (failed && !web) await wahaSendText(session.chat_id, scrapeFailed ? DEMO_TEXTS.scrapeFailed(session.website) : DEMO_TEXTS.failed).catch(() => {});
+    const reason = e instanceof Error ? demoErrorReason(e.message) : null;
+    const text = reason === "no_salud" ? DEMO_TEXTS.notHealth(session.website)
+      : reason === "poco_texto" ? DEMO_TEXTS.thinSite(session.website)
+      : scrapeFailed ? DEMO_TEXTS.scrapeFailed(session.website) : DEMO_TEXTS.failed;
+    if (failed && !web) await wahaSendText(session.chat_id, text).catch(() => {});
   }
 }
 

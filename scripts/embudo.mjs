@@ -41,8 +41,13 @@ const SPOKE = "event = 'demo_conversation_ended' AND toInt(coalesce(properties.u
 // La versión de la demo personal: la misma regla que src/lib/demo-version.ts (DEMO_VERSION_HOGQL).
 // Si se cambia el corte, cambiarlo en los dos lados.
 const ESFERA_DESDE = "2026-11-07 15:30:00";
-const VERSION = `coalesce(properties.demo_version, if(timestamp < toDateTime('${ESFERA_DESDE}'), 'con_probar', 'esfera'))`;
-const VERSION_LABEL = { con_probar: "A · Con «Probar la demo» (hasta el 07/11)", esfera: "B · Pantalla única con la esfera (desde el 07/11)" };
+const CHAT_DESDE = "2026-12-02 18:00:00";
+const VERSION = `coalesce(properties.demo_version, if(timestamp < toDateTime('${ESFERA_DESDE}'), 'con_probar', if(timestamp < toDateTime('${CHAT_DESDE}'), 'esfera', 'chat')))`;
+const VERSION_LABEL = {
+  con_probar: "A · Con «Probar la demo» (hasta el 07/11)",
+  esfera: "B · Pantalla única con la esfera (del 07/11 al 02/12)",
+  chat: "C · Abre en el chat (desde el 02/12)",
+};
 
 const isoDay = (date) => date.toISOString().slice(0, 10);
 const addDays = (day, n) => isoDay(new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000));

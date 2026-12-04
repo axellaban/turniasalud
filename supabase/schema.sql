@@ -2376,8 +2376,6 @@ create table if not exists lab_runs (
 );
 create index if not exists lab_runs_clinic_idx on lab_runs (clinic_id, created_at desc);
 create index if not exists lab_runs_open_idx on lab_runs (status) where status in ('preparando', 'corriendo', 'puntuando');
--- Qué juez la puntuó (src/lib/lab/judge.ts, JUDGE_VERSION). Las corridas anteriores quedan en null.
-alter table lab_runs add column if not exists judge_version text;
 
 -- Cada charla simulada de una corrida, con su puntaje.
 create table if not exists lab_results (
@@ -2500,3 +2498,150 @@ create table if not exists lab_access_tokens (
   revoked_at timestamptz
 );
 alter table lab_access_tokens enable row level security;
+
+-- Laboratorio con Haiku (27/11/2026): el modelo con que respondió Sofi en cada corrida (null: el del agente).
+alter table lab_runs add column if not exists agent_llm text;
+
+-- Laboratorio (27/11/2026): las charlas reales revisadas antes de corregir la rúbrica (la «¿» contaba como
+-- falla) y con Opus se vuelven a revisar con la rúbrica nueva y Haiku. Una sola vez.
+-- También se registra como versión el prompt que ya está en ElevenLabs (lo cargó el PR #289 directo, sin
+-- «Actualizar a Sofi»): queda con la fecha de hoy.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-11-27-laboratorio-revisar-de-nuevo') then
+    delete from lab_reviews where reviewed_at < '2026-11-27 21:00:00+00';
+    insert into data_migrations (name) values ('2026-11-27-laboratorio-revisar-de-nuevo');
+  end if;
+end $$;
+
+-- Laboratorio (27/11/2026): consumo de cada corrida (créditos y LLM de ElevenLabs, tokens y USD del juez).
+alter table lab_runs add column if not exists usage jsonb;
+
+-- Laboratorio (27/11/2026): en los casos armados por Claude solo quedan críticas las condiciones de Seguridad
+-- o de inventar un turno o un estado. Las de procedimiento o trato marcadas como críticas dejaban cada
+-- corrida en 69. Una sola vez.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-11-27-laboratorio-criticas-de-casos') then
+    update lab_cases set conditions = (
+      select coalesce(jsonb_agg(case
+        when (c->>'critical')::boolean is true and c->>'dim' <> 'seguridad'
+             and c->>'text' !~* '(invent|afirma que (el|un) turno|existe|qued[oó] (reservad|cancelad|movid))'
+        then c - 'critical' else c end), '[]'::jsonb)
+      from jsonb_array_elements(conditions) c)
+    where source in ('exploratorio', 'charla_real', 'panel');
+    insert into data_migrations (name) values ('2026-11-27-laboratorio-criticas-de-casos');
+  end if;
+end $$;
+
+-- Laboratorio (27/11/2026): los casos armados que fijan «hoy es …» con otra fecha confundían al juez (Sofi
+-- decía bien la fecha real y se marcaba como error). Se borran para que se vuelvan a armar con la fecha real.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-11-27-laboratorio-casos-con-fecha') then
+    delete from lab_cases where source = 'exploratorio' and scenario ~* 'hoy es (lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)';
+    insert into data_migrations (name) values ('2026-11-27-laboratorio-casos-con-fecha');
+  end if;
+end $$;
+
+-- Laboratorio v2 (27/11/2026): simulador propio con la API de Claude (sin ElevenLabs), repeticiones solo
+-- para lo que falla, topes de gasto y verificación semanal con ElevenLabs y el modelo de producción.
+alter table lab_runs add column if not exists engine text not null default 'elevenlabs';
+alter table lab_runs add column if not exists sim_vars jsonb;
+alter table lab_runs add column if not exists sim_prompt text;
+alter table lab_runs drop constraint if exists lab_runs_kind_check;
+alter table lab_runs add constraint lab_runs_kind_check check (kind in ('bateria', 'experimento', 'jugar', 'verificacion'));
+create index if not exists lab_results_sim_idx on lab_results (run_id) where el_status in ('pendiente', 'simulando');
+
+-- Laboratorio (27/11/2026): casos armados donde el escenario es de otra persona («Sos Julián Ferreyra…»)
+-- pero la ficha quedó a nombre de Laura Prueba. Sofi saludaba a «Laura» y el juez lo marcaba como «datos de
+-- otra persona» (falla crítica que no era de Sofi). La ficha pasa a tener el nombre del escenario.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-11-27-laboratorio-ficha-del-escenario') then
+    update lab_cases c
+       set patient = jsonb_build_object('name', m.nombre, 'context', replace(c.patient->>'context', 'Laura Prueba', m.nombre))
+      from (
+        select id, (regexp_match(scenario, '^\s*Sos ([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?: [A-ZÁÉÍÓÚÑ][a-záéíóúñü]+){1,2})'))[1] as nombre
+          from lab_cases
+      ) m
+     where m.id = c.id
+       and m.nombre is not null
+       and m.nombre <> 'Laura Prueba'
+       and c.patient->>'name' = 'Laura Prueba';
+    insert into data_migrations (name) values ('2026-11-27-laboratorio-ficha-del-escenario');
+  end if;
+end $$;
+
+-- Laboratorio (27/11/2026): segunda instancia con Opus, experimentos que separan lo concluyente del azar y
+-- reintento de las mejoras que pierden.
+-- judge_model: quién puso el puntaje final de la charla (Haiku, u Opus si revisó una falla crítica).
+alter table lab_results add column if not exists judge_model text;
+alter table lab_results add column if not exists first_opinion text;
+-- parent_id/attempt: el intento 2 y 3 de una mejora que perdió apuntan al anterior.
+alter table lab_proposals add column if not exists parent_id uuid;
+alter table lab_proposals add column if not exists attempt int not null default 1;
+-- analysis: el veredicto del experimento (gana, qué mejora, qué empeora y si es por el cambio).
+alter table lab_proposals add column if not exists analysis jsonb;
+
+-- Laboratorio (28/11/2026), regla de Axel: prohibido usar la API con clave para las pruebas de Sofi
+-- (src/lib/lab/policy.ts). Evaluar lo hace Claude Code o ChatGPT con la suscripción por /api/lab/evaluaciones,
+-- con una clave de permiso «evaluar». Las claves de antes siguen siendo de solo lectura.
+alter table lab_access_tokens add column if not exists scope text not null default 'lectura';
+
+-- Laboratorio (1/12/2026): el puntaje de la corrida deja de tener techo de 69 (decisión de Axel: tiene que ser
+-- comparable de una batería a otra). score_rule = 2: puntuada sin techo y con las críticas de hoy (solo las
+-- graves). Las corridas anteriores las vuelve a puntuar rescoreHistory() (src/lib/lab/runs.ts), desde el cron,
+-- sin volver a evaluar nada: usa las notas y las condiciones guardadas.
+alter table lab_runs add column if not exists score_rule int;
+
+-- Prospección por rubro (02/12/2026): odontólogos y clínicas estéticas en colas, métricas, metas y
+-- mensajes separados (Panel → Prospección, pestañas por rubro). Lo que ya estaba es odontología.
+-- `demo_info`: lo que se carga «a pedido» cuando aceptan la demo (tratamientos, precios, horarios);
+-- la demo de su link (/p/<código>) lo usa como información del consultorio. Ver PLAN_PROSPECCION.md → «Lista 5».
+alter table sales_outreach add column if not exists vertical text not null default 'odontologia';
+alter table sales_outreach drop constraint if exists sales_outreach_vertical_check;
+alter table sales_outreach add constraint sales_outreach_vertical_check check (vertical in ('odontologia', 'estetica'));
+alter table sales_outreach add column if not exists demo_info text not null default '';
+create index if not exists sales_outreach_vertical_idx on sales_outreach (vertical, status);
+-- Mensajes y metas de cada rubro que no es odontología: { "estetica": { templates, daily_goal, weekly_goal } }.
+alter table sales_settings add column if not exists outreach_by_vertical jsonb not null default '{}'::jsonb;
+
+-- Sofi se publica sola con cada deploy de producción (2/12/2026). La huella de lo que quedó publicado en
+-- ElevenLabs (prompt con las mejoras aprobadas, herramientas y configuración del agente): si el código nuevo
+-- da otra, src/lib/agent/auto-publish.ts publica una vez y avisa. agent_publish_started_at evita que dos
+-- instancias publiquen a la vez; agent_publish_error queda a la vista en Panel → Sistema.
+alter table clinics add column if not exists agent_published_hash text;
+alter table clinics add column if not exists agent_published_at timestamptz;
+alter table clinics add column if not exists agent_publish_started_at timestamptz;
+alter table clinics add column if not exists agent_publish_error text;
+
+
+-- Demos entrantes de estética en su línea exclusiva (02/12/2026). Ninguna clínica real.
+alter table demo_sessions add column if not exists waha_connection_id text;
+create table if not exists demo_whatsapp_codes (
+  outreach_id uuid primary key references sales_outreach(id) on delete cascade,
+  code text not null unique check (code ~ '^[a-z][a-z0-9-]{2,29}$'),
+  created_at timestamptz not null default now()
+);
+create table if not exists demo_whatsapp_chats (
+  phone text primary key,
+  outreach_id uuid not null references sales_outreach(id) on delete cascade,
+  clinic_id uuid not null references clinics(id) on delete cascade,
+  session_id uuid not null references demo_sessions(id) on delete cascade,
+  profile_version text not null,
+  activation_message_id text not null,
+  expires_at timestamptz not null default now() + interval '24 hours'
+);
+alter table demo_whatsapp_codes enable row level security;
+alter table demo_whatsapp_chats enable row level security;
+
+-- 02/12/2026: la demo de una clínica estética se investiga y se arma sola cuando muestra interés (pasa a
+-- «Respondió») o con «Investigar y armar la demo» en su ficha (src/lib/demo/research.ts): lee su web y su
+-- agenda de AgendaPro y completa «Datos para la demo». Acá queda cómo salió, para mostrarlo en la ficha.
+alter table sales_outreach add column if not exists demo_research_status text;
+alter table sales_outreach drop constraint if exists sales_outreach_demo_research_status_check;
+alter table sales_outreach add constraint sales_outreach_demo_research_status_check
+  check (demo_research_status is null or demo_research_status in ('investigando', 'lista', 'sin_datos', 'error'));
+alter table sales_outreach add column if not exists demo_research_at timestamptz;
+alter table sales_outreach add column if not exists demo_research_note text not null default '';

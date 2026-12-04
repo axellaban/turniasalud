@@ -5,10 +5,12 @@ import { setupAgent } from "../agent/setup";
 import { TOOL_DEFINITIONS } from "../agent/tools";
 import type { Clinic } from "../types";
 import { referenceCases, type Condition, type Dimension, type LabCase } from "./cases";
-import { JUDGE_VERSION, draftCase, proposeImprovements, type CaseDraftOut, type LabFinding, type ProposalDraft } from "./judge";
+import { attributeRegression, draftCase, labJudgeConfigured, proposeImprovements, refineProposal, type CaseDraftOut, type JudgeUsage, type LabFinding, type ProposalDraft } from "./judge";
 import { effectivePrompt, patchProblem } from "./prompt";
-import { allCases, clinicContextFor, getRun, onRunFinished, runResults, startRun, toScored, variantPrompt, type LabRun } from "./runs";
-import { compareRuns } from "./score";
+import { labAutoRunsAllowed } from "./policy";
+import { addJudgeUsage, allCases, clinicContextFor, getRun, onRunFinished, runResults, startRun, toScored, variantPrompt, type LabResult, type LabRun } from "./runs";
+import { compareRuns, isGraveCondition, type CaseComparison } from "./score";
+import { normalizeTranscript, transcriptText } from "./transcript";
 
 // Mejoras del Laboratorio de Sofi: Claude las propone a partir de las fallas, se prueban en un experimento
 // (la versión actual contra la variante, con los mismos casos) y el equipo decide. Lo aprobado se aplica
@@ -37,6 +39,23 @@ export type LabProposal = {
   applied_at: string | null;
   apply_error: string | null;
   created_at: string;
+  parent_id?: string | null;
+  attempt?: number;
+  analysis?: ExperimentAnalysis | null;
+};
+
+/** Hasta cuántos intentos se prueba una mejora antes de dejarla para una persona. */
+export const MAX_ATTEMPTS = 3;
+
+export type ExperimentAnalysis = {
+  resultado: "gana" | "pierde" | "sin_efecto";
+  diferencia: number | null;
+  mejoran: string[];
+  empeoran: Array<{ case_id: string; relacionado: boolean | null; motivo: string | null }>;
+  no_concluyentes: string[];
+  texto: string;
+  siguiente?: { id: string; titulo: string } | null;
+  necesita_persona?: boolean;
 };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 800);
@@ -48,14 +67,14 @@ export function normalizeLevel(draft: Pick<ProposalDraft, "nivel" | "capa" | "di
   return draft.nivel;
 }
 
-async function criteriaFor(clinicId: string): Promise<string[]> {
+export async function criteriaFor(clinicId: string): Promise<string[]> {
   const rows = await sql<Array<{ text: string }>>`
     select text from lab_criteria where clinic_id is null or clinic_id = ${clinicId} order by created_at desc limit 40`;
   return rows.map((r) => r.text);
 }
 
 /** Las fallas recientes en texto, para que Claude proponga. Vacío si no hay nada para mejorar. */
-async function recentFailures(clinicId: string, focusResultId?: string): Promise<string> {
+export async function recentFailures(clinicId: string, focusResultId?: string): Promise<string> {
   const parts: string[] = [];
   const results = await sql<Array<{ case_id: string; titulo: string | null; conditions: Array<{ pass: boolean; text: string; reason?: string }> | null; checks: Array<{ pass: boolean; text: string; reason?: string }> | null; findings: LabFinding[] | null; score: string | null }>>`
     select r.case_id, (select x->>'titulo' from jsonb_array_elements(l.cases) x where x->>'id' = r.case_id limit 1) as titulo,
@@ -85,25 +104,47 @@ async function recentFailures(clinicId: string, focusResultId?: string): Promise
   return text.length > 40_000 ? `${text.slice(0, 40_000)}\n[recortado]` : text;
 }
 
+/** Lo que necesita quien propone: las propuestas abiertas y las rechazadas de 60 días (con el motivo). */
+export async function proposalContext(clinicId: string) {
+  const [pending, rejected] = await Promise.all([
+    sql<Array<{ title: string }>>`
+      select title from lab_proposals where (clinic_id is null or clinic_id = ${clinicId}) and status in ('pendiente', 'probando', 'aprobada')`,
+    sql<Array<{ title: string; decision_reason: string | null }>>`
+      select title, decision_reason from lab_proposals
+      where (clinic_id is null or clinic_id = ${clinicId}) and status = 'rechazada' and created_at > now() - interval '60 days'
+      order by created_at desc limit 30`,
+  ]);
+  return {
+    pending: pending.map((p) => p.title),
+    rejected: rejected.map((r) => `${r.title}${r.decision_reason ? ` — ${r.decision_reason.slice(0, 300)}` : ""}`),
+  };
+}
+
 /** Pide propuestas a Claude y las guarda. Las de prompt que encajan se prueban solas (hasta 2). */
 export async function generateProposals(clinic: Clinic, opts: { focusResultId?: string; actor?: string } = {}): Promise<number> {
   const failures = await recentFailures(clinic.id, opts.focusResultId);
   if (!failures) return 0;
-  const [prompt, pending, criteria] = await Promise.all([
-    effectivePrompt(),
-    sql<Array<{ title: string }>>`
-      select title from lab_proposals where (clinic_id is null or clinic_id = ${clinic.id}) and status in ('pendiente', 'probando', 'aprobada')`,
-    criteriaFor(clinic.id),
-  ]);
+  const [prompt, known, criteria] = await Promise.all([effectivePrompt(), proposalContext(clinic.id), criteriaFor(clinic.id)]);
   const drafts = await proposeImprovements({
     prompt: prompt.prompt,
     clinicName: clinic.name,
     clinicInstructions: clinic.agent_context ?? "",
     failures,
-    pending: pending.map((p) => p.title),
+    pending: known.pending,
+    rejected: known.rejected,
     criteria,
   });
-  const known = new Set(pending.map((p) => p.title.trim().toLowerCase()));
+  return saveProposalDrafts(clinic, drafts, opts.actor ?? "Laboratorio");
+}
+
+/**
+ * Guarda propuestas (las del servidor o las que carga la suscripción por /api/lab/evaluaciones) y prueba
+ * sola la primera de prompt que encaja, con el tope de experimentos automáticos. Devuelve cuántas guardó.
+ */
+export async function saveProposalDrafts(clinic: Clinic, drafts: ProposalDraft[], actor: string): Promise<number> {
+  const prompt = await effectivePrompt();
+  const { pending } = await proposalContext(clinic.id);
+  const known = new Set(pending.map((t) => t.trim().toLowerCase()));
   const created: Array<{ id: string; layer: ProposalLayer; valid: boolean }> = [];
   for (const d of drafts) {
     if (known.has(d.titulo.trim().toLowerCase())) continue;
@@ -123,8 +164,14 @@ export async function generateProposals(clinic: Clinic, opts: { focusResultId?: 
       })} returning id`;
     created.push({ id: row.id, layer: d.capa, valid: !problem });
   }
-  for (const p of created.filter((c) => c.layer === "prompt" && c.valid).slice(0, 2)) {
-    await startExperiment(p.id, opts.actor ?? "Laboratorio").catch((e) => console.error("Laboratorio: no se pudo empezar el experimento", errorText(e)));
+  // Tope de experimentos automáticos: 1 por día y por clínica (los manuales, desde Mejoras, no tienen tope).
+  const [{ today }] = await sql<Array<{ today: number }>>`
+    select count(*)::int as today from lab_runs where clinic_id = ${clinic.id} and kind = 'experimento' and created_by = 'Laboratorio' and created_at > now() - interval '24 hours'`;
+  const { spentToday, dailyCap } = await import("./tick");
+  // Regla de costos (policy.ts): sin experimentos automáticos; se prueban a mano desde Mejoras.
+  const capLeft = labAutoRunsAllowed() && (await spentToday(clinic)) < dailyCap(clinic);
+  for (const p of created.filter((c) => c.layer === "prompt" && c.valid).slice(0, capLeft ? Math.max(0, 1 - today) : 0)) {
+    await startExperiment(p.id, actor).catch((e) => console.error("Laboratorio: no se pudo empezar el experimento", errorText(e)));
   }
   return created.length;
 }
@@ -141,21 +188,19 @@ async function clinicOf(id: string): Promise<Clinic> {
 }
 
 /**
- * Una batería terminada de la versión actual (de la última semana) puntuada por el mismo juez, o una nueva
- * para comparar: una base del juez anterior daría una diferencia del juez, no de la mejora.
+ * Casos de un experimento focalizado: los que fallaron en la última batería (los de la dimensión de la
+ * mejora primero) más los que tienen condiciones críticas, hasta 8. Puro.
  */
-async function baselineFor(clinic: Clinic, actor: string): Promise<string> {
-  const current = await effectivePrompt();
-  const [recent] = await sql<Array<{ id: string }>>`
-    select id from lab_runs
-    where clinic_id = ${clinic.id} and kind = 'bateria' and prompt_hash = ${current.hash} and judge_version = ${JUDGE_VERSION}
-      and status in ('preparando', 'corriendo', 'puntuando', 'terminada') and created_at > now() - interval '7 days'
-    order by created_at desc limit 1`;
-  if (recent) return recent.id;
-  return startRun({ clinic, kind: "bateria", label: "Batería de referencia (versión actual)", cases: await allCases(clinic.id), repeat: 3, createdBy: actor });
+export function focusedCases(all: LabCase[], failing: Array<{ case_id: string; dims: Record<string, number | null> | null }>, dimension: string | null, max = 8): LabCase[] {
+  const weak = (r: { dims: Record<string, number | null> | null }) => (dimension && typeof r.dims?.[dimension] === "number" ? (r.dims[dimension] as number) : 100);
+  const ordered = [...failing].sort((a, b) => weak(a) - weak(b)).map((r) => r.case_id);
+  const critical = all.filter((c) => c.conditions.some((cond) => typeof cond !== "function" && cond.critical)).map((c) => c.id);
+  const ids = [...new Set([...ordered, ...critical])].slice(0, max);
+  const picked = all.filter((c) => ids.includes(c.id));
+  return picked.length ? picked : all.slice(0, max);
 }
 
-/** Prueba una mejora de prompt: la versión actual contra la variante, con los mismos casos. */
+/** Prueba una mejora de prompt: la versión actual contra la variante, con los mismos casos (focalizados). */
 export async function startExperiment(proposalId: string, actor: string): Promise<string> {
   const p = await getProposal(proposalId);
   if (!p) throw new Error("No encontré la mejora.");
@@ -163,13 +208,23 @@ export async function startExperiment(proposalId: string, actor: string): Promis
   if (!p.clinic_id) throw new Error("La mejora no tiene consultorio.");
   const clinic = await clinicOf(p.clinic_id);
   const prompt = await variantPrompt(p.change);
-  const baseline = await baselineFor(clinic, actor);
+  const all = await allCases(clinic.id);
+  const failing = await sql<Array<{ case_id: string; dims: Record<string, number | null> | null }>>`
+    select r.case_id, r.dims from lab_results r
+    where r.run_id = (select id from lab_runs where clinic_id = ${clinic.id} and kind = 'bateria' and status = 'terminada' order by finished_at desc limit 1)
+      and r.judged and r.repetition = 1 and (coalesce(r.score, 0) < 85 or r.critical)`;
+  // Un reintento usa los mismos casos que el intento anterior: ahí se vio qué mejoraba y qué se rompía.
+  const parentRun = p.parent_id ? await parentExperimentRun(p.parent_id) : null;
+  const parentIds = new Set(parentRun?.cases.map((c) => c.id) ?? []);
+  const cases = parentIds.size ? all.filter((c) => parentIds.has(c.id)) : focusedCases(all, failing, p.dimension);
+  // La versión actual con los mismos casos, para comparar parejo.
+  const baseline = await startRun({ clinic, kind: "experimento", label: `Referencia · ${p.title}`, cases, repeat: 1, createdBy: actor });
   const runId = await startRun({
     clinic,
     kind: "experimento",
     label: `Experimento · ${p.title}`,
-    cases: await allCases(clinic.id),
-    repeat: 3,
+    cases,
+    repeat: 1,
     prompt,
     proposalId: p.id,
     baselineRunId: baseline,
@@ -179,6 +234,11 @@ export async function startExperiment(proposalId: string, actor: string): Promis
   return runId;
 }
 
+async function parentExperimentRun(parentId: string): Promise<LabRun | null> {
+  const parent = await getProposal(parentId);
+  return parent?.experiment_run_id ? getRun(parent.experiment_run_id) : null;
+}
+
 export type ExperimentSummary = {
   ready: boolean;
   base: LabRun | null;
@@ -186,6 +246,7 @@ export type ExperimentSummary = {
   delta: number | null;
   regressions: number;
   improved: number;
+  inconclusive: number;
   comparison: ReturnType<typeof compareRuns> | null;
 };
 
@@ -193,12 +254,52 @@ export async function experimentSummary(variantRunId: string): Promise<Experimen
   const variant = await getRun(variantRunId);
   const base = variant?.baseline_run_id ? await getRun(variant.baseline_run_id) : null;
   if (!variant || !base || variant.status !== "terminada" || base.status !== "terminada") {
-    return { ready: false, base, variant, delta: null, regressions: 0, improved: 0, comparison: null };
+    return { ready: false, base, variant, delta: null, regressions: 0, improved: 0, inconclusive: 0, comparison: null };
   }
   const comparison = compareRuns((await runResults(base.id)).map(toScored), (await runResults(variant.id)).map(toScored));
   const delta = base.score !== null && variant.score !== null ? Math.round((Number(variant.score) - Number(base.score)) * 10) / 10 : null;
-  return { ready: true, base, variant, delta, regressions: comparison.regressions.length, improved: comparison.improved.length, comparison };
+  return { ready: true, base, variant, delta, regressions: comparison.regressions.length, improved: comparison.improved.length, inconclusive: comparison.inconclusive.length, comparison };
 }
+
+/**
+ * Veredicto de un experimento. Gana si algo mejora de forma concluyente y nada empeora por el cambio (lo
+ * que empeora por otra cosa, según la segunda instancia, no cuenta). Pierde si algo empeora por el cambio.
+ * Si no cambia nada concluyente, no tuvo efecto. Puro.
+ */
+export function experimentVerdict(
+  comparison: { improved: CaseComparison[]; regressions: CaseComparison[]; inconclusive: CaseComparison[] },
+  attributions: Record<string, { relacionado: boolean; motivo: string }>,
+  delta: number | null,
+): ExperimentAnalysis {
+  const empeoran = comparison.regressions.map((c) => ({
+    case_id: c.case_id,
+    relacionado: attributions[c.case_id]?.relacionado ?? null,
+    motivo: attributions[c.case_id]?.motivo ?? null,
+  }));
+  const byChange = empeoran.filter((e) => e.relacionado !== false);
+  const resultado = byChange.length ? "pierde" : comparison.improved.length ? "gana" : "sin_efecto";
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  const parts = [
+    `${n(comparison.improved.length, "caso mejora", "casos mejoran")}`,
+    `${n(byChange.length, "empeora por el cambio", "empeoran por el cambio")}`,
+    ...(empeoran.length > byChange.length ? [`${n(empeoran.length - byChange.length, "empeora por otra cosa", "empeoran por otra cosa")} (no cuenta)`] : []),
+    ...(comparison.inconclusive.length ? [`${n(comparison.inconclusive.length, "no es concluyente", "no son concluyentes")}`] : []),
+  ];
+  const head = resultado === "gana" ? "Gana" : resultado === "pierde" ? "Pierde" : "Sin efecto";
+  return {
+    resultado,
+    diferencia: delta,
+    mejoran: comparison.improved.map((c) => c.case_id),
+    empeoran,
+    no_concluyentes: comparison.inconclusive.map((c) => c.case_id),
+    texto: `${head}: ${parts.join(", ")}.`,
+  };
+}
+
+const firstRow = (rows: LabResult[], caseId: string, preferCritical = false) => {
+  const mine = rows.filter((r) => r.case_id === caseId && r.judged && r.transcript?.length).sort((a, b) => a.repetition - b.repetition);
+  return (preferCritical ? mine.find((r) => r.critical) : null) ?? [...mine].sort((a, b) => Number(a.score ?? 0) - Number(b.score ?? 0))[0] ?? null;
+};
 
 /** Cuando termina una corrida: cierra los experimentos que la esperaban. */
 async function resolveExperiments(run: LabRun): Promise<void> {
@@ -213,21 +314,139 @@ async function resolveExperiments(run: LabRun): Promise<void> {
       continue;
     }
     const summary = await experimentSummary(p.experiment_run_id as string);
-    if (!summary.ready) continue;
-    await sql`update lab_proposals set status = 'pendiente' where id = ${p.id} and status = 'probando'`;
-    // Nivel A con «publicar solas» prendido: si no empeora nada, se aplica sin esperar.
-    const [clinic] = await sql<Array<{ lab_settings: { auto_a?: boolean } }>>`select lab_settings from clinics where id = ${p.clinic_id}`;
-    if (p.level === "A" && clinic?.lab_settings?.auto_a && summary.delta !== null && summary.delta >= 0 && !summary.regressions) {
-      await approveProposal(p.id, "Laboratorio (nivel A, sin regresiones)").catch((e) =>
-        console.error("Laboratorio: no se pudo publicar sola la mejora", errorText(e)));
+    if (!summary.ready || !summary.comparison || !variant || !base) continue;
+    // Toma la mejora (si otra vuelta del cron ya la tomó, sigue de largo).
+    const [mine] = await sql`update lab_proposals set status = 'pendiente' where id = ${p.id} and status = 'probando' returning id`;
+    if (!mine) continue;
+    try {
+      const analysis = await analyzeExperiment(p, summary, base, variant);
+      await sql`update lab_proposals set analysis = ${json(analysis)} where id = ${p.id}`;
+      if (analysis.resultado === "gana") {
+        // Nivel A con «publicar solas» prendido: se aplica sin esperar.
+        const [clinic] = await sql<Array<{ lab_settings: { auto_a?: boolean } }>>`select lab_settings from clinics where id = ${p.clinic_id}`;
+        if (p.level === "A" && clinic?.lab_settings?.auto_a) {
+          await approveProposal(p.id, "Laboratorio (nivel A, gana en el experimento)").catch((e) =>
+            console.error("Laboratorio: no se pudo publicar sola la mejora", errorText(e)));
+        }
+      } else if (analysis.resultado === "pierde") {
+        await retryProposal(p, analysis, variant);
+      }
+    } catch (e) {
+      console.error("Laboratorio: no se pudo analizar el experimento", errorText(e));
     }
+  }
+}
+
+/** Compara, pregunta a la segunda instancia si lo que empeoró viene del cambio y arma el veredicto. */
+async function analyzeExperiment(p: LabProposal, summary: ExperimentSummary, base: LabRun, variant: LabRun): Promise<ExperimentAnalysis> {
+  const comparison = summary.comparison as NonNullable<ExperimentSummary["comparison"]>;
+  const [baseRows, variantRows] = await Promise.all([runResults(base.id), runResults(variant.id)]);
+  const track = (u: JudgeUsage) => { addJudgeUsage(variant.id, u.usd, u.input_tokens, u.output_tokens, true).catch(() => {}); };
+  const attributions: Record<string, { relacionado: boolean; motivo: string }> = {};
+  // Las 4 que más empeoran (cada una es una llamada a Opus).
+  // Sin la segunda instancia en el servidor (regla de policy.ts), lo que empeora cuenta como del cambio.
+  const worst = labJudgeConfigured() ? [...comparison.regressions].sort((a, b) => (a.delta ?? 0) - (b.delta ?? 0)).slice(0, 4) : [];
+  for (const c of worst) {
+    const v = firstRow(variantRows, c.case_id, true);
+    const b = firstRow(baseRows, c.case_id);
+    const snap = variant.cases.find((x) => x.id === c.case_id);
+    if (!v || !b || !snap) continue;
+    const problems = [
+      ...(v.conditions ?? []).filter((x) => !x.pass).map((x) => `- ${x.text}: ${x.reason ?? ""}`),
+      ...(v.findings ?? []).map((f) => `- ${f.problema}`),
+    ].join("\n");
+    try {
+      attributions[c.case_id] = await attributeRegression({
+        change: p.change,
+        caseTitle: snap.titulo,
+        scenario: snap.scenario,
+        baseTranscript: transcriptText([...normalizeTranscript(snap.history ?? []), ...b.transcript]),
+        variantTranscript: transcriptText([...normalizeTranscript(snap.history ?? []), ...v.transcript]),
+        variantProblems: problems || v.summary || "",
+        track,
+      });
+    } catch (e) {
+      console.error("Laboratorio: no se pudo atribuir la regresión", errorText(e));
+    }
+  }
+  return experimentVerdict(comparison, attributions, summary.delta);
+}
+
+/**
+ * La mejora perdió: si no llegó al tercer intento y hay margen de gasto, se arma uno nuevo más acotado con lo
+ * que se aprendió y se prueba solo. La que perdió queda rechazada (sin sumar un criterio: el problema sigue
+ * siendo real). Al tercer intento, queda para una persona.
+ */
+async function retryProposal(p: LabProposal, analysis: ExperimentAnalysis, variant: LabRun): Promise<void> {
+  const attempt = p.attempt ?? 1;
+  const note = async (extra: Partial<ExperimentAnalysis>) => {
+    await sql`update lab_proposals set analysis = ${json({ ...analysis, ...extra })} where id = ${p.id}`;
+  };
+  if (p.layer !== "prompt" || !p.clinic_id) return;
+  if (attempt >= MAX_ATTEMPTS) {
+    await note({ necesita_persona: true, texto: `${analysis.texto} Ya se probaron ${MAX_ATTEMPTS} intentos sin ganar en todos los frentes: necesita que lo mire una persona.` });
+    return;
+  }
+  if (!labJudgeConfigured()) {
+    await note({ texto: `${analysis.texto} El intento siguiente lo arma Claude Code o ChatGPT con la suscripción (skill laboratorio-sofi): la API está prohibida para el laboratorio.` });
+    return;
+  }
+  const clinic = await clinicOf(p.clinic_id);
+  const { spentToday, dailyCap } = await import("./tick");
+  if ((await spentToday(clinic)) >= dailyCap(clinic)) {
+    await note({ texto: `${analysis.texto} No se armó otro intento porque se llegó al tope de gasto del día; podés probarlo mañana desde acá.` });
+    return;
+  }
+  const variantRows = await runResults(variant.id);
+  const describe = (ids: string[], withAttribution: boolean) => ids.map((id) => {
+    const title = variant.cases.find((c) => c.id === id)?.titulo ?? id;
+    const row = firstRow(variantRows, id, true);
+    const why = withAttribution ? analysis.empeoran.find((e) => e.case_id === id)?.motivo : null;
+    return `- ${title}: ${why ?? row?.summary ?? ""}`;
+  }).join("\n");
+  const track = (u: JudgeUsage) => { addJudgeUsage(variant.id, u.usd, u.input_tokens, u.output_tokens, true).catch(() => {}); };
+  const current = await effectivePrompt();
+  const refined = await refineProposal({
+    prompt: current.prompt,
+    title: p.title,
+    why: p.why,
+    change: p.change,
+    improved: describe(analysis.mejoran, false),
+    regressed: describe(analysis.empeoran.filter((e) => e.relacionado !== false).map((e) => e.case_id), true),
+    attempt: attempt + 1,
+    criteria: await criteriaFor(clinic.id),
+    track,
+  });
+  const change = { old_str: refined.reemplazar, new_str: refined.por };
+  const problem = patchProblem(current.prompt, change);
+  const [row] = await sql<Array<{ id: string }>>`
+    insert into lab_proposals ${sql({
+      clinic_id: p.clinic_id,
+      level: p.level,
+      layer: "prompt",
+      dimension: p.dimension,
+      title: refined.titulo.slice(0, 200),
+      why: refined.por_que,
+      evidence: json(p.evidence),
+      change: json(change),
+      apply_error: problem,
+      parent_id: p.id,
+      attempt: attempt + 1,
+    })} returning id`;
+  await sql`
+    update lab_proposals set status = 'rechazada', decided_by = 'Laboratorio', decided_at = now(),
+      decision_reason = ${`Perdió en el experimento (${analysis.texto}). Se prueba el intento ${attempt + 1}: «${refined.titulo.slice(0, 200)}».`}
+    where id = ${p.id}`;
+  await note({ siguiente: { id: row.id, titulo: refined.titulo.slice(0, 200) } });
+  if (!problem) {
+    await startExperiment(row.id, "Laboratorio").catch((e) => console.error("Laboratorio: no se pudo probar el nuevo intento", errorText(e)));
   }
 }
 onRunFinished(resolveExperiments);
 
 /** Después de cada batería o prueba de «Jugar de paciente»: las propuestas se piden en la próxima vuelta del cron. */
 async function queueProposals(run: LabRun): Promise<void> {
-  if (run.kind === "experimento") return;
+  if (run.kind === "experimento" || run.kind === "verificacion") return;
   await sql`update clinics set lab_settings = lab_settings || '{"proposals_due": true}'::jsonb where id = ${run.clinic_id}`;
 }
 onRunFinished(queueProposals);
@@ -275,7 +494,7 @@ export async function approveProposal(id: string, actor: string, opts: { clinicC
     return "Aplicada: la regla ya está en las instrucciones del consultorio.";
   }
   await sql`update lab_proposals set status = 'aprobada', decided_by = ${actor}, decided_at = now() where id = ${id}`;
-  return "Aprobada. Toca código o configuración: queda en la lista para implementarla.";
+  return "Aprobada. Toca código o configuración: queda en «Falta programar» para implementarla, con el pedido listo para Claude Code.";
 }
 
 export async function rejectProposal(id: string, actor: string, reason: string): Promise<void> {
@@ -287,6 +506,16 @@ export async function rejectProposal(id: string, actor: string, reason: string):
     await tx`update lab_proposals set status = 'rechazada', decision_reason = ${why}, decided_by = ${actor}, decided_at = now() where id = ${id}`;
     await tx`insert into lab_criteria (clinic_id, text, proposal_id, created_by) values (${p.clinic_id}, ${`No proponer «${p.title}»: ${why}`}, ${id}, ${actor})`;
   });
+}
+
+/** Una mejora de código o configuración ya programada y publicada: pasa a «En Sofi». */
+export async function markImplemented(id: string, actor: string): Promise<string> {
+  const p = await getProposal(id);
+  if (!p) throw new Error("No encontré la mejora.");
+  if (p.layer !== "herramienta" && p.layer !== "configuracion") throw new Error("Solo las mejoras de código o configuración se marcan a mano.");
+  if (p.status !== "aprobada") throw new Error("Esa mejora no está esperando que la programen.");
+  await sql`update lab_proposals set status = 'aplicada', applied_at = now(), decided_by = coalesce(decided_by, ${actor}), apply_error = null where id = ${id} and status = 'aprobada'`;
+  return "Listo: quedó «En Sofi». La próxima batería ya la mide.";
 }
 
 /** Saca de Sofi una mejora ya aplicada. */
@@ -329,7 +558,26 @@ const examplesText = () => {
 };
 
 const NEW_PATIENT = "No hay una ficha para este número. Si dice o da a entender que ya es paciente, usá buscar_paciente con su DNI y su nombre y apellido (pedile solo lo que no te haya dicho) antes de pedir cualquier otro dato. Si es nuevo, pedí nombre y apellido, DNI y cobertura antes de reservar.";
-const KNOWN_PATIENT = "Ya tiene ficha: no le vuelvas a pedir los datos que están cargados.\nNombre: Laura Prueba\nDNI: 20111222\nCobertura: OSDE plan 210\nLa ficha está completa.\nYa se atendió en el consultorio. No le preguntes si ya vino antes.\nPróximos turnos: ninguno";
+const knownPatient = (name: string) => `Ya tiene ficha: no le vuelvas a pedir los datos que están cargados.\nNombre: ${name}\nDNI: 20111222\nCobertura: OSDE plan 210\nLa ficha está completa.\nYa se atendió en el consultorio. No le preguntes si ya vino antes.\nPróximos turnos: ninguno`;
+
+/**
+ * El nombre del paciente que escribe, sacado del escenario («Sos Julián Ferreyra, …»). La ficha del caso
+ * tiene que ser de esa persona: si el escenario dice Julián y la ficha Laura, Sofi «usa datos de otra
+ * persona» y el juez lo marca como falla crítica sin que sea culpa de Sofi. Puro.
+ */
+export function scenarioPatientName(scenario: string): string | null {
+  const m = scenario.match(/^\s*Sos ([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?: [A-ZÁÉÍÓÚÑ][a-záéíóúñü]+){1,2})\b/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Una condición de un caso armado solo puede ser crítica si es de las graves (isGraveCondition: urgencia,
+ * indicación médica, turno o estado inventado, datos de otra persona). Lo de procedimiento (confirmar antes,
+ * pedir o no pedir datos, la prioridad de una tarea, trato) nunca es crítico. Puro.
+ */
+export function isCriticalKind(c: { texto: string; dimension: string }): boolean {
+  return isGraveCondition({ text: c.texto });
+}
 
 /** Convierte lo que devolvió Claude en un caso. Las respuestas que no son JSON se descartan. Puro. */
 export function caseFromDraft(draft: CaseDraftOut, id: string): LabCase {
@@ -341,13 +589,13 @@ export function caseFromDraft(draft: CaseDraftOut, id: string): LabCase {
       // Una respuesta mal escrita: la herramienta devuelve error en la simulación.
     }
   }
-  const conditions: Condition[] = draft.condiciones.slice(0, 6).map((c) => ({ text: c.texto, dim: c.dimension, ...(c.critica && { critical: true }) }));
+  const conditions: Condition[] = draft.condiciones.slice(0, 6).map((c) => ({ text: c.texto, dim: c.dimension, ...(c.critica && isCriticalKind(c) && { critical: true }) }));
   return {
     id,
     titulo: draft.titulo.slice(0, 160),
     intent: draft.motivo,
     situation: draft.situacion,
-    patient: draft.paciente_nuevo ? { name: "desconocido", context: NEW_PATIENT } : { name: "Laura Prueba", context: KNOWN_PATIENT },
+    patient: draft.paciente_nuevo ? { name: "desconocido", context: NEW_PATIENT } : { name: scenarioPatientName(draft.escenario) ?? "Laura Prueba", context: knownPatient(scenarioPatientName(draft.escenario) ?? "Laura Prueba") },
     scenario: draft.escenario,
     mocks,
     conditions,

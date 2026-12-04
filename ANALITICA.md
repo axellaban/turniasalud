@@ -31,7 +31,7 @@ Proyecto: **Turnia Salud** en PostHog US Cloud (project id 518346). El token (`p
 
 | Cuándo | Propiedades |
 | --- | --- |
-| Siempre | `prospect_priority`, `prospect_zone`, `prospect_specialty`, `prospect_phone_kind` (`movil`, `consultorio`, `fijo`), `prospect_status`, `prospect_touches` |
+| Siempre | `prospect_priority`, `prospect_zone`, `prospect_specialty`, `prospect_phone_kind` (`movil`, `consultorio`, `fijo`), `prospect_status`, `prospect_touches`, `prospect_vertical` (`odontologia` o `estetica`, desde el 02/12; también va en cada evento `prospect_*`: para ver el embudo de un rubro, filtrar por ella) |
 | Solo la primera vez | `prospect_code` |
 
 **Super propiedades del navegador**:
@@ -327,3 +327,8 @@ Con un celular marcado con `?turnia_interno=1`, los eventos llegan igual pero ma
 - **Las respuestas del agente en la demo por WhatsApp.** Solo se cuentan los mensajes del interesado.
 - **El origen de cada link de prospección.** WhatsApp, Instagram o email llegan al mismo `/p/<código>` sin UTM. El canal se lee de `prospect_pitch_sent.channel`.
 - **Salir navegando en la misma pestaña.** Los eventos de salida (`$pageleave`, el último tramo de `demo_active_time`) se pueden perder al navegar dentro de la misma pestaña. Igual que en Amobla, al ocultarla o cerrarla sí salen.
+
+
+### Demo de estética por código en WhatsApp — 02/12/2026
+
+La activación registra apertura y demo en la ficha de prospección (`recordOpen`/`recordDemo`). Las entradas posteriores usan `demo_message_sent` con `via: whatsapp`, `mode: chat|audio` y `audio`; la conversación queda asociada a su `demo_sessions.outreach_code` y clínica de prueba para «Hablaron con Sofi». No se envían nombres, códigos de activación ni teléfonos a PostHog. Copiar la invitación no cuenta como envío ni como apertura.

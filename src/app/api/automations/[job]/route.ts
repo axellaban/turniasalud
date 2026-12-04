@@ -11,6 +11,7 @@ import { monitorClinicWhatsapps } from "@/lib/waha-health";
 import { runInfraRadar } from "@/lib/infra-radar";
 import { runSequences } from "@/lib/campaign-sequences";
 import { runLab } from "@/lib/lab/tick";
+import { syncAgentsIfStale } from "@/lib/agent/auto-publish";
 import type { CampaignType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
       // Ya se dispara cada 10 minutos: el seguimiento de turnos ofrecidos va en la misma corrida,
       // sin pedir otro disparador en n8n. Si falla uno, el otro corre igual.
       const smileRun = job === "calendario" ? runSmileConnect() : Promise.resolve(null);
-      const [calendar, followups, changes, notices, smile, summaries, talks, whatsapp, sequences, radar, lab] = await Promise.allSettled([
+      const [calendar, followups, changes, notices, smile, summaries, talks, whatsapp, sequences, radar, lab, sofi] = await Promise.allSettled([
         job === "calendario" ? syncPendingCalendar() : Promise.resolve(null),
         sendOfferFollowups(),
         job === "calendario" ? checkCalendarChanges() : Promise.resolve(null),
@@ -74,7 +75,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
         job === "calendario" ? runInfraRadar() : Promise.resolve(null),
         // Laboratorio de Sofi: batería nocturna, puntaje de corridas y charlas, propuestas y resumen.
         job === "calendario" ? runLab() : Promise.resolve(null),
+        // Sofi publicada con el código de ahora: si el deploy no la pudo publicar al arrancar, va acá.
+        job === "calendario" ? syncAgentsIfStale("cron") : Promise.resolve(null),
       ]);
+      if (sofi.status === "rejected") console.error("Publicar a Sofi falló", sofi.reason);
       if (lab.status === "rejected") console.error("Laboratorio de Sofi falló", lab.reason);
       if (radar.status === "rejected") console.error("Radar de WhatsApp y VPS falló", radar.reason);
       if (sequences.status === "rejected") console.error("Secuencias de campañas fallaron", sequences.reason);
@@ -100,6 +104,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
         ...(talks.status === "fulfilled" && talks.value?.revisadas && { conversaciones_sin_resumen: talks.value }),
         ...(sequences.status === "fulfilled" && sequences.value?.length && { secuencias: sequences.value }),
         ...(lab.status === "fulfilled" && lab.value && Object.keys(lab.value).length > 0 && { laboratorio: lab.value }),
+        ...(sofi.status === "fulfilled" && sofi.value?.length && { sofi_publicada: sofi.value }),
       });
     } catch (e) {
       return NextResponse.json({ ok: false, job, error: e instanceof Error ? e.message : String(e) }, { status: 500 });

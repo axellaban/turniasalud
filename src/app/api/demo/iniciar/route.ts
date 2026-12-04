@@ -8,6 +8,7 @@ import { analyzeDemo } from "@/lib/demo/session";
 import { startWebDemo } from "@/lib/demo/web";
 import { normalizeManualClinic, normalizeWebsite } from "@/lib/demo/website";
 import { syncLeadsToSheet } from "@/lib/leads-sheet";
+import { looksLikeSpamLead } from "@/lib/leads-spam";
 import { recordDemo } from "@/lib/sales/outreach";
 import { syncTurniaSheet } from "@/lib/sheets/turnia-sheet";
 
@@ -33,6 +34,10 @@ export async function POST(request: Request) {
   const typed = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const email = EMAIL.test(typed) ? typed : null;
   const ip = request.headers.get("x-real-ip") ?? "sin-ip";
+  // Avisos falsos de dominios y SEO (ej. domains@search-turniasalud.app): no llegan a Pedidos de demo.
+  if (looksLikeSpamLead({ email: typed, web: website, nombre: manual?.nombre })) {
+    return NextResponse.json({ error: website && looksLikeSpamLead({ web: website }) ? "Revisá la dirección web." : "Revisá el email." }, { status: 400 });
+  }
 
   // Sin web no hay lectura que mandar por chat: va siempre al navegador.
   if (body.via === "navegador" || manual) {

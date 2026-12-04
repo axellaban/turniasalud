@@ -243,7 +243,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
       ["prospect_followup_sent", "prospecto:prueba-x1y", 2],
     ]);
     expect(mocks.capture[2].person).toEqual({
-      set: { prospect_priority: 3, prospect_zone: "Mar del Plata", prospect_specialty: null, prospect_phone_kind: "movil", prospect_status: "contactado", prospect_touches: 1 },
+      set: { prospect_priority: 3, prospect_zone: "Mar del Plata", prospect_specialty: null, prospect_phone_kind: "movil", prospect_status: "contactado", prospect_touches: 1, prospect_vertical: "odontologia" },
       setOnce: { prospect_code: "prueba-x1y" },
     });
     expect(JSON.stringify(mocks.capture)).not.toMatch(/Prueba Deshacer|5492230000001/);
@@ -310,7 +310,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
 
   it("su link de demo registra que la abrió y que la probó, con su nombre como profesional", async () => {
     const pub = await outreach.publicOutreach("lopez-j7k");
-    expect(pub).toEqual({ code: "lopez-j7k", name: "María Elvira López Sánchez", greeting: "María", title: "Dra.", business_name: "Consultorio Odontológico López", zone: "Mar del Plata", address: "Saavedra 3527", specialty: "Ortodoncia", website: null, priority: 2, phone_kind: "movil", status: "respondio", converso: false });
+    expect(pub).toEqual({ code: "lopez-j7k", name: "María Elvira López Sánchez", greeting: "María", title: "Dra.", business_name: "Consultorio Odontológico López", zone: "Mar del Plata", address: "Saavedra 3527", specialty: "Ortodoncia", website: null, priority: 2, phone_kind: "movil", status: "respondio", vertical: "odontologia", converso: false });
     expect(await outreach.publicOutreach("NO VALE")).toBeNull();
 
     const abrir = (await import("@/app/api/p/[code]/route")).POST;
@@ -322,15 +322,16 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(row).toEqual({ opens: 2, opened: true });
     expect((await outreach.outreachEvents(lopez)).filter((e) => e.kind === "abrio")).toHaveLength(1);
 
-    // Una sola pantalla: la esfera que le pide que le hable, el chat arriba y la ficha de su consultorio
-    // abajo, armada sin web con su consultorio, su nombre y sus tratamientos.
+    // Una sola pantalla: abre en el chat (versión C, 02/12) con las sugerencias de su tratamiento como
+    // botones, la voz en el selector de arriba y la ficha de su consultorio abajo, armada sin web con su
+    // consultorio, su nombre y sus tratamientos.
     const page = (await import("@/app/(personal)/p/[code]/page")).default;
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ code: "lopez-j7k" }), searchParams: Promise.resolve({}) }));
-    expect(html).toContain("Hablame como si fueras un paciente");
+    expect(html).toContain("Escribile como si fueras un paciente");
+    expect(html).toContain("Hola, ¿atienden ortodoncia? Es para mi hija.");
+    expect(html).not.toContain("Tocá para hablar");
     // El logo lleva al inicio de la web.
     expect(html).toMatch(/<a aria-label="Turnia Salud, ir al inicio"[^>]*href="\/"/);
-    expect(html).toContain("(usá datos ficticios)");
-    expect(html).toContain("Tocá para hablar");
     expect(html).toContain('aria-label="Cómo querés probarla"');
     expect(html).toContain("La ficha de tu consultorio");
     expect(html).toContain("Consultorio Odontológico López");
@@ -340,14 +341,14 @@ describe.runIf(base)("prospección a odontólogos", () => {
     const pirera = renderToStaticMarkup(await page({ params: Promise.resolve({ code: "pirera-g6h" }), searchParams: Promise.resolve({ vista: "panel" }) }));
     expect(pirera).toContain("Consultorio Odontológico Pirera");
     // Escribirle a Axel queda en la ficha, con el mensaje escrito. No dice quién es: la demo la puede probar la
-    // recepción o un doctor. Sin una línea de WAHA que le haya escrito (se le escribió a mano), el WhatsApp Business.
+    // recepción o un doctor. Sin una línea de WAHA que le haya escrito (se le escribió a mano), el WhatsApp personal.
     expect(html).toContain("¿Preferís que te la muestre yo?");
-    expect(html).toContain(`wa.me/5491130235483?text=${encodeURIComponent("Hola Axel! Vi el simulador de Consultorio Odontológico López. ¿Me lo mostrás funcionando?")}`);
+    expect(html).toContain(`wa.me/5491164090022?text=${encodeURIComponent("Hola Axel! Vi el simulador de Consultorio Odontológico López. ¿Me lo mostrás funcionando?")}`);
     expect(html).toContain('data-cta="talk_axel"');
     // Si le escribió una línea de WAHA, la charla sigue en ese chat.
     vi.stubEnv("WAHA_PROSPECCION", JSON.stringify({ url: "https://waha.example/", apiKey: "clave-de-prueba", session: "prospeccion", phone: "5492235000022" }));
     const { demoContactLine } = await import("@/lib/sales/voice-outreach");
-    expect(await demoContactLine("lopez-j7k")).toBe("5491130235483");
+    expect(await demoContactLine("lopez-j7k")).toBe("5491164090022");
     await sql`insert into sales_voice_sends (outreach_id, phone, status, stage, sender_phone, created_at)
               values (${lopez}, '+5492236147600', 'enviado', 'entrega', '5492235000022', now() - interval '1 hour'),
                      (${lopez}, '+5492236147600', 'error', 'no_abrio:2', '5491130235483', now())`;
@@ -356,7 +357,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(conLinea).toContain("wa.me/5492235000022?text=");
     // Una línea que ya no está configurada no cuenta.
     vi.stubEnv("WAHA_PROSPECCION", "");
-    expect(await demoContactLine("lopez-j7k")).toBe("5491130235483");
+    expect(await demoContactLine("lopez-j7k")).toBe("5491164090022");
     await sql`delete from sales_voice_sends where outreach_id = ${lopez}`;
 
     // El mensaje para reenviarles a los doctores: el segundo del Seguimiento 3, con su link.
@@ -443,7 +444,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(await mine()).toMatchObject({ person: "María Elvira López Sánchez", spoke: true });
     // Su página es una sola: después de hablar con Sofi, la vuelve a encontrar igual.
     const despues = renderToStaticMarkup(await page({ params: Promise.resolve({ code: "lopez-j7k" }), searchParams: Promise.resolve({}) }));
-    expect(despues).toContain("Hablame como si fueras un paciente");
+    expect(despues).toContain("Escribile como si fueras un paciente");
     expect(despues).toContain("La ficha de tu consultorio");
   }, 30000);
 
@@ -465,7 +466,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(ficha).toContain("Primero el saludo a la recepción, sin link");
 
     const mensajes = (await import("@/app/panel/(app)/prospeccion/mensajes/page")).default;
-    expect(renderToStaticMarkup(await mensajes())).toContain("Mensajes y metas");
+    expect(renderToStaticMarkup(await mensajes({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain("Mensajes y metas");
     expect(await actions.saveTemplatesAction(undefined, form({ daily_goal: "0", weekly_goal: "250" }))).toMatchObject({ ok: false });
     expect(await actions.saveTemplatesAction(undefined, form({ daily_goal: "40", weekly_goal: "200", whatsapp_entrega: "Acá está! {link}" }))).toMatchObject({ ok: true });
     const settings = await outreach.outreachSettings();
@@ -475,7 +476,7 @@ describe.runIf(base)("prospección a odontólogos", () => {
     expect(Object.keys(stored.outreach_templates)).toEqual(["whatsapp_entrega"]);
 
     const importar = (await import("@/app/panel/(app)/prospeccion/importar/page")).default;
-    expect(renderToStaticMarkup(await importar())).toContain("Importar la lista");
+    expect(renderToStaticMarkup(await importar({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain("Importar la lista");
   });
 
   it("la vista previa de WhatsApp queda guardada y sale al instante, también después de un deploy", async () => {

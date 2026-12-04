@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { sql, type TransactionSql as Tx } from "./db";
 import { notifyAxel } from "./chat-guard";
-import { wahaConnections } from "./waha-connections";
+import { wahaConnections, demoWahaConnection } from "./waha-connections";
 
 // Radar de WhatsApp (WAHA) y del VPS donde corre. Solo lee: nunca reinicia, vincula ni cambia
 // una instancia. Lo dispara el cron de diez minutos y lo completa el aviso `session.status` que
@@ -222,7 +222,7 @@ function alertSessionsForService(service: string): Set<string> {
   const config = easypanelConfig();
   if (!config) return new Set();
   const host = service.replace("/", "-") + "." + config.host;
-  const targets = wahaConnections().filter((c) => c.enabled).map((c) => ({ url: c.url, session: c.session }));
+  const targets = [...wahaConnections(), ...[demoWahaConnection()].filter((c) => c !== null)].filter((c) => c.enabled).map((c) => ({ url: c.url, session: c.session }));
   if (process.env.WAHA_URL) targets.push({ url: process.env.WAHA_URL, session: process.env.WAHA_SESSION || "default" });
   return new Set(targets.filter((t) => {
     try { return new URL(t.url).host === host; } catch { return false; }
@@ -340,7 +340,7 @@ export async function recordSessionStatus(input: { line: string; session: string
     if (input.status === "WORKING") return null;
     const enabled = input.line === "general"
       ? Boolean(process.env.WAHA_URL) && input.session === (process.env.WAHA_SESSION || "default")
-      : wahaConnections().some((c) => c.enabled && c.id === input.line && c.session === input.session);
+      : [...wahaConnections(), ...[demoWahaConnection()].filter((c) => c !== null)].some((c) => c.enabled && c.id === input.line && c.session === input.session);
     if (!enabled || (prev.status !== "WORKING" && prev.status !== "STARTING")) return null;
     return "🔴 WhatsApp" + line + " pasó a " + input.status + " (" + input.line + "). Ver radar en los logs.";
   });

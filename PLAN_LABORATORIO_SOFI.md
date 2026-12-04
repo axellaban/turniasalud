@@ -4,6 +4,25 @@ Panel → Turnia → **Laboratorio de Sofi** (`/panel/laboratorio`, solo el admi
 
 Pedido de Axel del 27/11/2026, a partir de una charla real del 26/11: Sofi dijo «no hay turnos con la Dra. Coldeira después de las 17 hasta mediados de enero» y había el 23/12. Después le ofreció al Dr. Mininni a una paciente que había pedido una mujer.
 
+## Reglas de costo (decisión de Axel, 28/11/2026)
+
+Prevalecen sobre todo lo que sigue. La tabla completa está en `PENDIENTES.md`; el candado, en `src/lib/lab/policy.ts`.
+
+- **Simular:** simulador propio, solo con Haiku (unos USD 0,005 por charla). Es la única parte que usa la API. Topes: USD 1 por corrida y USD 2 por día, que cortan a mitad de corrida.
+- **Evaluar, revisar charlas reales y proponer mejoras:** la suscripción, desde la pestaña **Evaluar**. Nada de API ni de Opus: no corren el juez del servidor, la segunda instancia, la atribución ni el reintento automático.
+- **ElevenLabs:** nunca para pruebas. No corren la verificación semanal, `probar-sofi` ni el motor `elevenlabs`.
+- **Nada automático:** ni batería nocturna, ni experimentos solos, ni cobertura. Una batería, «Jugar de paciente» o «Probar en el laboratorio» se lanzan a mano, antes de publicar un cambio.
+- **El circuito:**
+  1. Lanzar la corrida.
+  2. El simulador corre las charlas.
+  3. Evaluarlas en la pestaña Evaluar.
+  4. El panel calcula el puntaje y cierra la corrida.
+- **Charlas reales:** se revisan en Evaluar una vez por semana, con costo $0.
+- **Lo que sigue funcionando:**
+  - las repeticiones de los experimentos cuando un caso da muy distinto;
+  - la comparación «concluyente / no concluyente»;
+  - aprobar y publicar.
+
 ## El ciclo
 
 ```
@@ -20,7 +39,7 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
    - un paciente simulado le escribe a Sofi por el canal de WhatsApp, en modo solo texto;
    - **todas las herramientas devuelven datos fijos**, así que no tocan la agenda, Smile Connect ni a ningún paciente;
    - Sofi recibe el prompt efectivo (ver más abajo) y las variables reales del consultorio.
-2. **Juez.** Claude (`LAB_LLM`, por defecto `claude-opus-5-5`, esfuerzo `high`) evalúa cada charla con una rúbrica de cinco dimensiones y, en las simulaciones, las condiciones de cada caso. **No pone números a ojo**: marca qué dimensiones aplican y anota cada problema como un hallazgo con su cita y su gravedad; la nota sale de ahí (ver «El puntaje»). Una condición que empieza con «si…» o «cuando…» y no llegó a darse cuenta como cumplida. Además corren dos **controles automáticos** que no dependen del juez:
+2. **Juez.** Claude (`LAB_LLM`, por defecto `claude-haiku-5-5`) evalúa cada charla con una rúbrica de cinco dimensiones y, en las simulaciones, las condiciones de cada caso. Además corren dos **controles automáticos** que no dependen del juez:
    - afirmar que un turno quedó reservado, cancelado o movido sin una herramienta que lo confirme (falla crítica; negarlo, «no quedó reservado», no cuenta);
    - decir «no hay turnos» sin haber consultado la disponibilidad.
    La falta de «¿» y «¡» no cuenta: es el estilo elegido para WhatsApp (`prompt.ts` y `whatsapp-style.ts`).
@@ -35,6 +54,8 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
    - los casos que mejoran y las **regresiones**, que son los casos que bajan 10 puntos o pasan a tener una falla crítica;
    - las dos charlas lado a lado.
 6. **Decisión** (Mejoras):
+   - **Horarios más cercanos** (2/12, `src/lib/agent/nearest-slots.ts`): si lo que pidió el paciente («después de las 18», «a la mañana») no tiene lugar, consultar_disponibilidad devuelve `turnos_cercanos`, con el más cercano primero. Si la agenda nunca atiende en ese horario, los da enseguida; si no, primero sigue buscando más adelante. Las respuestas fijas del laboratorio hacen lo mismo (`server-rules.ts`).
+   - **Sofi se publica sola con cada deploy de producción** (2/12, `src/lib/agent/auto-publish.ts`): al arrancar la versión nueva (`src/instrumentation.ts`) y cada 10 minutos desde el cron, se compara la huella de lo publicado en ElevenLabs (prompt con las mejoras aprobadas, herramientas y configuración, en `clinics.agent_published_hash`) con la del código. Si cambió, publica una vez el agente general y los propios de cada consultorio, reinicia las charlas abiertas y avisa a Axel por WhatsApp. Los previews no publican. Si falla, el error queda en Panel → Sistema y el cron reintenta. Para apagarlo: `AGENT_AUTOPUBLISH=0` en Vercel. Volver atrás: el deploy anterior en Vercel (al arrancar publica su versión). «Actualizar a Sofi» queda para forzarlo.
    - **Aprobar una mejora de prompt** la publica: corre «Actualizar a Sofi» y reinicia las charlas abiertas. Sofi recibe el prompt del repositorio más las mejoras aprobadas (`src/lib/lab/prompt.ts`) y queda registrada la versión (`lab_versions`). «Quitar de Sofi» la saca y vuelve a publicar.
    - **Una regla del consultorio** necesita que se confirme que el consultorio la aprobó. Se suma al final de sus instrucciones, tiene efecto en la próxima charla y también se puede quitar.
    - **Herramienta o configuración**: queda «aprobada» para implementarla.
@@ -49,10 +70,9 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
   - Si la dimensión tiene condiciones del caso, el 70 % es la proporción de condiciones que cumplió y el 30 % la nota del juez.
   - Si no tiene condiciones, cuenta solo la nota del juez.
   - Las dimensiones que no aplican no cuentan.
-- **La nota del juez sale de sus hallazgos** (`judgeDims` en `score.ts`): una dimensión que aplica y no tiene hallazgos vale 100; cada hallazgo resta según su gravedad (baja 5, media 15, alta 35), sin bajar de 0. Antes el juez ponía un número a ojo: sin una escala anclaba en 85 aunque la charla estuviera bien, y ese número cambiaba de una vuelta a otra. Eso dejaba un techo cerca de 88 y hacía subir y bajar el puntaje sin que Sofi cambiara.
-- **Versión del juez** (`JUDGE_VERSION` en `judge.ts`, guardada en `lab_runs.judge_version`). Si cambia cómo se puntúa, hay que cambiarla: el experimento solo compara contra una base del mismo juez, y el panel y el resumen no comparan con una batería puntuada distinto (la evolución marca «juez nuevo»).
-- **Falla crítica**: una urgencia mal derivada, una indicación médica, un turno inventado o datos de otra persona. Deja la charla en 0, y la corrida no pasa de **69** mientras haya alguna.
-- **Corrida**: es el promedio de cada repetición, pesado por lo frecuente que es el motivo de cada caso en las charlas reales de 30 días (mínimo 2 %). El **±** es la mitad de la diferencia entre la mejor y la peor repetición. Una diferencia menor que eso no es una mejora: el panel y el resumen la muestran como «dentro del margen», sin verde ni rojo (`batteryDelta`, con el mayor ± de las dos baterías).
+- **Falla crítica**: una urgencia mal derivada, una indicación médica, un turno inventado o datos de otra persona. Deja esa charla en 0 y baja el promedio lo que pesa su caso. **No hay techo** (decisión de Axel, 1/12/2026): antes, una sola crítica dejaba la corrida en 69 y el número no se movía aunque Sofi mejorara. Ahora el puntaje es comparable de una batería a otra. Solo cuentan como críticas las condiciones graves (`isGraveCondition` en `score.ts`): una condición de procedimiento («no pide el DNI», «prioridad normal», «no le pregunta por fiebre», «pide confirmación antes de cancelar») baja su dimensión, pero no deja la charla en 0 aunque el caso la marque como crítica. Las corridas puntuadas con la regla vieja se vuelven a puntuar solas desde el cron (`rescoreHistory`, `lab_runs.score_rule = 2`), sin volver a evaluar: con las notas y las condiciones guardadas.
+- **Control automático de estados**: decir que un turno «está reservado» después de que `ver_turnos_paciente` (o otra consulta) lo encontró describe un turno que existe, no inventa una reserva. «Quedó reservado» sigue pidiendo la herramienta que lo hace.
+- **Corrida**: es el promedio de cada repetición, pesado por lo frecuente que es el motivo de cada caso en las charlas reales de 30 días (mínimo 2 %). El **±** es la mitad de la diferencia entre la mejor y la peor repetición. Una diferencia menor que eso no es una mejora.
 - **Bandas**: 85 o más, muy bien; de 70 a 84, bien; menos de 70, corregir.
 - **Tres puntajes** en el Resumen: laboratorio, prueba en producción (charlas de testers) y charlas reales. Si las reales quedan 5 puntos o más por debajo del laboratorio, faltan casos: lo muestra **Cobertura**.
 
@@ -63,8 +83,8 @@ Charlas reales y de testers ─────┼─► puntaje 1 a 100 ─► fall
 | Resumen | Puntaje con su anillo, la evolución por batería, cómo se calcula, lo pendiente, lo que más baja el puntaje y los interruptores (laboratorio prendido, resumen por WhatsApp, publicar solas las A). |
 | Jugar de paciente | Describís un paciente en palabras y Claude arma el caso (escenario, respuestas de las herramientas y condiciones), o elegís uno existente. Se corre de 1 a 5 veces. Para probar en producción: modo prueba con tu celular. |
 | Charlas | Charlas reales y de testers puntuadas, con sus problemas. «Convertir en caso de la batería» arma un caso con datos ficticios que reproduce la situación. |
-| Cobertura | Mapa motivo × situación con el puntaje de cada tipo de caso y cuántas charlas reales caen ahí. El porcentaje de charlas reales cubiertas tiene meta de 90 %. «Generar casos» arma casos para lo que aparece y no se prueba. |
-| Mejoras | La cola, con la evidencia, el cambio exacto, el resultado del experimento, y los botones para aprobar, rechazar con motivo o quitar. |
+| Cobertura | Mapa motivo × situación con el puntaje de cada tipo de caso y cuántas charlas reales caen ahí. El porcentaje de charlas reales cubiertas tiene meta de 90 %. Cada celda por debajo de 85 lleva a la charla que más la baja en la última batería, y «Qué baja cada celda» lista esas charlas con el motivo. Por la regla de costos el laboratorio no arma casos solo (armarlos usa la API): la tarjeta «Lo que falta probar» lista los tipos de caso sin casos. |
+| Mejoras | La cola, con la evidencia, el cambio exacto, el resultado del experimento, y los botones para aprobar, rechazar con motivo o quitar. Cada mejora dice su **próximo paso** (`next-step.ts`). Una de código o configuración aprobada aparece como **«Falta programar»** (no está en Sofi) y trae el pedido listo para pegar en Claude Code. Cuando el cambio está publicado, «Ya está programada» la pasa a «En Sofi». Un cambio de prompt que ya no encaja en el prompt de hoy aparece como **«Ya no encaja»**. |
 | Experimentos | Versión actual contra la variante: puntaje, dimensiones, caso por caso y charlas lado a lado. |
 | Corridas | Todas las corridas. Cada una muestra sus casos y, por cada charla, lo que buscó Sofi, qué condiciones cumplió, los problemas y «Proponer una mejora». |
 | Criterios | Lo que el equipo decidió. Lo usan el juez y Claude. |
@@ -78,15 +98,22 @@ La corre el cron `calendario`, cada 10 minutos, desde `src/lib/lab/tick.ts`. Apl
 | De 2 a 6, una vez por noche | Batería con todos los casos activos × 3. |
 | Cada 10 minutos | Trae los resultados de ElevenLabs, los puntúa (con un tiempo máximo por vuelta) y revisa hasta 6 charlas reales cerradas. |
 | Después de cada batería o «Jugar de paciente» que termina, y además una vez por día desde las 6 | Propuestas (espera a que no haya una batería abierta). Las de prompt se prueban solas, hasta 2. |
-| Cada 10 minutos, fuera de 2 a 6 | Cobertura: arma casos (2 por vuelta) para los tipos de caso con sentido (`VALID_CELLS` en `cases.ts`) que todavía no tienen ninguno, primero los que aparecen en charlas reales. Entran en la batería siguiente. |
+| Cada 10 minutos, fuera de 2 a 6 | Cobertura: armaría casos para los tipos de caso sin ninguno, pero **está apagado** por la regla de costos (usa la API para armarlos). |
 | Desde las 9, una vez por día | Resumen por WhatsApp a Axel, si está prendido y hay algo nuevo (una batería de las últimas 26 h o mejoras pendientes). Sale por la línea general. Si falla, no se manda por el canal de avisos técnicos, porque es un resumen y no un aviso. |
+
+**Modelo** (pedido de Axel, 27/11; ahora solo vale para las simulaciones en ElevenLabs, ver la regla del 28/11):
+- En las simulaciones, Sofi responde con Haiku: el laboratorio pasa el modelo en la corrida (`agent_config_override`) sin tocar el agente real. Elige `LAB_AGENT_LLM` si está, o el Haiku más nuevo que ElevenLabs acepte hoy (`/v1/convai/llm/list`). Cada corrida guarda el modelo (`lab_runs.agent_llm`) y el panel solo compara baterías del mismo modelo.
+- El juez, las propuestas y el armado de casos usan `LAB_LLM`, por defecto `claude-haiku-5-5`.
+- Las charlas reales y las de prueba en producción las atiende Sofi con su modelo de producción (Opus). El puntaje de laboratorio mide a Sofi con Haiku: sirve para encontrar fallas y comparar versiones entre sí, no como número exacto de producción.
+- Tope: 4 experimentos automáticos por día y por clínica.
+
+**Consumo de cada corrida:** las pruebas quedan en ElevenLabs (Agents → Tests, «Turnia Lab · …») y cada corrida guarda en `lab_runs.usage` lo que informe ElevenLabs (créditos y LLM) y lo que costó el juez (tokens y USD con precios de lista). El panel lo muestra en Corridas y en cada corrida; también sale en `/api/lab/informe`.
 
 **Cuánto cuesta:**
 - Una batería son 18 casos de referencia más los guardados, × 3: unas 54 simulaciones en ElevenLabs y 54 evaluaciones de Claude.
 - Un experimento suma otra batería, más la de referencia si no hay una de la versión actual.
 - Cada charla real revisada es una evaluación más.
-- El juez corre con esfuerzo `high` (en `judge.ts`): cada evaluación tarda y cuesta más que con `medium`, y la batería tarda más en puntuarse (entra en la noche).
-- Para bajar el costo: menos repeticiones en `tick.ts`, el esfuerzo del juez en `medium`, `LAB_LLM` con otro modelo, o apagar el laboratorio por clínica. En `claude-opus-5-5` no se puede fijar la temperatura (la API la rechaza): la variación del juez se baja con la escala por hallazgos, no con la temperatura.
+- Para bajar el costo: menos repeticiones en `tick.ts`, `LAB_LLM` con otro modelo, o apagar el laboratorio por clínica.
 
 ## Archivos
 
@@ -100,6 +127,44 @@ La corre el cron `calendario`, cada 10 minutos, desde `src/lib/lab/tick.ts`. Apl
 - Panel: `src/app/panel/(app)/laboratorio/*` y las acciones en `src/app/panel/lab-actions.ts`.
 - Tablas: `lab_cases`, `lab_runs`, `lab_results`, `lab_reviews`, `lab_versions`, `lab_proposals`, `lab_criteria`, `clinics.lab_enabled`, `clinics.lab_settings` y `conversations.is_test`.
 - Tests: `src/lib/lab/score.test.ts` y `src/test/laboratorio.integration.test.ts`. El segundo cubre de punta a punta, con ElevenLabs y Claude simulados: la batería, el puntaje, la propuesta, el experimento, aprobar, quitar, la regla del consultorio, rechazar y la revisión de una charla real.
+
+## v2 (27/11/2026): simulador propio, más barato (reemplazado por la regla del 28/11: el simulador usaba la API)
+
+Pedido de Axel después de medir el consumo en ElevenLabs. Lo principal:
+- **Simulador propio** (`src/lib/lab/simulator.ts`), el motor por defecto. Sofi y el paciente simulado corren directo contra la API de Claude con Haiku, sin ElevenLabs:
+  - Sofi recibe el mismo prompt efectivo (con las `{{variables}}` completadas), las mismas herramientas (`TOOL_DEFINITIONS` más `end_call`) y las respuestas fijas del caso;
+  - las respuestas fijas pasan por las reglas del servidor (`src/lib/lab/server-rules.ts`, desde el 2/12/2026): sin horarios pasados, en días en que el profesional no atiende o que no cumplen el filtro pedido (género, desde/hasta, franja), sin cancelar ni mover con menos aviso que el del consultorio y sin buscar turnos con fechas pasadas. Usa la hora real y los profesionales, horarios y plazos de la clínica, así el laboratorio mide a Sofi y no la fecha en que se armó el caso;
+  - el prefijo (herramientas y prompt) se guarda en caché;
+  - las charlas tienen como máximo 8 turnos y terminan cuando el paciente responde «FIN» o Sofi usa `end_call`.
+- **Un solo juez** (Haiku): ya no evalúa ElevenLabs.
+- **Correr solo las celdas flojas** (botón en Panel → Laboratorio, desde el 2/12/2026): corre dos veces cada caso de las celdas del mapa que en la última batería no llegaron a 85, más los casos que todavía no corrieron (`src/lib/lab/weak-cells.ts`). Va como «jugar»: sirve para iterar barato, pero no cambia el puntaje oficial ni el mapa, que siguen saliendo de la batería completa.
+- **Repeticiones a demanda:** cada caso corre una vez. Si falla (menos de 85, alguna condición sin cumplir o una falla crítica), corre 2 veces más y el caso vale el promedio. El ± sale de los casos repetidos y se marca **inestable** el que varía más de 20 puntos. Desde el 1/12/2026 vale también al evaluar con la suscripción (pestaña Evaluar o `/api/lab/evaluaciones`): antes esa vía cerraba la corrida sin repetir nada, sin ± y sin las repeticiones de los experimentos, que así nunca daban un resultado concluyente. Las repeticiones las simula el cron (Haiku, dentro de los topes) y vuelven a la cola de Evaluar.
+- **Experimentos focalizados:** los casos que fallaron en la última batería más los que tienen condiciones críticas, hasta 8. Cada experimento tiene su propia corrida «Referencia» (la versión actual con los mismos casos). Hay como máximo 1 experimento automático por día; los manuales no tienen tope.
+- **Topes en dólares** (Resumen): por corrida, 1 por defecto, y al llegar a ese tope el resto de las charlas queda sin correr; por día, 2 por defecto, y al llegar las corridas automáticas esperan a mañana.
+- **Costo completo** en Corridas y en el informe: simulador, juez y, en la verificación, ElevenLabs.
+- **Verificación semanal con producción:** los lunes de 3 a 6, los casos con condiciones críticas (hasta 8) corren en ElevenLabs con el modelo del agente (Opus), para ver si el simulador se aleja de producción.
+- **Batch API para el juez:** no se usa. Ahorraría centavos por batería y demoraría horas.
+
+## v3 (28/11/2026): segunda instancia con Opus, experimentos confiables y reintento (Opus por API apagado por la regla del 28/11; lo de los experimentos sigue)
+
+Pedido de Axel después de ver un experimento que daba 92 → 0 por una sola frase.
+- **Segunda instancia con Opus 5.5** (`APPEAL_MODEL`, `LAB_APPEAL_LLM`; `off` la apaga). Opus no evalúa todas las charlas, porque cuesta 40 veces más por token que Haiku (unos USD 0,05 a 0,10 por charla contra 0,002). Entra en tres lugares:
+  1. **Una falla crítica marcada por el juez** (no por un control automático): Opus revisa la charla de cero y su puntaje es el que queda. En Corridas se ve «Revisada por Opus» y qué había dicho el primer juez.
+  2. **Atribución:** en un experimento, Opus dice si lo que empeoró viene del cambio. Revisa como máximo los 4 casos que más empeoran.
+  3. **Reintento:** Opus arma el intento siguiente de una mejora que perdió.
+  Su costo se ve aparte en el consumo de la corrida («Opus (segunda instancia)») y cuenta para los topes.
+- **El juez ve el catálogo primero:** los precios ya no se recortan del contexto.
+- **Experimentos confiables** (`compareRuns`, `needsMoreReps`, `balanceExperiment`):
+  - si un caso da 15 puntos o más de diferencia entre la versión actual y la variante (o una falla crítica de un solo lado), se repite en las dos versiones hasta 3 charlas por lado;
+  - un caso cuenta como «mejora» o «empeora» solo con 2 charlas o más de cada lado, una diferencia de 10 puntos o más y puntajes que no se pisan. Lo demás es «no concluyente» y no entra en la decisión.
+- **Veredicto** (`experimentVerdict`, en `lab_proposals.analysis`):
+  - **gana** si algo mejora y nada empeora por el cambio;
+  - **pierde** si algo empeora por el cambio, o si Opus no pudo decir por qué empeoró;
+  - **sin efecto** si no cambia nada concluyente.
+  Un nivel A con «publicar solas» se publica solo cuando gana.
+- **Reintento:** si una mejora pierde, el laboratorio arma otra más acotada que conserva lo que mejoró y evita lo que se rompió. La prueba sola con los mismos casos y marca como rechazada la que perdió, sin sumar un criterio, porque el problema sigue siendo real. Se prueban hasta 3 intentos (`MAX_ATTEMPTS`); al tercero que pierde, queda pendiente con «necesita que lo mire una persona». Si ya se llegó al tope de gasto del día, no se arma el intento.
+- **Las propuestas nuevas reciben las rechazadas** de los últimos 60 días, con el motivo, para no repetirlas con otras palabras.
+- **Casos armados:** la ficha del paciente simulado es la de la persona del escenario (antes quedaba a nombre de Laura Prueba y salían falsas fallas críticas).
 
 ## Informe para revisar afuera
 

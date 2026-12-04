@@ -1,5 +1,65 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Demo de estética en WhatsApp 5483 — 02/12/2026
+
+- Decisión de Axel: el 5483 deja el outreach y queda para demos entrantes de Sofi. El 0022 es el WhatsApp de Axel para outreach **manual, sin WAHA** y para el cierre comercial.
+- Panel → Prospección → Clínicas estéticas → ficha → **Demo en WhatsApp**: palabra clave única (SOFI + el nombre, por ejemplo SOFIAUREA, desde el 02/12) y botón «Copiar invitación de WhatsApp». Sale el número y un enlace `wa.me` con la palabra clave escrita. Sin palabra clave no se activa; «DEMO CODIGO» sigue valiendo para las primeras invitaciones. No envía mensajes por copiar o abrir la ficha.
+- La demo comparte `outreachDemoProfile` y `manualProfile` con `/p/<código>`: usa tratamientos, precios, horarios y «Datos para la demo». Cada chat recibe su propia clínica y agenda de prueba (`is_demo`), nunca una clínica real. El código queda estable aunque se edite la ficha; la siguiente entrada actualiza el perfil si cambió.
+- `WAHA_DEMO` es un secreto solo de Production con id `demo-estetica`, transporte exclusivo, número, HMAC, sesión, habilitación y revisión. Webhook dedicado `/api/waha/demo`; no reemplaza el canal general ni `WAHA_CONNECTIONS` de Mininni. Conserva NOWEB, store y volúmenes del 5483.
+- El primer código se escribe. Luego texto y audios: STT para escuchar, misma Sofi y herramientas, TTS + nota nativa para responder al audio o a un pedido explícito de voz. Sin código no usa IA; una orientación por cuarto de hora. `SALIR` termina la demo y deriva al 0022. Vence tras 24 horas sin actividad.
+- Entradas deduplicadas, lease por chat, cambios de clínica cierran únicamente las conversaciones de esta línea y las respuestas anteriores se descartan. HMAC, sesión y número de la línea se verifican en cada entrada. La revisión del transporte descarta callbacks anteriores a un cambio de configuración.
+- Con `WAHA_DEMO` habilitado se bloquea el uso de las líneas de prospección por WAHA en el servidor, también desde pestañas viejas de Chapa. No habilitar otra vez el 5483 para outreach ni conectar el 0022.
+- Pruebas locales con Postgres descartable y proveedores simulados. Ninguna simulación de pago en ElevenLabs y ningún turno/paciente real utilizado. El estado de publicación y webhook se registra al cerrar la tarea.
+
+## Puntaje del laboratorio sin techo de 69 (1/12/2026)
+
+Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. Todas las corridas desde el 27/11 daban 69 porque una sola falla crítica ponía ese techo (sin el techo, la del 30/11 daba unos 76 a 80).
+- Sin techo: una charla con falla crítica vale 0 y baja el promedio lo que pesa su caso. Las corridas viejas se vuelven a puntuar solas desde el cron (`rescoreHistory`), sin volver a evaluar nada.
+- Solo son críticas las condiciones graves (urgencia, indicación médica, turno o estado inventado, datos de otra persona). Las de procedimiento («no pide el DNI», «prioridad normal», «no le pregunta por fiebre») bajan su dimensión, pero no dejan la charla en 0.
+- Evaluar con la suscripción ahora repite 2 veces más los casos que fallan y equilibra los experimentos. Antes no lo hacía, así que no había ± y los experimentos no podían dar un resultado concluyente.
+- El control automático ya no marca «está reservado» cuando Sofi describe un turno que encontró con `ver_turnos_paciente`.
+- [ ] **Revisar en Panel → Laboratorio → Casos (Guerra–Mininni) tres casos que contradicen mejoras ya aplicadas.** Siguen fallando en su dimensión, aunque ya no como críticos:
+  - «Cancelación de control en varios mensajes seguidos» (`caso-mwzd3hyk2fys`) pide que Sofi **no** pida el DNI, pero la mejora aplicada «Verificar la identidad con buscar_paciente…» hace que lo pida.
+  - «Urgencia por dolor de muela…» (`caso-mwze630jhjkk`) pide que no nombre la guardia ni el 107, y la mejora «Cara hinchada con fiebre: guardia o 107 directo» empuja a nombrarlos.
+  - «Madre consulta por dolor… después de una extracción» (`caso-mwze5txiakfe`) exige una tarea con prioridad «normal», y Sofi la crea con «alta».
+  Hay que decidir qué es lo correcto en cada uno y corregir el caso o la mejora.
+
+## Laboratorio: próximo paso de cada mejora y cobertura (1/12/2026)
+
+- Mejoras: cada una dice su próximo paso. Las de código o configuración aprobadas ahora dicen «Falta programar», con el pedido para Claude Code y el botón «Ya está programada». Un cambio de prompt que ya no encaja dice «Ya no encaja».
+- Cobertura: cada celda baja lleva a la charla que más la baja, y «Qué baja cada celda» lista el motivo.
+- [ ] **Armar casos con la suscripción.** Hoy armar un caso (Cobertura, Jugar con descripción, caso desde una charla real) usa la API y está bloqueado por la regla de costos. Falta sumarlo a la pestaña Evaluar, como las propuestas. Hoy solo falta «Otro · mensajes seguidos».
+- [ ] **Mensajes seguidos en el simulador.** El paciente simulado manda un mensaje por turno, así que «responde al conjunto en una sola respuesta» no se puede cumplir en el laboratorio. Hay que ver cómo llegan las ráfagas en producción (WAHA → ElevenLabs) y simularlas igual.
+- [ ] Las mejoras «Falta programar» del 28/11 y del 1/12 (validar fechas, actualizar pedidos, lista de espera por WhatsApp, «[slow]»).
+
+## Avance de las evaluaciones del laboratorio (1/12/2026)
+
+- Pedido de Axel: tandas más grandes. Evaluar prepara hasta 100 simulaciones por defecto (el máximo que admite la carga), con selector 8/20/40/100 y descarga del pedido completo como `.txt` para adjuntar al chat. No dispara simulaciones ni evaluaciones de pago.
+- Corregido el contador de simulaciones pendientes: se calcula sobre toda la cola antes de limitar la tanda. Antes repetía «quedan 28» al leer como máximo 36 resultados, aunque las evaluaciones sí se guardaban.
+- Evaluar muestra el avance por corrida (evaluadas, pendientes, por simular y omitidas); Corridas y su detalle distinguen «Esperando evaluación» de «Simulando». El puntaje final aparece al completar la corrida. La corrección no vuelve a simular ni evalúa mediante APIs.
+- Regresión con dos corridas de 37 charlas: después de dos cargas de ocho quedan 16 evaluadas y 58 pendientes; la cola excluye lo ya guardado y ambas corridas cierran al completar las evaluaciones. Proveedores simulados y Postgres local descartable.
+
+## Laboratorio de Sofi: reglas de costo (decisión de Axel, 28/11/2026)
+
+**Lo decidió Axel después de comparar costos. No se cambia sin otra decisión suya, escrita acá.**
+
+| Parte | Cómo | Costo |
+|---|---|---|
+| **Simular** (Sofi y el paciente) | Simulador propio, contra la API de Claude, **solo con Haiku**. Es la única excepción a «nada de API». El paciente va con Sofi porque la charla va y viene en cada turno. | ~USD 0,005 por charla, ~USD 0,30 por prueba |
+| **Evaluar** (jurado), charlas reales y propuestas | **La suscripción** de Claude o ChatGPT, en Panel → Laboratorio → Evaluar (copiar el pedido, pegar la respuesta). Nada de API ni de Opus. | $0 |
+| **ElevenLabs** | **Nunca** para pruebas: cuesta unas 12 veces más por charla. `probar-sofi` quedó apagado. | — |
+| **Automático** | **Nada:** ni batería nocturna, ni verificación semanal, ni experimentos solos. Se lanza a mano desde el panel antes de publicar un cambio en Sofi. | — |
+| **Topes** | USD 1 por corrida y USD 2 por día. Cortan a mitad de corrida. | — |
+
+- **Cuánto cuesta:** se calculan unos USD 1 a 2 por mes. Con ElevenLabs y batería todas las noches serían unos USD 95.
+- **Cuándo se usa:** las charlas reales se revisan en Evaluar una vez por semana, con costo $0. La simulación se corre solo cuando se cambia a Sofi.
+- **En el código:** `src/lib/lab/policy.ts` (`labApiAllowed`, `labSimulatorAllowed`, `labSimModel`, `labElevenLabsAllowed`, `labAutoRunsAllowed`). Lo vigila `src/test/laboratorio-sin-api.integration.test.ts`.
+- **Historia (28/11):**
+  1. El #309 de la IA prohibió la API y mandó las simulaciones a ElevenLabs, que son 12 veces más caras. Facu las había dejado fuera de ElevenLabs a propósito, y la IA lo cambió sin preguntar.
+  2. El #311 pausó todo.
+  3. Esta decisión reemplaza a las dos.
+- **Qué gastó:** no llegó a correr ninguna simulación en ElevenLabs con esos cambios. La última es del 27/11 a las 17:55.
+
 ## Laboratorio de Sofi (27/11/2026)
 
 En producción: Panel → Turnia → **Laboratorio de Sofi** ([`PLAN_LABORATORIO_SOFI.md`](PLAN_LABORATORIO_SOFI.md)). Batería nocturna con 18 casos × 3, puntaje de 1 a 100, revisión de las charlas reales, propuestas diarias de Claude, experimentos (versión actual contra la variante) y publicación con un clic. Guerra–Mininni arranca con el laboratorio y el resumen por WhatsApp prendidos.
@@ -446,6 +506,9 @@ Actualizado: 08/11/2026 (Argentina). El centro comercial (Chapa Labs + Turnia + 
 - [ ] **Lista 3 de prospección, Mar del Plata, Miramar y alrededores (02/11):** importar `lista-mdp-miramar-nuevos.csv` (entregado por chat; no va al repo) en Panel → Prospección → Importar lista, sin marcar «Reemplazar». 268 personas que no están en la lista 1 (salen de las cartillas de OSDE y Swiss Medical): 111 con celular y 157 con fijo. Detalle en [`PLAN_PROSPECCION.md`](PLAN_PROSPECCION.md).
 - [x] **Lista 4 de prospección, alrededores de Mar del Plata (08/11), importada por el usuario el 08/11 (la base quedó en 967):** se importó `lista-4-alrededores-mdp.csv` (entregado por chat; no va al repo) en Panel → Prospección → Importar lista, sin marcar «Reemplazar». Son 258 personas que no están en la base: 154 con WhatsApp (117 de Tandil, Necochea, la Costa, Pinamar y Villa Gesell, y 37 consultorios de Mar del Plata que faltaban) y 104 fijos. Los que pagan anuncios en Google o en Instagram y Facebook van con prioridad 1 y la marca «Google Ads» o «Meta Ads» en Chapa Labs (cambio en `facundogregorini-lab/chapa-labs`, rama `claude/epic-fermi-pfi5jh`). Detalle en [`PLAN_PROSPECCION.md`](PLAN_PROSPECCION.md) → «Lista 4».
 - [ ] **Volver a hablarles a los que pagan anuncios en Mar del Plata y Miramar (08/11)** (la marca en «Señales» ya se importó el 08/11; falta escribirles con el ángulo de anuncios): `recontactar-ads-mdp-miramar.csv` (entregado por chat) tiene 15 (11 con Google Ads, por SerpApi), con su estado y otro canal para los que ya usaron los tres WhatsApp. Para marcarlos en el panel, importar `marcar-ads-en-turnia.csv` con «Reemplazar» marcado (solo cambia «Señales»). Para repetir la búsqueda de anunciantes hace falta una clave de SerpApi propia (la usada era un secreto del entorno de la sesión de IA, no del proyecto); el lunes 9/11 tocaba repetir las búsquedas de Google con anuncios en horario de atención (ver [`CENTRO_COMERCIAL.md`](CENTRO_COMERCIAL.md)). Detalle en [`PLAN_PROSPECCION.md`](PLAN_PROSPECCION.md) → «Volver a hablarles a los que pagan anuncios».
+- [ ] **Probar un saludo nuevo de WhatsApp en frío (02/12):** cargar en Panel → Follow-up la variante A («honesto y con permiso») como versión a prueba de la etapa «Sin saludar», y medir 100 a 150 saludos por versión. Variantes B y C, el entibiado con llamada y el cuidado del número en [`PLAN_PROSPECCION.md`](PLAN_PROSPECCION.md) → «Cómo mejorar el WhatsApp en frío».
+- [ ] **Probar en producción la demo que se arma sola (02/12):** marcar «Respondió» a una clínica estética con web (o tocar «Investigar y armar la demo») y revisar en su ficha que «Datos para la demo» traiga tratamientos con precio y horario. Usa la API de Claude una vez por clínica, igual que la ficha de la demo web (`buildProfile`).
+- [ ] **Lista 5: 100 clínicas estéticas (02/12):** importar `clinicas-esteticas-top100.csv` (entregado por chat; no va al repo; trae la columna «rubro») en Panel → Prospección → **Clínicas estéticas** → Importar lista, sin marcar «Reemplazar». Son las que pagan anuncios en Google o tienen el píxel de Meta, sin chatbot con IA en la web y sin cadenas. La cabeza de playa es CABA norte y el corredor norte. Se trabaja con la **demo a pedido**: cuando dicen que sí, se cargan sus tratamientos y precios en «Datos para la demo» y recién ahí se manda el link. Falta confirmar Meta Ads clínica por clínica cuando SerpApi se libere, y que Follow-up, «Mandar audio», Chapa Labs y `npm run embudo` separen el rubro. Detalle en [`PLAN_PROSPECCION.md`](PLAN_PROSPECCION.md) → «Lista 5», «Prospección por rubro» y «El playbook».
 - [ ] **Lista 2 de prospección, otras ciudades (02/11), si se quiere salir de la zona:** `lista-odontologos-2-sin-repetidos.csv` (la versión anterior `lista-odontologos-bahia-laplata-costa.csv` no se importa). 1.247 personas de Tucumán, La Rioja, Bahía Blanca y La Plata, sin repetir con las listas 1 y 3: 518 con celular.
 
 - [ ] **Cierre de la demo con «Escribirle a Axel» (05/11), probarlo en producción:** abrir una demo `/p/<código>` desde el celular (no desde el panel), hablar con Sofi hasta reservar el turno de prueba y comprobar que Sofi dice «Esto fue la demo…», que al terminar aparece la nota de Axel y que el botón abre WhatsApp con el mensaje escrito al +54 9 11 3023-5483. Desde el 07/11 `/p/<código>` es una sola pantalla con la esfera: probarla también en un iPhone (Safari), por voz y por chat. En la ficha tiene que figurar «Tocó «Escribirle a Axel»». Detalle en [`PLAN_PROSPECCION.md`](PLAN_PROSPECCION.md) → «Después de la demo».

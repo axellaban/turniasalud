@@ -1,38 +1,21 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { isUuid } from "@/lib/clinic";
+import { labTokenAuthorized } from "@/lib/lab/access";
 import { getRun, runResults } from "@/lib/lab/runs";
-import { experimentSummary } from "@/lib/lab/proposals";
+import { experimentSummary, getProposal } from "@/lib/lab/proposals";
 
 // Informe de solo lectura del Laboratorio de Sofi para revisarlo fuera del panel (por ejemplo, Claude Code).
 // Protegido con su propia clave (header x-lab-token): una creada en Panel → Laboratorio → Criterios, o
-// LAB_REPORT_TOKEN en Vercel. No da acceso a nada más.
+// LAB_REPORT_TOKEN en Vercel. No da acceso a nada más. Para cargar evaluaciones: /api/lab/evaluaciones.
 //   GET /api/lab/informe                 → últimas corridas, propuestas, criterios y charlas puntuadas
 //   GET /api/lab/informe?corrida=<id>    → una corrida completa, charla por charla
 // Las charlas simuladas son ficticias; de las reales solo van el puntaje, el resumen y los hallazgos.
 
 export const dynamic = "force-dynamic";
 
-const sha = (v: string) => createHash("sha256").update(v).digest("hex");
-
-/** La clave del panel (lab_access_tokens, se guarda el hash) o LAB_REPORT_TOKEN si está en Vercel. */
-async function authorized(request: Request): Promise<boolean> {
-  const received = request.headers.get("x-lab-token") ?? request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!received || received.length < 24) return false;
-  const expected = process.env.LAB_REPORT_TOKEN;
-  if (expected && expected.length >= 24) {
-    const a = Buffer.from(received);
-    const b = Buffer.from(expected);
-    if (a.length === b.length && timingSafeEqual(a, b)) return true;
-  }
-  const [row] = await sql`
-    update lab_access_tokens set last_used_at = now() where token_hash = ${sha(received)} and revoked_at is null returning id`;
-  return Boolean(row);
-}
-
 export async function GET(request: Request) {
-  if (!(await authorized(request))) return NextResponse.json({ ok: false, error: "No autorizado." }, { status: 401 });
+  if (!(await labTokenAuthorized(request, "lectura"))) return NextResponse.json({ ok: false, error: "No autorizado." }, { status: 401 });
   const url = new URL(request.url);
   const id = url.searchParams.get("corrida");
   if (id) {
@@ -41,15 +24,16 @@ export async function GET(request: Request) {
     if (!run) return NextResponse.json({ ok: false, error: "No existe." }, { status: 404 });
     const results = await runResults(id);
     const experiment = run.kind === "experimento" ? await experimentSummary(id) : null;
+    const proposal = run.proposal_id ? await getProposal(run.proposal_id) : null;
     return NextResponse.json({
       ok: true,
       corrida: { ...run, prompt_override: run.prompt_override ? `${run.prompt_override.length} caracteres` : null },
-      experimento: experiment && { listo: experiment.ready, diferencia: experiment.delta, regresiones: experiment.regressions, mejoran: experiment.improved, casos: experiment.comparison?.cases ?? [] },
+      experimento: experiment && { listo: experiment.ready, diferencia: experiment.delta, regresiones: experiment.regressions, mejoran: experiment.improved, no_concluyentes: experiment.inconclusive, casos: experiment.comparison?.cases ?? [], analisis: proposal?.analysis ?? null, intento: proposal?.attempt ?? 1 },
       resultados: results.map((r) => ({ ...r, transcript: r.transcript })),
     });
   }
   const [runs, proposals, criteria, reviews] = await Promise.all([
-    sql`select id, clinic_id, kind, status, label, prompt_hash, repeat_count, score, spread, dims, critical_count, error,
+    sql`select id, clinic_id, kind, status, label, prompt_hash, repeat_count, score, spread, dims, critical_count, error, agent_llm, usage,
           jsonb_array_length(cases) as casos, created_at, started_at, finished_at
         from lab_runs order by created_at desc limit 30`,
     sql`select id, clinic_id, level, layer, dimension, title, why, evidence, change, status, experiment_run_id, decision_reason, apply_error, created_at

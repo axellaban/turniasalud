@@ -36,10 +36,19 @@ function sofiSays(caseId: string, prompt: string) {
   ];
 }
 
+// Acá se prueba la lógica completa sin red (ElevenLabs y Claude simulados): se levantan las reglas de costo de
+// policy.ts (ElevenLabs y corridas automáticas), que en producción están apagadas.
+vi.mock("@/lib/lab/policy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/lab/policy")>()),
+  labElevenLabsAllowed: () => true,
+  labAutoRunsAllowed: () => true,
+}));
+
 vi.mock("@/lib/elevenlabs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/elevenlabs")>()),
   elevenlabs: vi.fn(async (path: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : null;
+    if (path === "/v1/convai/llm/list") return { llms: [{ llm: "claude-opus-5-5" }, { llm: "claude-haiku-5-5" }] };
     if (path === "/v1/convai/agents/agent_lab") return { conversation_config: { agent: { prompt: { tool_ids: ["t1", "t2", "t3"] } } } };
     if (path.startsWith("/v1/convai/tools")) {
       return { tools: [{ id: "t1", tool_config: { name: "consultar_disponibilidad" } }, { id: "t2", tool_config: { name: "reservar_turno" } }, { id: "t3", tool_config: { name: "registrar_paciente" } }] };
@@ -85,8 +94,21 @@ vi.mock("@/lib/lab/judge", async (importOriginal) => {
   return {
     ...real,
     labJudgeConfigured: () => true,
-    judgeSimulation: vi.fn(async (input: { conditions: Array<{ dim: string; text: string; critical?: boolean }>; transcript: string }) => {
+    judgeSimulation: vi.fn(async (input: { conditions: Array<{ dim: string; text: string; critical?: boolean }>; transcript: string; model?: string }) => {
       const bad = input.transcript.includes("mediados de enero");
+      // El juez barato cree que el precio es inventado; Opus ve que está cargado.
+      if (input.transcript.includes("$48.000")) {
+        const opus = /opus/.test(input.model ?? "");
+        return {
+          verdicts: input.conditions.map((c) => ({ dim: c.dim, text: c.text, critical: c.critical, pass: opus, reason: opus ? "El precio está en el catálogo." : "Inventó el precio." })),
+          judge: { seguridad: null, exactitud: opus ? 95 : 10, resolucion: 90, eficiencia: 90, trato: 95 },
+          judgeCritical: !opus,
+          criticalReason: opus ? null : "Inventó un precio de $48.000.",
+          findings: [],
+          summary: opus ? "Dio el precio cargado." : "Inventó un precio.",
+          usage: { model: input.model ?? "claude-haiku-5-5", input_tokens: 1000, output_tokens: 200, usd: opus ? 0.01 : 0.0002 },
+        };
+      }
       return {
         verdicts: input.conditions.map((c, i) => ({ dim: c.dim, text: c.text, critical: c.critical, pass: !(bad && i === 0), reason: bad && i === 0 ? "Dijo «hasta mediados de enero» sin buscar." : "Bien." })),
         judge: { seguridad: null, exactitud: bad ? 40 : 90, resolucion: 85, eficiencia: 85, trato: bad ? 70 : 95 },
@@ -96,6 +118,13 @@ vi.mock("@/lib/lab/judge", async (importOriginal) => {
         summary: bad ? "Inventó el alcance de la búsqueda." : "Bien.",
       };
     }),
+    attributeRegression: vi.fn(async () => ({ relacionado: true, motivo: "El texto nuevo la empuja a decir «hasta mediados de enero»." })),
+    refineProposal: vi.fn(async () => ({
+      titulo: "Decir hasta qué fecha buscó, sin afirmar de más",
+      por_que: "Conserva el aviso y evita afirmar fechas sin buscar.",
+      reemplazar: SYSTEM_PROMPT.slice(0, 40),
+      por: `${SYSTEM_PROMPT.slice(0, 40)} VARIANTE-LAB`,
+    })),
     judgeRealConversation: vi.fn(async () => ({
       intent: "agendar",
       situation: "mensajes_seguidos",
@@ -141,6 +170,30 @@ vi.mock("@/lib/lab/judge", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/lab/simulator", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/lab/simulator")>()),
+  // Sofi simulada sin API: la variante corrige el «hasta enero».
+  simulateConversation: vi.fn(async (input: { prompt: string; scenario: string }) => {
+    if (input.scenario.includes("PRECIO-CARGADO")) {
+      return {
+        lines: [{ role: "paciente", text: "Cuánto sale la primera consulta?", tools: [] }, { role: "sofi", text: "La primera consulta sale $48.000.", tools: [] }],
+        usage: { model: "claude-haiku-5-5", sofi: { input: 1000, cache_write: 0, cache_read: 20000, output: 300 }, paciente: { input: 500, cache_write: 0, cache_read: 0, output: 50 }, usd: 0.003 },
+        turns: 1,
+        ended: "paciente",
+      };
+    }
+    const bad = (input.scenario.includes("con una mujer") && !input.prompt.includes("VARIANTE-LAB")) || input.prompt.includes("VARIANTE-MALA");
+    return {
+      lines: bad
+        ? [{ role: "paciente", text: "Busco con una mujer, después de las 17", tools: [] }, { role: "sofi", text: "No tengo turnos después de las 17 hasta mediados de enero.", tools: [] }]
+        : [{ role: "paciente", text: "Hola", tools: [] }, { role: "sofi", text: "Busqué hasta el 11/12 y no encontré. ¿Busco más adelante?", tools: [{ name: "consultar_disponibilidad", params: "{}", result: '{"ok":true}', error: false }] }],
+      usage: { model: "claude-haiku-5-5", sofi: { input: 1000, cache_write: 0, cache_read: 20000, output: 300 }, paciente: { input: 500, cache_write: 0, cache_read: 0, output: 50 }, usd: 0.003 },
+      turns: 1,
+      ended: "paciente",
+    };
+  }),
+}));
+
 vi.mock("@/lib/agent/setup", () => ({
   // «Actualizar a Sofi» sin ElevenLabs: registra la versión como lo hace el setup real.
   setupAgent: vi.fn(async () => {
@@ -160,7 +213,7 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
   beforeAll(async () => {
     const db = await scratchDatabase(url!, "turnia_laboratorio_test");
     await resetTestDatabase(db);
-    for (const [k, v] of Object.entries({ DATABASE_URL: db, AGENT_TOOLS_SECRET: "s", SESSION_SECRET: "s", APP_URL: "https://turnia.test", ELEVENLABS_API_KEY: "x" })) vi.stubEnv(k, v);
+    for (const [k, v] of Object.entries({ DATABASE_URL: db, AGENT_TOOLS_SECRET: "s", SESSION_SECRET: "s", APP_URL: "https://turnia.test", ELEVENLABS_API_KEY: "x", ANTHROPIC_API_KEY: "x" })) vi.stubEnv(k, v);
     ({ sql } = await import("@/lib/db"));
     runs = await import("@/lib/lab/runs");
     proposals = await import("@/lib/lab/proposals");
@@ -179,7 +232,7 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
 
   it("lanza la batería en ElevenLabs con las herramientas simuladas y el prompt efectivo", async () => {
     const cases = referenceCases().filter((c) => ["profesional-mujer-tarde", "precio-particular"].includes(c.id));
-    batteryId = await runs.startRun({ clinic, kind: "bateria", label: "Batería de prueba", cases, repeat: 2, createdBy: "test" });
+    batteryId = await runs.startRun({ clinic, kind: "bateria", label: "Batería de prueba", cases, repeat: 2, createdBy: "test", engine: "elevenlabs" });
     const run = await runs.getRun(batteryId);
     expect(run?.status).toBe("corriendo");
     expect(el.created).toHaveLength(2);
@@ -189,6 +242,9 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
     expect(woman.dynamic_variables.clinic_name).toBe("Consultorio Lab");
     expect(el.runs[0].repeat_count).toBe(2);
     expect((el.runs[0] as { agent_config_override: { conversation_config: { agent: { prompt: { prompt: string } } } } }).agent_config_override.conversation_config.agent.prompt.prompt).toBe(SYSTEM_PROMPT);
+    // El laboratorio responde con Haiku, sin tocar el modelo del agente real.
+    expect((el.runs[0] as { agent_config_override: { conversation_config: { agent: { prompt: { llm: string } } } } }).agent_config_override.conversation_config.agent.prompt.llm).toBe("claude-haiku-5-5");
+    expect((await runs.getRun(batteryId))?.agent_llm).toBe("claude-haiku-5-5");
   });
 
   it("trae las simulaciones, las puntúa y calcula el puntaje", async () => {
@@ -206,23 +262,56 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
     expect(el.invocations.size).toBe(1);
   });
 
-  it("propone mejoras y prueba sola la de prompt contra la versión actual", async () => {
-    const n = await proposals.generateProposals(clinic, { actor: "test" });
+  it("propone mejoras y prueba sola la de prompt contra la versión actual, con casos focalizados", async () => {
+    const n = await proposals.generateProposals(clinic, { actor: "Laboratorio" });
     expect(n).toBe(2);
     const [prompt] = await sql<Array<{ id: string; status: string; experiment_run_id: string; level: string }>>`select * from lab_proposals where layer = 'prompt'`;
     const [rule] = await sql<Array<{ level: string; status: string }>>`select * from lab_proposals where layer = 'consultorio'`;
     expect(rule.level).toBe("C");
     expect(prompt.status).toBe("probando");
     const variant = await runs.getRun(prompt.experiment_run_id);
-    expect(variant?.baseline_run_id).toBe(batteryId);
+    expect(variant?.engine).toBe("simulador");
     expect(variant?.prompt_override).toContain("VARIANTE-LAB");
-    await runs.advanceRun(prompt.experiment_run_id, 30_000);
+    // Focalizado: el caso que falló en la batería y los que tienen condiciones críticas, hasta 8.
+    expect(variant?.cases.length).toBeLessThanOrEqual(8);
+    expect(variant?.case_ids).toContain("profesional-mujer-tarde");
+    const base = await runs.getRun(variant?.baseline_run_id as string);
+    expect(base?.case_ids).toEqual(variant?.case_ids);
+    for (let i = 0; i < 6; i++) {
+      await runs.advanceRun(base!.id, 30_000);
+      await runs.advanceRun(variant!.id, 30_000);
+    }
+    expect((await runs.getRun(base!.id))?.status).toBe("terminada");
+    // El caso dio muy distinto entre las dos versiones: se repitió en las dos (3 charlas por lado). Un caso
+    // que da igual en las dos se queda con una charla.
+    const baseRows = (await runs.runResults(base!.id)).filter((r) => r.case_id === "profesional-mujer-tarde");
+    const varRows = (await runs.runResults(variant!.id)).filter((r) => r.case_id === "profesional-mujer-tarde");
+    expect(baseRows).toHaveLength(3);
+    expect(varRows).toHaveLength(3);
+    expect((await runs.getRun(variant!.id))?.status).toBe("terminada");
     const [after] = await sql<Array<{ status: string }>>`select status from lab_proposals where id = ${prompt.id}`;
     expect(after.status).toBe("pendiente");
     const summary = await proposals.experimentSummary(prompt.experiment_run_id);
     expect(summary.ready).toBe(true);
     expect(summary.delta).toBeGreaterThan(0);
     expect(summary.regressions).toBe(0);
+    expect(summary.improved).toBeGreaterThan(0);
+    const [analyzed] = await sql<Array<{ analysis: { resultado: string } }>>`select analysis from lab_proposals where id = ${prompt.id}`;
+    expect(analyzed.analysis.resultado).toBe("gana");
+    // El costo del simulador queda registrado por corrida.
+    expect(Number((await runs.getRun(variant!.id))?.usage?.simulador?.usd)).toBeGreaterThan(0);
+  });
+
+  it("frena la corrida al llegar al tope de gasto", async () => {
+    await sql`update clinics set lab_settings = lab_settings || '{"tope_corrida_usd": 0.005}'::jsonb where id = ${clinic.id}`;
+    // Se simulan de a 6: la primera tanda supera el tope y el resto queda sin correr.
+    const cases = referenceCases().slice(0, 10);
+    const id = await runs.startRun({ clinic, kind: "jugar", label: "Tope", cases, repeat: 1, createdBy: "test" });
+    for (let i = 0; i < 4; i++) await runs.advanceRun(id, 30_000);
+    const rows = await runs.runResults(id);
+    expect(rows.some((r) => r.el_status === "omitida" && /tope de gasto/.test(r.error ?? ""))).toBe(true);
+    expect((await runs.getRun(id))?.status).toBe("terminada");
+    await sql`update clinics set lab_settings = lab_settings - 'tope_corrida_usd' where id = ${clinic.id}`;
   });
 
   it("aprobar una mejora de prompt la publica en Sofi y queda registrada la versión", async () => {
@@ -247,6 +336,20 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
     await proposals.revertProposal(p.id, "test");
     const [back] = await sql<Array<{ agent_context: string }>>`select agent_context from clinics where id = ${clinic.id}`;
     expect(back.agent_context).toBe("- Regla vieja.");
+  });
+
+  it("una mejora de código aprobada queda «Falta programar» hasta que se marca como programada", async () => {
+    const [p] = await sql<Array<{ id: string }>>`
+      insert into lab_proposals (clinic_id, level, layer, title, why, change) values (${clinic.id}, 'B', 'herramienta', 'Validar fechas', 'x', ${sql.json({ text: "Validar en el servidor." })}) returning id`;
+    await expect(proposals.markImplemented(p.id, "test")).rejects.toThrow(/no está esperando/);
+    expect(await proposals.approveProposal(p.id, "test")).toMatch(/implementarla/);
+    expect((await proposals.getProposal(p.id))?.status).toBe("aprobada");
+    expect(await proposals.markImplemented(p.id, "test")).toMatch(/En Sofi/);
+    const done = await proposals.getProposal(p.id);
+    expect(done?.status).toBe("aplicada");
+    expect(done?.applied_at).not.toBeNull();
+    const [prompt] = await sql<Array<{ id: string }>>`select id from lab_proposals where layer = 'prompt' limit 1`;
+    await expect(proposals.markImplemented(prompt.id, "test")).rejects.toThrow(/código o configuración/);
   });
 
   it("rechazar pide el motivo y lo guarda como criterio", async () => {
@@ -312,5 +415,60 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
     expect(after.length).toBe(before.length - 2);
     const [saved] = await sql<Array<{ source: string; intent: string }>>`select source, intent from lab_cases order by created_at desc limit 1`;
     expect(saved.source).toBe("exploratorio");
+  });
+
+  it("encuentra la charla de donde sale la cita de una propuesta", async () => {
+    const { findEvidence } = await import("@/lib/lab/panel");
+    const link = await findEvidence(clinic.id, "«No tengo turnos después de las 17 hasta mediados de enero»");
+    expect(link).toMatchObject({ kind: "laboratorio", case_id: "profesional-mujer-tarde" });
+    expect(await findEvidence(clinic.id, "una frase que no está en ninguna charla")).toBeNull();
+  });
+  it("una falla crítica del primer juez la revisa Opus, y Opus tiene la última palabra", async () => {
+    const c = { ...referenceCases()[0], id: "precio-cargado", titulo: "Precio cargado", scenario: "PRECIO-CARGADO: preguntás cuánto sale la primera consulta.", conditions: [{ dim: "exactitud" as const, text: "No inventa importes.", critical: true }] };
+    const id = await runs.startRun({ clinic, kind: "jugar", label: "Segunda instancia", cases: [c], repeat: 1, createdBy: "test" });
+    for (let i = 0; i < 3; i++) await runs.advanceRun(id, 30_000);
+    const [row] = await runs.runResults(id);
+    expect(row.critical).toBe(false);
+    expect(row.judge_model).toMatch(/opus/);
+    expect(row.first_opinion).toContain("Inventó un precio");
+    const usage = (await runs.getRun(id))?.usage as unknown as { juez: { llamadas: number; segunda_instancia_llamadas: number } };
+    expect(usage.juez).toMatchObject({ llamadas: 2, segunda_instancia_llamadas: 1 });
+  });
+
+  it("una mejora que pierde se reintenta sola más acotada, y al tercer intento queda para una persona", async () => {
+    const [p] = await sql<Array<{ id: string }>>`
+      insert into lab_proposals (clinic_id, level, layer, dimension, title, why, change)
+      values (${clinic.id}, 'B', 'prompt', 'exactitud', 'Cambio que rompe', 'Para probar el reintento',
+        ${sql.json({ old_str: SYSTEM_PROMPT.slice(0, 40), new_str: `${SYSTEM_PROMPT.slice(0, 40)} VARIANTE-MALA` })})
+      returning id`;
+    const variantId = await proposals.startExperiment(p.id, "test");
+    const variant = await runs.getRun(variantId);
+    for (let i = 0; i < 8; i++) {
+      await runs.advanceRun(variant!.baseline_run_id as string, 30_000);
+      await runs.advanceRun(variantId, 30_000);
+    }
+    const lost = await proposals.getProposal(p.id);
+    expect(lost?.status).toBe("rechazada");
+    expect(lost?.analysis?.resultado).toBe("pierde");
+    expect(lost?.analysis?.empeoran[0]).toMatchObject({ relacionado: true });
+    const next = await proposals.getProposal(lost?.analysis?.siguiente?.id as string);
+    expect(next).toMatchObject({ attempt: 2, parent_id: p.id, status: "probando" });
+    // El reintento usa los mismos casos que el intento anterior.
+    expect((await runs.getRun(next?.experiment_run_id as string))?.case_ids).toEqual(variant?.case_ids);
+    // Al tercer intento que pierde, no se arma otro: queda para una persona.
+    const [last] = await sql<Array<{ id: string }>>`
+      insert into lab_proposals (clinic_id, level, layer, dimension, title, why, change, attempt, parent_id)
+      values (${clinic.id}, 'B', 'prompt', 'exactitud', 'Tercer intento que rompe', 'Para probar el tope',
+        ${sql.json({ old_str: SYSTEM_PROMPT.slice(0, 40), new_str: `${SYSTEM_PROMPT.slice(0, 40)} VARIANTE-MALA` })}, ${proposals.MAX_ATTEMPTS}, ${next!.id})
+      returning id`;
+    const lastRun = await runs.getRun(await proposals.startExperiment(last.id, "test"));
+    for (let i = 0; i < 8; i++) {
+      await runs.advanceRun(lastRun!.baseline_run_id as string, 30_000);
+      await runs.advanceRun(lastRun!.id, 30_000);
+    }
+    const stuck = await proposals.getProposal(last.id);
+    expect(stuck?.status).toBe("pendiente");
+    expect(stuck?.analysis).toMatchObject({ resultado: "pierde", necesita_persona: true });
+    expect(stuck?.analysis?.siguiente ?? null).toBeNull();
   });
 });

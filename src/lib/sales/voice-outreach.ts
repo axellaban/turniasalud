@@ -1,5 +1,6 @@
-import { AXEL_WHATSAPP } from "@/lib/sales/contacto-axel";
+import { AXEL_WHATSAPP, LEGACY_BUSINESS_WHATSAPP } from "@/lib/sales/contacto-axel";
 import "server-only";
+import { demoWahaConnection } from "../waha-connections";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { sql, type Sql, type TransactionSql } from "@/lib/db";
@@ -109,8 +110,10 @@ const groupFilter = (g: VoiceGroup) =>
   : sql`o.opened_at is null and o.demo_at is null and not ${conversoSql()}`;
 
 /** Tiene celular y no pidió la baja: lo mínimo para escribirle por WhatsApp. */
+// Solo odontólogos: los textos y los audios de esta herramienta le hablan a la recepción del consultorio.
+// Las clínicas estéticas (02/12) se escriben desde Panel → Prospección → Clínicas estéticas.
 const reachable = () => sql`
-  o.phone is not null and o.phone_kind is distinct from 'fijo'
+  o.vertical = 'odontologia' and o.phone is not null and o.phone_kind is distinct from 'fijo'
   and not exists (select 1 from sales_suppressions s where s.phone = o.phone)`;
 
 /** Su última respuesta fue un «no, gracias» (va a la etapa de quienes dijeron que no). */
@@ -284,7 +287,8 @@ const configSchema = z.object({
 export type ProspectWaha = z.infer<typeof configSchema>;
 
 export function prospectWaha(ending?: string): ProspectWaha | null {
-  const secondary = ending === AXEL_WHATSAPP.slice(-4);
+  if (demoWahaConnection()) throw new OutreachError("El 5483 está reservado para demos. El outreach desde el 0022 es manual, sin WAHA.");
+  const secondary = ending === LEGACY_BUSINESS_WHATSAPP.slice(-4);
   const variable = secondary ? "WAHA_PROSPECCION_5483" : "WAHA_PROSPECCION";
   const raw = process.env[variable];
   if (!raw) return null;
@@ -292,16 +296,17 @@ export function prospectWaha(ending?: string): ProspectWaha | null {
   try { parsed = JSON.parse(raw); } catch { throw new OutreachError(`${variable} no contiene JSON válido.`); }
   const result = configSchema.safeParse(parsed);
   if (!result.success) throw new OutreachError(`Revisá ${variable}: necesita url (https), apiKey y, si no es «default», session.`);
-  if ((ending && !result.data.phone?.endsWith(ending)) || (secondary && result.data.phone !== AXEL_WHATSAPP)) {
+  if ((ending && !result.data.phone?.endsWith(ending)) || (secondary && result.data.phone !== LEGACY_BUSINESS_WHATSAPP)) {
     throw new OutreachError(`El teléfono configurado en ${variable} no coincide con la línea seleccionada.`);
   }
   return result.data;
 }
 
 export function voiceSenderPhones(): string[] {
+  if (demoWahaConnection()) return [AXEL_WHATSAPP];
   let primary: string | undefined;
   try { primary = prospectWaha()?.phone; } catch { /* el estado del canal muestra el error de configuración */ }
-  return [...new Set(primary ? [primary, AXEL_WHATSAPP] : [AXEL_WHATSAPP])];
+  return [...new Set(primary ? [primary, LEGACY_BUSINESS_WHATSAPP] : [LEGACY_BUSINESS_WHATSAPP])];
 }
 
 /** Líneas con evidencia de un envío al teléfono actual. No asigna una línea por defecto. */
@@ -337,6 +342,7 @@ export async function manualWhatsappSenders() {
  * escribió a mano desde su celular, sin registrar la línea), el WhatsApp Business de Axel.
  */
 export async function demoContactLine(code: string): Promise<string> {
+  if (demoWahaConnection()) return AXEL_WHATSAPP;
   const lines = new Set(voiceSenderPhones());
   const rows = await sql<Array<{ phone: string }>>`
     select x.phone from sales_outreach o cross join lateral (
@@ -422,7 +428,7 @@ export async function voiceChannelStatus(ending?: string): Promise<VoiceChannelS
     const me = body.me?.id ? body.me.id.split("@")[0].split(":")[0] : null;
     const status = body.status ?? "?";
     const problem =
-      status !== "WORKING" ? config.phone === AXEL_WHATSAPP
+      status !== "WORKING" ? config.phone === LEGACY_BUSINESS_WHATSAPP
         ? `La sesión del 5483 está en ${status}. Chapa no la reconecta. Revisá el aviso de WhatsApp Business en el teléfono antes de intentar una vinculación manual.`
         : `La sesión «${config.session}» está en ${status}: abrí el dashboard de WAHA y escaneá el QR con tu WhatsApp.`
       : config.phone && me !== config.phone ? `La sesión está conectada a ${me ?? "otro número"}, no al ${config.phone} configurado para esta línea.`
@@ -433,7 +439,7 @@ export async function voiceChannelStatus(ending?: string): Promise<VoiceChannelS
   }
 }
 
-const businessEnding = AXEL_WHATSAPP.slice(-4);
+const businessEnding = LEGACY_BUSINESS_WHATSAPP.slice(-4);
 
 export const VOICE_RECOVERY_DISABLED = "La reconexión del 5483 está deshabilitada desde Chapa. Si WhatsApp muestra una suspensión, solicitá revisión en la aplicación. La vinculación se revisa manualmente; Chapa no reinicia ni desvincula la cuenta.";
 
@@ -441,7 +447,7 @@ export async function voiceBusinessConnection() {
   const channel = await voiceChannelStatus(businessEnding);
   if (!channel.configured) return { status: "CONFIG", ready: false, hasAccount: false, qr: null, recoveryAllowed: false };
   const hasAccount = Boolean(channel.me);
-  const status = hasAccount && channel.me !== AXEL_WHATSAPP ? "WRONG_NUMBER" : channel.status;
+  const status = hasAccount && channel.me !== LEGACY_BUSINESS_WHATSAPP ? "WRONG_NUMBER" : channel.status;
   // FAILED no identifica la causa: puede ser una suspensión. Esta vista solo observa.
   // qr:null mantiene el contrato de las pestañas anteriores sin ofrecer otra vinculación.
   return { status, ready: channel.ok, hasAccount, qr: null, recoveryAllowed: false };
@@ -713,7 +719,7 @@ export async function sendVoiceTest(noteId: string | null, rawPhone: string, tex
 async function panelMessage(person: OutreachPerson, group?: VoiceGroup): Promise<string> {
   const key = group && !isFollowupGroup(group) ? VOICE_PANEL_TEMPLATES[group][0] : whatsappTemplateKey(person);
   if (!key) return "";
-  const { templates } = await outreachSettings();
+  const { templates } = await outreachSettings(person.vertical);
   return renderTemplate(templates[key], person, outreachDemoUrl(person.code)).trim();
 }
 
@@ -731,7 +737,7 @@ export async function sendVoiceToProspect(noteId: string | null, outreachId: str
   if (noteId && !note) throw new OutreachError("No encontramos ese audio.");
   if (!/^[0-9a-f-]{36}$/i.test(outreachId)) throw new OutreachError("No encontramos ese contacto.");
   const [person] = await sql<Array<OutreachPerson & { id: string; ok: boolean; demo_at: string | null; whatsapp_unavailable: boolean }>>`
-    select o.id, o.code, o.name, o.greeting, o.title, o.business_name, o.zone, o.address, o.specialty, o.phone, o.phone_kind,
+    select o.id, o.code, o.name, o.greeting, o.title, o.business_name, o.zone, o.address, o.specialty, o.phone, o.phone_kind, o.vertical,
       o.instagram, o.website, o.touches, o.greeted_at, o.permission_at, o.demo_at, ${eligible(group)} as ok,
       ${group ? recentlyUnavailable() : sql`false`} as whatsapp_unavailable
     from sales_outreach o where o.id = ${outreachId}`;

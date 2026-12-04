@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge, PageHeader, Tabs } from "@/components/ui";
 import { DIMENSION_HELP, DIMENSION_LABEL, WEIGHTS, band, type Dims, type Verdict } from "@/lib/lab/score";
-import { DIMS, num } from "@/lib/lab/panel";
+import { DIMS, num, type RunProgress } from "@/lib/lab/panel";
+import type { LabRun } from "@/lib/lab/runs";
 import type { LabLine } from "@/lib/lab/transcript";
 import type { LabFinding } from "@/lib/lab/judge";
 
@@ -10,6 +11,7 @@ import type { LabFinding } from "@/lib/lab/judge";
 
 export const LAB_TABS = [
   { href: "/panel/laboratorio", label: "Resumen" },
+  { href: "/panel/laboratorio/evaluar", label: "Evaluar" },
   { href: "/panel/laboratorio/jugar", label: "Jugar de paciente" },
   { href: "/panel/laboratorio/charlas", label: "Charlas" },
   { href: "/panel/laboratorio/cobertura", label: "Cobertura" },
@@ -186,14 +188,52 @@ export function Findings({ items }: { items: LabFinding[] | null }) {
 
 export const RUN_STATUS: Record<string, { label: string; tone: "gray" | "green" | "yellow" | "red" | "blue" }> = {
   preparando: { label: "Preparando", tone: "gray" },
-  corriendo: { label: "Simulando en ElevenLabs", tone: "blue" },
+  corriendo: { label: "Simulando", tone: "blue" },
   puntuando: { label: "Puntuando", tone: "yellow" },
   terminada: { label: "Terminada", tone: "green" },
   error: { label: "Con error", tone: "red" },
 };
 
-export const KIND_LABEL: Record<string, string> = { bateria: "Batería", experimento: "Experimento", jugar: "Jugar de paciente" };
+/** El simulador conserva «corriendo» mientras espera a la evaluación con suscripción. */
+export function runStatus(run: Pick<LabRun, "status" | "engine"> & Pick<RunProgress, "pending_simulations" | "pending_evaluations">) {
+  if (run.engine === "simulador" && run.status === "corriendo" && !run.pending_simulations && run.pending_evaluations > 0) {
+    return { label: "Esperando evaluación", tone: "yellow" as const };
+  }
+  return RUN_STATUS[run.status];
+}
+
+export const KIND_LABEL: Record<string, string> = { bateria: "Batería", experimento: "Experimento", jugar: "Jugar de paciente", verificacion: "Verificación con producción" };
 
 export function RunLink({ id, children }: { id: string; children: ReactNode }) {
   return <Link href={`/panel/laboratorio/corridas/${id}`} className="font-medium text-brand-700 hover:underline">{children}</Link>;
+}
+
+/** Con qué motor y modelo respondió Sofi en la corrida. */
+export const modelLabel = (llm: string | null | undefined, engine?: string | null) => {
+  const model = !llm ? "Opus (modelo de producción)" : /haiku/i.test(llm) ? `Haiku (${llm})` : llm;
+  return engine === "simulador" ? `Simulador propio · ${model}` : `ElevenLabs · ${model}`;
+};
+
+/** El consumo de una corrida en una línea: simulador, ElevenLabs y juez, con el total. */
+export function usageText(usage: { simulador?: { usd: number; charlas: number }; elevenlabs?: { v?: number; simulaciones: number; con_datos: number; creditos: number; usd?: number }; juez?: { usd: number; llamadas: number; segunda_instancia_llamadas?: number; segunda_instancia_usd?: number } } | null | undefined): string | null {
+  if (!usage) return null;
+  const parts: string[] = [];
+  if (usage.simulador) parts.push(`Simulador: USD ${Number(usage.simulador.usd).toFixed(3)} (${usage.simulador.charlas} charlas)`);
+  const el = usage.elevenlabs;
+  if (el && el.v === 2) {
+    parts.push(el.con_datos
+      ? `ElevenLabs: ${Math.round(el.creditos).toLocaleString("es-AR")} créditos · USD ${(el.usd ?? 0).toFixed(2)} (${el.con_datos} simulaciones)`
+      : `ElevenLabs: sin datos de consumo (${el.simulaciones} simulaciones)`);
+  } else if (el) {
+    parts.push("ElevenLabs: recalculando el consumo…");
+  }
+  if (usage.juez) {
+    const second = Number(usage.juez.segunda_instancia_llamadas ?? 0);
+    const haikuCalls = usage.juez.llamadas - second;
+    parts.push(`Juez: USD ${(Number(usage.juez.usd) - Number(usage.juez.segunda_instancia_usd ?? 0)).toFixed(3)} (${haikuCalls} evaluaciones)`);
+    if (second) parts.push(`Opus (segunda instancia): USD ${Number(usage.juez.segunda_instancia_usd ?? 0).toFixed(3)} (${second} revisiones)`);
+  }
+  const total = Number(usage.simulador?.usd ?? 0) + (el?.v === 2 ? el.usd ?? 0 : 0) + Number(usage.juez?.usd ?? 0);
+  if (total) parts.push(`Total: USD ${total.toFixed(2)}`);
+  return parts.length ? parts.join(" · ") : null;
 }

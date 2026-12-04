@@ -94,6 +94,10 @@ export const DEMO_TEXTS = {
     `¡Gracias por probar Turnia! 🙌 Así atendería${name ? ` *${name}*` : " tu consultorio"} las 24 horas, por chat, audios y llamadas de voz.\n\nEn breve alguien del equipo te escribe para contarte cómo dejarla funcionando. Si querés probar con otra web, mandá «Quiero probar la demo» con la dirección.`,
   scrapeFailed: (website: string) =>
     `No pude abrir *${hostOf(website)}* 😕. ¿Revisás que la dirección esté bien y me la mandás de nuevo? Por ejemplo: «Quiero probar la demo, mi web es miclinica.com.ar».`,
+  thinSite: (website: string) =>
+    `Abrí *${hostOf(website)}*, pero casi no tiene texto para conocer el consultorio 😕. Mandame otra página con más información (servicios, profesionales, contacto) o probala sin web en turniasalud.app/probar-demo con el nombre del consultorio.`,
+  notHealth: (website: string) =>
+    `Leí *${hostOf(website)}* y no parece la web de un consultorio de salud 🤔. La demo arma una recepcionista para consultorios: mandame la web de tu consultorio o probala en turniasalud.app/probar-demo con su nombre.`,
   failed: "Perdón, tuve un problema para preparar la demo. ¿Me mandás tu web de nuevo en un ratito?",
   tooMany: "Ya probaste varias demos hoy 🙌. Alguien del equipo te va a escribir para seguir. Si querés, contanos qué te gustaría ver.",
 };

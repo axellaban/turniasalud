@@ -6,11 +6,12 @@ import { isUuid } from "@/lib/clinic";
 import { getPanelClinic, requireAdmin } from "@/lib/panel-clinic";
 import { formatDateTime } from "@/lib/time";
 import { INTENT_LABEL, SITUATION_LABEL, num } from "@/lib/lab/panel";
-import { getRun, runResults } from "@/lib/lab/runs";
+import { getRun, runResults, toScored } from "@/lib/lab/runs";
+import { unstableCases } from "@/lib/lab/score";
 import { normalizeTranscript } from "@/lib/lab/transcript";
 import { labAdvance, labProposeFromResult, labSaveCase } from "../../../../lab-actions";
 import { LabForm } from "../../lab-form";
-import { BandBadge, DimBars, Findings, KIND_LABEL, LabHeader, RUN_STATUS, ScoreRing, Transcript, Verdicts, fmtScore, scoreTone } from "../../lab-ui";
+import { BandBadge, DimBars, Findings, KIND_LABEL, LabHeader, ScoreRing, Transcript, Verdicts, fmtScore, modelLabel, runStatus, scoreTone, usageText } from "../../lab-ui";
 
 export const metadata: Metadata = { title: "Corrida · Laboratorio de Sofi" };
 export const maxDuration = 300;
@@ -31,22 +32,35 @@ export default async function RunPage({ params, searchParams }: PageProps<"/pane
   });
   const selected = byCase.find((x) => x.c.id === caso) ?? (byCase.length === 1 ? byCase[0] : null);
   const judgedCount = results.filter((r) => r.judged).length;
+  const pendingSimulations = results.filter((r) => !r.judged && ["pendiente", "simulando"].includes(r.el_status ?? "")).length;
+  const pendingEvaluations = results.filter((r) => !r.judged && !["pendiente", "simulando"].includes(r.el_status ?? "") && r.transcript?.some((l) => l.role === "sofi" && l.text)).length;
+  const status = runStatus({ ...run, pending_simulations: pendingSimulations, pending_evaluations: pendingEvaluations });
+  const unstable = new Set(unstableCases(results.map(toScored)));
 
   return (
     <>
       <LabHeader
         current="/panel/laboratorio/corridas"
         title={run.label}
-        description={`${KIND_LABEL[run.kind]} · ${run.cases.length} caso${run.cases.length === 1 ? "" : "s"} × ${run.repeat_count} · empezó el ${formatDateTime(run.created_at, clinic.timezone)}${run.created_by ? ` · ${run.created_by}` : ""}`}
-        actions={<Badge tone={RUN_STATUS[run.status]?.tone}>{RUN_STATUS[run.status]?.label}</Badge>}
+        description={`${KIND_LABEL[run.kind]} · ${modelLabel(run.agent_llm, run.engine)} · ${run.cases.length} caso${run.cases.length === 1 ? "" : "s"} × ${run.repeat_count} · empezó el ${formatDateTime(run.created_at, clinic.timezone)}${run.created_by ? ` · ${run.created_by}` : ""}`}
+        actions={<Badge tone={status?.tone}>{status?.label}</Badge>}
       />
       {run.error && <Notice tone="error" className="mb-5">{run.error}</Notice>}
-      {open && (
+      {usageText(run.usage) && <Notice className="mb-5">Consumo de la corrida · {usageText(run.usage)}</Notice>}
+      {open && run.engine === "simulador" && !pendingSimulations ? (
+        <Card className="mb-5">
+          <p className="text-sm text-brand-900/80">{judgedCount} de {results.length} charlas procesadas · {pendingEvaluations} pendientes de evaluación.</p>
+          <p className="mt-1 text-sm text-brand-900/70">Las simulaciones ya terminaron. El puntaje final aparece cuando se cargan todas las evaluaciones.</p>
+          <Link href="/panel/laboratorio/evaluar" className={`${secondaryButtonClass} mt-3`}>Continuar la evaluación</Link>
+        </Card>
+      ) : open && (
         <Card className="mb-5">
           <LabForm action={labAdvance} submit="Actualizar ahora" pending="Trayendo y puntuando…" button={secondaryButtonClass} className="flex flex-wrap items-center justify-between gap-3">
             <input type="hidden" name="corrida" value={run.id} />
             <p className="text-sm text-brand-900/75">
-              {run.status === "corriendo"
+              {run.status === "corriendo" && run.engine === "simulador"
+                ? `Quedan ${pendingSimulations} charlas por simular. Hay ${pendingEvaluations} listas para evaluar desde la pestaña Evaluar.`
+                : run.status === "corriendo"
                 ? "ElevenLabs está simulando las charlas (suele tardar entre 5 y 30 minutos según la cantidad)."
                 : run.status === "puntuando"
                   ? `El juez va ${judgedCount} de ${results.length} charlas.`
@@ -93,6 +107,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/pane
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {critical && <span className="text-xs font-semibold text-red-700">crítica</span>}
+                      {unstable.has(c.id) && <span className="text-xs font-semibold text-sun-700" title="Las repeticiones dieron muy distinto">inestable</span>}
                       <span className="grid h-8 min-w-10 place-items-center rounded-lg px-1.5 text-sm font-semibold" style={{ background: `${scoreTone(score)}22`, color: score === null ? "#5b6275" : "#171729" }}>
                         {rows.length ? fmtScore(score) : "…"}
                       </span>
@@ -135,13 +150,20 @@ export default async function RunPage({ params, searchParams }: PageProps<"/pane
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-medium uppercase tracking-wider text-brand-900/65">Repetición {r.repetition}</p>
                     <div className="flex items-center gap-2">
+                      {/opus/i.test(r.judge_model ?? "") && <span title="Haiku la marcó como falla crítica y Opus la revisó de cero; el puntaje es el de Opus."><Badge tone="blue">Revisada por Opus</Badge></span>}
                       {r.critical && <Badge tone="red">Falla crítica</Badge>}
                       <span className="rounded-lg px-2 py-1 text-sm font-semibold" style={{ background: `${scoreTone(r.score)}22` }}>
-                        {r.judged ? (num(r.score) === null ? "Sin puntaje" : `Puntaje ${fmtScore(r.score)}`) : "Puntuando…"}
+                        {["pendiente", "simulando"].includes(r.el_status ?? "") ? "Simulando…" : r.judged ? (num(r.score) === null ? "Sin puntaje" : `Puntaje ${fmtScore(r.score)}`) : "Pendiente de evaluación"}
                       </span>
                     </div>
                   </div>
                   {r.error && <Notice tone={r.judged ? "error" : "warning"} className="mb-3">{r.error}</Notice>}
+                  {r.first_opinion && (
+                    <p className="mb-3 rounded-xl bg-[#f6f7fb] px-3 py-2 text-xs text-brand-900/75">
+                      <span className="font-medium">Primer juez (Haiku):</span> {r.first_opinion}
+                      {!r.critical && " Opus no la sostuvo como falla crítica."}
+                    </p>
+                  )}
                   {r.summary && <p className="mb-3 text-sm text-brand-900/80">{r.summary}</p>}
                   <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
                     <Transcript lines={r.transcript} history={normalizeTranscript(selected.c.history)} />

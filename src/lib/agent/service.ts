@@ -7,6 +7,9 @@ import { computeSlots, expandBlocks, isOpenAt, isSlotFree, type BusyInterval, ty
 import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, checkCoverage, coverageKey, durationPhrase, firstSlotOfDayBlocked, isParticular, parseTerms, professionalDoes, receptionOnlyTerm, schedulesForTypes } from "../booking-rules";
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
+import { pastAppointmentDate } from "./past-date";
+import { URGENT_NO_SLOTS } from "./tool-messages";
+import { hasTimeWindow, nearestMessage, nearestToWindow, windowReachable } from "./nearest-slots";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
 import { notifyN8n } from "../n8n";
@@ -372,6 +375,9 @@ async function findByAppointment(
         : "Para buscar la ficha necesito el DNI y el nombre y apellido. Pedí solo lo que falte y volvé a buscar.",
     };
   }
+  // Una fecha pasada nunca encuentra un turno vigente: casi siempre es el año equivocado.
+  const today = localDateKey(new Date(), (await getClinic(ctx.clinicId)).timezone);
+  if (date < today) return pastAppointmentDate(date, today);
   const result = await identifyByAppointment(ctx.clinicId, phone, {
     name: input.nombre_completo,
     date,
@@ -671,6 +677,11 @@ export async function checkAvailability(
   const slots = matches.length
     ? matches
     : computeSlots({ ...slotQuery, partOfDay: prefs.franja, earliestStart: prefs.desde_hora, latestStart: prefs.hasta_hora });
+  // Lo que pidió no tiene lugar («después de las 18»): los libres más cercanos a ese horario, en las mismas fechas.
+  const timeWindow = { desde_hora: prefs.desde_hora, hasta_hora: prefs.hasta_hora, franja: prefs.franja };
+  const nearby = !slots.length && !exactTime && !move && !urgent && hasTimeWindow(timeWindow)
+    ? nearestToWindow(computeSlots({ ...slotQuery, limit: 40, perDayPerProfessional: 24 }), (x) => Date.parse(x.starts_at), timeWindow, clinic.timezone, 3)
+    : [];
   const requestedTime = exactTime ? { hora_solicitada: { hora: exactTime, disponible: matches.length > 0 } } : {};
   const timeMessage = !exactTime ? "" : matches.length
     ? `Hay disponibilidad a las ${exactTime}. Ofrecé el horario solicitado. `
@@ -692,6 +703,21 @@ export async function checkAvailability(
       ...applied,
       ...(coverageNotice && { aviso_cobertura: coverageNotice }),
       mensaje: `La agenda del consultorio tardó en responder y no pude revisar ${uncheckedText} (están en dias_sin_revisar). En los demás días buscados no hay lugar. No le digas al paciente que no hay turnos en esas fechas: volvé a llamar a consultar_disponibilidad con desde=${unchecked[0]} y hasta=${unchecked.at(-1)} antes de responder.`,
+    };
+  }
+  // Si la agenda nunca da turnos en ese horario, se ofrecen ya; si los da más adelante, primero se sigue buscando.
+  const offerNearby = nearby.length > 0 && (!keepGoing || !windowReachable(usable, timeWindow, duration));
+  if (!slots.length && offerNearby) {
+    return {
+      ok: true,
+      turnos: [],
+      turnos_cercanos: nearby.map((x) => ({ profesional_id: x.professional_id, profesional: names.get(x.professional_id), inicio: x.starts_at, cuando: x.label })),
+      ...searched,
+      ...applied,
+      ...extraNotices,
+      ...(keepGoing && { seguir_buscando: keepGoing }),
+      ...(coverageNotice && { aviso_cobertura: coverageNotice }),
+      mensaje: nearestMessage(prefsText),
     };
   }
   if (!slots.length && keepGoing && !(urgent && span === 1)) {
@@ -722,7 +748,7 @@ export async function checkAvailability(
         : move
         ? `No hay horarios para mover esa visita entre ${fromKey} y ${toKey}. Ofrecé buscar otras fechas. El turno original sigue reservado.`
         : urgent && span === 1
-          ? "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy, y decile qué hacer mientras tanto según el protocolo de urgencias."
+          ? URGENT_NO_SLOTS
           : next
           ? `No hay horarios entre ${fromKey} y ${toKey} en los que entren ${type.name} y ${next.name} seguidas. Ofrecé buscar más adelante o dos turnos por separado.`
           : explicitEnd
@@ -1641,7 +1667,7 @@ export async function cancelAppointment(ctx: ToolContext, input: { turno_id: str
   const [next] = follower ? await sql<Array<{ name: string }>>`select name from appointment_types where id = ${follower.appointment_type_id}` : [];
   return {
     ok: true,
-    mensaje: `Turno del ${when} cancelado. Ofrecé reprogramarlo.`,
+    mensaje: `Turno del ${when} cancelado. Ofrecé reprogramarlo en una línea corta, una sola vez.`,
     avisados_lista_espera: offered,
     ...(follower && {
       aviso: `En la misma visita, a continuación, tiene ${next?.name ?? "otra práctica"} (turno_id=${follower.id}), que sigue reservada. Preguntale si también la cancela.`,
