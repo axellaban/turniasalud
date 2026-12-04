@@ -10,6 +10,7 @@ import { normalizePhone } from "./phone";
 import { isTesterPhone } from "./testers";
 import { formatDate } from "./time";
 import { mergeMemory } from "./memory";
+import { withoutVoiceTags } from "./voice-tags";
 import { notifyN8n } from "./n8n";
 import { ATTRIBUTION_DAYS, type Clinic, type Conversation, type Patient, type Task } from "./types";
 
@@ -79,13 +80,25 @@ export function detectChannel(data: PostCallPayload, phone: string): Conversatio
  * completar una charla que Turnia ya guardaba en vivo (WhatsApp), se actualiza solo esto: quién era,
  * el canal y la dirección quedan como los guardó la conversación.
  */
+/**
+ * La transcripción que se guarda de una charla de ElevenLabs. Lo que dijo Sofi va sin las marcas de expresión
+ * de la voz ([slow], [laughs]…): la voz las interpreta, pero en el registro suenan a etiqueta del sistema. Puro.
+ */
+export function callTranscript(data: Pick<PostCallPayload, "transcript">): Array<{ role: string; message: string | null; time_in_call_secs?: number }> {
+  return (data.transcript ?? []).map((t) => ({
+    role: t.role,
+    message: t.role === "agent" && t.message ? withoutVoiceTags(t.message) : t.message,
+    time_in_call_secs: t.time_in_call_secs,
+  }));
+}
+
 export async function completeConversationSummary(data: PostCallPayload): Promise<boolean> {
   const analysis = {
     data_collection: data.analysis?.data_collection_results ?? {},
     evaluation: data.analysis?.evaluation_criteria_results ?? {},
     sentimiento: collected(data, "sentimiento"),
   };
-  const transcript = (data.transcript ?? []).map((t) => ({ role: t.role, message: t.message, time_in_call_secs: t.time_in_call_secs }));
+  const transcript = callTranscript(data);
   const done = await sql`
     update conversations set
       status = case when analysis->'delivery'->>'error' is not null then 'failed' else ${data.status ?? null} end,
@@ -157,7 +170,7 @@ export async function recordConversation(data: PostCallPayload, { quiet = false 
     outcome: collected(data, "resultado"),
     call_successful: data.analysis?.call_successful ?? null,
     satisfaction: satisfactionScore(data),
-    transcript: (data.transcript ?? []).map((t) => ({ role: t.role, message: t.message, time_in_call_secs: t.time_in_call_secs })),
+    transcript: callTranscript(data),
     analysis: {
       data_collection: data.analysis?.data_collection_results ?? {},
       evaluation: data.analysis?.evaluation_criteria_results ?? {},

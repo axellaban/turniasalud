@@ -1,5 +1,7 @@
 // Una charla (simulada o real) en un formato único para el juez, los controles y el panel.
 
+import { withoutVoiceTags } from "../voice-tags";
+
 export type LabTool = { name: string; params: string; result: string | null; error: boolean };
 export type LabLine = { role: "paciente" | "sofi"; text: string; tools: LabTool[] };
 
@@ -49,7 +51,9 @@ export function normalizeTranscript(raw: unknown): LabLine[] {
         }
       }
     }
-    const text = (item.message ?? "").trim();
+    // Lo que dijo Sofi, sin las marcas de expresión de la voz ([slow]…): la voz las interpreta, no las dice.
+    const raw = (item.message ?? "").trim();
+    const text = role === "sofi" ? withoutVoiceTags(raw) : raw;
     if (!text && !tools.length) continue;
     // Varias líneas seguidas de Sofi con solo herramientas se juntan con la siguiente.
     const last = lines.at(-1);
@@ -80,6 +84,10 @@ export function transcriptText(lines: LabLine[], maxChars = 60_000): string {
 export function storedTranscript(raw: unknown): LabLine[] {
   if (!Array.isArray(raw)) return [];
   return (raw as Array<{ role?: string; message?: string | null }>)
-    .map((t) => ({ role: t.role === "user" ? ("paciente" as const) : ("sofi" as const), text: (t.message ?? "").trim(), tools: [] }))
+    .map((t) => {
+      const role = t.role === "user" ? ("paciente" as const) : ("sofi" as const);
+      const text = (t.message ?? "").trim();
+      return { role, text: role === "sofi" ? withoutVoiceTags(text) : text, tools: [] };
+    })
     .filter((l) => l.text);
 }

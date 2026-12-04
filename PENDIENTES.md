@@ -27,9 +27,10 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
   - `crear_tarea` idempotente, con una clave por consultorio, conversación y pedido.
   - `anular_tarea` distingue anulada, ya_anulada y no_encontrada: `ok=true` con `anuladas=[]` no es una anulación.
   - Sofi dice «actualicé» o «anulé» solo si la herramienta lo confirma. Es la más grande: herramienta nueva en `tools.ts`, `service.ts`, el prompt y la publicación a ElevenLabs.
-- [ ] **37308c06-56c2-40f1-8358-f71175497b43 · Que la marca [slow] no aparezca en las respuestas de las llamadas.**
-  - Ver de dónde sale «[slow]» (instrucciones de voz del agente o del canal telefónico) y si la voz de ElevenLabs la lee.
-  - Si la lee, sacarla o cambiarla por la marca que la voz entiende.
+- [x] **37308c06-56c2-40f1-8358-f71175497b43 · Que la marca [slow] no aparezca en las respuestas de las llamadas.**
+  - De dónde sale: el agente usa `eleven_v4_turbo` (`src/lib/agent/setup.ts`), que prende solo el modo expresivo de ElevenLabs. El LLM puede escribir marcas como `[slow]`, `[laughs]` o `[sighs]`; la voz las interpreta (`[slow]` habla más lento las 4 o 5 palabras siguientes) y no las lee, pero quedan en el texto.
+  - Cambio: `withoutVoiceTags` (`src/lib/voice-tags.ts`) las saca de la transcripción guardada de cada charla (`callTranscript` en `src/lib/conversations.ts`), de lo que lee la revisión de charlas reales del laboratorio (`src/lib/lab/transcript.ts`) y de los mensajes de WhatsApp (`toWhatsAppText`; la nota de voz de WhatsApp usa otro modelo, que sí las leería). El modo expresivo sigue prendido en las llamadas.
+  - Las 3 llamadas viejas que ya tienen la marca quedan como estaban (ya se revisaron).
 - [x] **85a699a3-078b-4b21-ac84-d1be47bc38dd · Que el equipo pueda ver la lista de espera desde el WhatsApp.**
   - Ya estaba resuelto por la publicación automática (#325, 2/12): cada deploy sube a ElevenLabs todas las herramientas de `TOOL_DEFINITIONS` (`setupAgent`), y la huella (`agentFingerprint`) incluye las herramientas, así que una nueva se publica sola. `ver_lista_espera` se sumó el 24/11 y hasta el 2/12 dependía de apretar «Actualizar a Sofi»: el agente tenía la instrucción del contexto del equipo pero no la herramienta, y por eso contestó «No tengo una herramienta…». Al republicar, las charlas abiertas arrancan de nuevo con el aviso de que sus herramientas se actualizaron.
   - Para que no vuelva a pasar: `src/lib/agent/staff-tools-coverage.test.ts` (el contexto del equipo y el prompt solo nombran herramientas que existen) y un test en `src/test/staff-waitlist.integration.test.ts` (cada herramienta publicada tiene quien la atienda en `/api/agent/tools/[name]`).
