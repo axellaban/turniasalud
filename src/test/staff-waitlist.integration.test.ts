@@ -56,6 +56,17 @@ describe.runIf(url)("lista de espera actual para el equipo por WhatsApp", () => 
     vi.unstubAllEnvs();
   });
 
+  it("cada herramienta que se publica en ElevenLabs tiene quien la atienda (ver_lista_espera incluida)", async () => {
+    const { TOOL_DEFINITIONS } = await import("@/lib/agent/tools");
+    for (const { name } of TOOL_DEFINITIONS) {
+      const r = await handler(new Request(`https://turnia.test/api/agent/tools/${name}`, {
+        method: "POST", headers: { "content-type": "application/json", "x-turnia-secret": secret }, body: "{}",
+      }), { params: Promise.resolve({ name }) });
+      // 404 sería «Herramienta desconocida»: el agente la tendría y el servidor no.
+      expect([name, r.status]).toEqual([name, 400]);
+    }
+  });
+
   it("solo muestra datos a los números de acceso total de esa clínica y por WhatsApp", async () => {
     await entry();
     expect(await tool()).toMatchObject({ ok: true, total: 1 });
