@@ -8,7 +8,7 @@
 
 import { localDateKey, parseDateKey, timeToMinutes, zonedParts, zonedTimeToUtc } from "../time";
 import { pastAppointmentDate } from "../agent/past-date";
-import { CANCEL_NEEDS_RECEPTION, OUTDATED_TOOL_MESSAGES, RESCHEDULE_NEEDS_RECEPTION } from "../agent/tool-messages";
+import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_TASK_CREATED, withoutOutdated } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
 export type SimProfessional = { name: string; gender: "mujer" | "hombre" | null; weekdays: number[] };
@@ -88,8 +88,8 @@ export function withCurrentMessages(result: unknown): unknown {
   if (!result || typeof result !== "object" || Array.isArray(result)) return result;
   const r = result as Record<string, unknown>;
   if (typeof r.mensaje !== "string") return result;
-  const hit = OUTDATED_TOOL_MESSAGES.find(([re]) => re.test(r.mensaje as string));
-  return hit ? { ...r, mensaje: hit[1] } : result;
+  const current = withoutOutdated(r.mensaje);
+  return current === r.mensaje ? result : { ...r, mensaje: current };
 }
 
 function applyRules(tool: string, params: Record<string, unknown>, result: unknown, world: SimWorld, memory: SimMemory): unknown {
@@ -111,6 +111,13 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
     if (notice && start !== undefined && start - world.now < notice * 3600_000) {
       return { ok: false, error: tool === "cancelar_turno" ? CANCEL_NEEDS_RECEPTION : RESCHEDULE_NEEDS_RECEPTION };
     }
+  }
+
+  // crear_tarea urgente: el mismo texto que el servidor (sin «prioridad urgente» para repetir).
+  if (tool === "crear_tarea" && result && typeof result === "object" && (result as Record<string, unknown>).ok === true) {
+    const tipo = typeof params.tipo === "string" ? params.tipo : "";
+    const prioridad = typeof params.prioridad === "string" ? params.prioridad : null;
+    if (tipo === "urgencia" || prioridad === "urgente") return { ...(result as Record<string, unknown>), mensaje: URGENT_TASK_CREATED };
   }
 
   if (tool === "consultar_disponibilidad") return filterSlots(params, result, world);

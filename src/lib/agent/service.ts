@@ -8,7 +8,7 @@ import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, 
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { pastAppointmentDate } from "./past-date";
-import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_NO_SLOTS } from "./tool-messages";
+import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_NO_SLOTS, taskCreatedMessage } from "./tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow, windowReachable } from "./nearest-slots";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
@@ -2044,9 +2044,7 @@ export async function createTask(
   return {
     ok: true,
     tarea_id: task.id,
-    mensaje: openNow
-      ? "Tarea creada para el equipo. Avisale al paciente que lo van a contactar a la brevedad."
-      : "Tarea creada para el equipo. Ahora estamos fuera del horario de atención: avisale al paciente que lo contactan apenas abramos, y si es urgente repetí las indicaciones de urgencia.",
+    mensaje: taskCreatedMessage({ tipo: input.tipo, prioridad: task.priority, openNow }),
   };
 }
 

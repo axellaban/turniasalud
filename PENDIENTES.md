@@ -8,7 +8,7 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
   - El freno ya existía: `cancelAppointment` y `loadReschedule` en `src/lib/agent/service.ts`, con `cancel_notice_hours` y `reschedule_notice_hours`. Un turno ya terminado lo frena `assertNotOver`.
   - Guerra–Mininni tenía vacío el aviso para cancelar. Se carga en 24 h con la migración `2026-12-04-guerra-mininni-aviso-cancelar`.
   - El mensaje pasa a ser «Este turno lo gestiona recepción…», sin las horas del plazo (`CANCEL_NEEDS_RECEPTION` y `RESCHEDULE_NEEDS_RECEPTION` en `src/lib/agent/tool-messages.ts`, que también usa el laboratorio).
-- [ ] **eb5d2cb3-e473-4121-a103-2b9f9b5b23ab · Que la respuesta de crear_tarea en urgencias no le ponga a Sofi en la boca «con prioridad urgente».**
+- [x] **eb5d2cb3-e473-4121-a103-2b9f9b5b23ab · Que la respuesta de crear_tarea en urgencias no le ponga a Sofi en la boca «con prioridad urgente».**
   - En producción, `createTask` devuelve «Tarea creada para el equipo…». La frase «con prioridad urgente» venía de las respuestas fijas de un caso guardado, aunque `URGENT_NO_SLOTS` también le nombra a Sofi «prioridad «urgente»».
   - Cambio: con tipo «urgencia» o prioridad «urgente», responder «Listo. Decile al paciente solo cuándo lo contacta el equipo (hoy, salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea.».
   - Sumar el texto viejo a `OUTDATED_TOOL_MESSAGES`, así el laboratorio reemplaza las respuestas fijas guardadas.
