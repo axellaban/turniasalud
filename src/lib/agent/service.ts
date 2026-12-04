@@ -705,9 +705,12 @@ export async function checkAvailability(
       mensaje: `La agenda del consultorio tardó en responder y no pude revisar ${uncheckedText} (están en dias_sin_revisar). En los demás días buscados no hay lugar. No le digas al paciente que no hay turnos en esas fechas: volvé a llamar a consultar_disponibilidad con desde=${unchecked[0]} y hasta=${unchecked.at(-1)} antes de responder.`,
     };
   }
-  // Si la agenda nunca da turnos en ese horario, se ofrecen ya; si los da más adelante, primero se sigue buscando.
-  const offerNearby = nearby.length > 0 && (!keepGoing || !windowReachable(usable, timeWindow, duration));
-  if (!slots.length && offerNearby) {
+  // Mejora del laboratorio 32c97e63: los más cercanos se ofrecen enseguida, en la misma respuesta. Antes, si la
+  // agenda daba ese horario algún otro día, se seguía buscando de a dos semanas y al final se ofrecía lo más
+  // cercano de la última tanda (semanas después) o se le pedía a Sofi que preguntara antes de ofrecer: el
+  // paciente se iba sin opciones aunque había lugar a las 17:30. Si prefiere esperar a ese horario, se sigue.
+  const reachableLater = Boolean(keepGoing) && windowReachable(usable, timeWindow, duration);
+  if (!slots.length && nearby.length > 0) {
     return {
       ok: true,
       turnos: [],
@@ -717,7 +720,7 @@ export async function checkAvailability(
       ...extraNotices,
       ...(keepGoing && { seguir_buscando: keepGoing }),
       ...(coverageNotice && { aviso_cobertura: coverageNotice }),
-      mensaje: nearestMessage(prefsText),
+      mensaje: nearestMessage(prefsText, reachableLater && keepGoing ? keepGoing : null),
     };
   }
   if (!slots.length && keepGoing && !(urgent && span === 1)) {
@@ -744,7 +747,11 @@ export async function checkAvailability(
       ...extraNotices,
       ...(coverageNotice && { aviso_cobertura: coverageNotice }),
       mensaje: timeMessage + (prefsText && !move && !(urgent && span === 1)
-        ? `${until} y no hay turnos con lo que pidió (${prefsText}). Decíselo con la fecha («${until} y no encontré…») y, antes de ofrecerle otra cosa, preguntale si quiere que busque sin esa condición (otro profesional u otro horario).`
+        ? prefs.genero
+          // Pidió un profesional (o «una mujer»): se respeta y se pregunta antes de ofrecer a otro (criterio de Axel).
+          ? `${until} y no hay turnos con lo que pidió (${prefsText}). Decíselo con la fecha («${until} y no encontré…») y preguntale si le sirve con otro profesional antes de ofrecérselo.`
+          // Solo un horario: si hubiera otro horario libre, habría venido en turnos_cercanos. No hay nada.
+          : `${until} y no hay turnos libres, ni ${prefsText} ni en otro horario. Decíselo con la fecha («${until} y no encontré lugar»), ofrecé anotarlo en la lista de espera y creá una tarea de derivacion_humana para que recepción lo coordine.`
         : move
         ? `No hay horarios para mover esa visita entre ${fromKey} y ${toKey}. Ofrecé buscar otras fechas. El turno original sigue reservado.`
         : urgent && span === 1

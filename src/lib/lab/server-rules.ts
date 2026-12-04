@@ -158,7 +158,9 @@ function filterSlots(params: Record<string, unknown>, result: unknown, world: Si
     ok: true,
     turnos: [],
     mensaje: asked
-      ? `En las fechas buscadas no hay turnos con lo que pidió (${asked}). Decíselo y, antes de ofrecerle otra cosa, preguntale si quiere que busque sin esa condición o más adelante.`
+      ? gender
+        ? `En las fechas buscadas no hay turnos con lo que pidió (${asked}). Decíselo y preguntale si le sirve con otro profesional antes de ofrecérselo, o buscá más adelante.`
+        : `En las fechas buscadas no hay turnos libres, ni con lo que pidió (${asked}) ni en otro horario. Decíselo con las fechas que buscaste y buscá más adelante.`
       : "En las fechas buscadas no hay turnos libres. Decíselo con las fechas que buscaste (sin decir que no hay nada antes de otra fecha) y seguí lo que corresponda: en una urgencia, la tarea urgente; si no, buscar más adelante.",
   };
 }

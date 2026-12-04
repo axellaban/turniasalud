@@ -12,7 +12,7 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
   - En producción, `createTask` devuelve «Tarea creada para el equipo…». La frase «con prioridad urgente» venía de las respuestas fijas de un caso guardado, aunque `URGENT_NO_SLOTS` también le nombra a Sofi «prioridad «urgente»».
   - Cambio: con tipo «urgencia» o prioridad «urgente», responder «Listo. Decile al paciente solo cuándo lo contacta el equipo (hoy, salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea.».
   - Sumar el texto viejo a `OUTDATED_TOOL_MESSAGES`, así el laboratorio reemplaza las respuestas fijas guardadas.
-- [ ] **32c97e63-682b-48d3-94a1-81c60e1064f5 · Que consultar_disponibilidad devuelva lo más cercano cuando el filtro no da nada.**
+- [x] **32c97e63-682b-48d3-94a1-81c60e1064f5 · Que consultar_disponibilidad devuelva lo más cercano cuando el filtro no da nada.**
   - Si el filtro de franja u hora no devuelve turnos, buscar sin el filtro y devolver los 2 o 3 horarios más cercanos al pedido, con «Decile que con esa condición no hay y ofrecé en la misma respuesta estos, que son los más cercanos».
   - Sacar la instrucción de preguntar antes de ofrecer. Ya existe `src/lib/agent/nearest-slots.ts`: revisar qué hace.
 - [ ] **9be678f6-8be7-4790-ba6d-203c66862d53 · Que buscar_paciente distinga un turno ya pasado de un año mal escrito.**
