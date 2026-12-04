@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDaysKey, localDateKey } from "@/lib/time";
+import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION } from "@/lib/agent/tool-messages";
 import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup";
 
 const url = testDatabaseUrl();
@@ -181,7 +182,7 @@ describe.runIf(url)("agenda de Guerra–Mininni a través de las herramientas de
     expect(await viaOther("reservar_turno", { tipo_turno_id: control, profesional_id: pro, inicio: at(28, "11:00") }))
       .toMatchObject({ ok: false });
     expect(await viaOther("cancelar_turno", { turno_id: sameDay }))
-      .toMatchObject({ ok: false, error: expect.stringContaining("menos de 24 horas") });
+      .toMatchObject({ ok: false, error: CANCEL_NEEDS_RECEPTION });
 
     const offers = await viaOther("consultar_disponibilidad", { turno_id: id, desde: day(28), hasta: day(28) });
     const moved = await viaOther("reprogramar_turno", { turno_id: id, nuevo_inicio: offers.turnos[0].inicio });
@@ -278,7 +279,7 @@ describe.runIf(url)("agenda de Guerra–Mininni a través de las herramientas de
   it("deriva un cambio con menos de 24 horas de aviso y el turno original queda activo", async () => {
     const id = await seed(23, 30);
     await sql`update appointments set starts_at = now() + interval '12 hours', ends_at = now() + interval '12.5 hours' where id = ${id}`;
-    expect(await search(id, 24)).toMatchObject({ ok: false, error: expect.stringContaining("menos de 24 horas") });
+    expect(await search(id, 24)).toMatchObject({ ok: false, error: RESCHEDULE_NEEDS_RECEPTION });
     expect(await tool("reprogramar_turno", { turno_id: id, nuevo_inicio: at(24, "10:00") })).toMatchObject({ ok: false });
     expect((await sql`select status from appointments where id = ${id}`)[0].status).toBe("confirmado");
   });

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysKey, localDateKey, weekdayOfKey } from "@/lib/time";
+import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION } from "@/lib/agent/tool-messages";
 import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup";
 
 // Reglas de turnos del panel que hacen cumplir las herramientas de Sofi (PLAN_PROTOCOLOS.md):
@@ -346,9 +347,12 @@ describe.runIf(url)("reglas de turnos del panel en las herramientas de Sofi", ()
       const soon = await tool("consultar_disponibilidad", { tipo_turno_id: consulta, desde: day(1), hasta: day(1) });
       const booked = await tool("reservar_turno", { tipo_turno_id: consulta, profesional_id: soon.turnos[0].profesional_id, inicio: soon.turnos[0].inicio });
       expect(await tool("cancelar_turno", { turno_id: booked.turno_id }))
-        .toMatchObject({ ok: false, error: expect.stringMatching(/Faltan menos de 48 horas.*derivacion_humana/) });
+        .toMatchObject({ ok: false, error: CANCEL_NEEDS_RECEPTION });
+      // Sin el plazo: Sofi lo repetía al paciente («faltan menos de 48 horas…»).
+      expect(CANCEL_NEEDS_RECEPTION).toMatch(/derivacion_humana.*conserva su turno/);
+      expect(CANCEL_NEEDS_RECEPTION).not.toMatch(/\d|horas/);
       expect(await tool("consultar_disponibilidad", { turno_id: booked.turno_id, desde: day(5), hasta: day(5) }))
-        .toMatchObject({ ok: false, error: expect.stringContaining("Faltan menos de 48 horas") });
+        .toMatchObject({ ok: false, error: RESCHEDULE_NEEDS_RECEPTION });
       expect((await sql`select status from appointments where id = ${booked.turno_id!}`)[0].status).toBe("confirmado");
       // El consultorio sí lo cancela desde el panel.
       expect((await service.cancelClinicAppointment(clinicId, booked.turno_id!)).ok).toBe(true);
