@@ -8,7 +8,7 @@ import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, 
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { pastAppointmentDate } from "./past-date";
-import { URGENT_NO_SLOTS } from "./tool-messages";
+import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_NO_SLOTS } from "./tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow, windowReachable } from "./nearest-slots";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
@@ -1647,9 +1647,7 @@ export async function cancelAppointment(ctx: ToolContext, input: { turno_id: str
   assertNotOver(appt);
   const notice = clinic.cancel_notice_hours;
   if (notice && !ctx.staff && Date.parse(appt.starts_at) - Date.now() < notice * 3600_000) {
-    throw new ToolError(
-      `Faltan menos de ${notice} ${notice === 1 ? "hora" : "horas"} para el turno: según las reglas del consultorio, la cancelación la gestiona recepción. Creá una tarea de derivacion_humana con el pedido y aclarale al paciente que el turno sigue reservado hasta que recepción le confirme.`,
-    );
+    throw new ToolError(CANCEL_NEEDS_RECEPTION);
   }
   const via = sourceFromChannel(ctx.channel, ctx.patientPhone);
   if (await usesSmileManagement(clinic.id)) {
@@ -1956,7 +1954,7 @@ async function loadReschedule(ctx: ToolContext, clinic: Clinic, id: string) {
   }
   const notice = clinic.reschedule_notice_hours;
   if (notice && Date.parse(appt.starts_at) - Date.now() < notice * 3600_000) {
-    throw new ToolError(`Faltan menos de ${notice} ${notice === 1 ? "hora" : "horas"} para el turno. ${refer}`);
+    throw new ToolError(RESCHEDULE_NEEDS_RECEPTION);
   }
   return { patient, appt, follower };
 }

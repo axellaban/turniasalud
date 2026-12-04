@@ -1,5 +1,38 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Mejoras del laboratorio aprobadas que faltan programar (4/12/2026)
+
+Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «Falta programar». Pidió programarlas todas y mergear a main cada una apenas está lista, para que otra IA pueda seguir si esta corta. Al publicar cada una, avisarle a Axel para que toque «Ya está programada» en Mejoras. Se usa el id para encontrarla. Reglas: nada de API ni ElevenLabs para probar a Sofi (`src/lib/lab/policy.ts`). Tests, typecheck y lint en verde.
+
+- [x] **1127c709-ec4f-4172-a2da-b83f263ffd8e · Que cancelar_turno no cancele con menos de 24 horas de aviso y lo pase a recepción.**
+  - El freno ya existía: `cancelAppointment` y `loadReschedule` en `src/lib/agent/service.ts`, con `cancel_notice_hours` y `reschedule_notice_hours`. Un turno ya terminado lo frena `assertNotOver`.
+  - Guerra–Mininni tenía vacío el aviso para cancelar. Se carga en 24 h con la migración `2026-12-04-guerra-mininni-aviso-cancelar`.
+  - El mensaje pasa a ser «Este turno lo gestiona recepción…», sin las horas del plazo (`CANCEL_NEEDS_RECEPTION` y `RESCHEDULE_NEEDS_RECEPTION` en `src/lib/agent/tool-messages.ts`, que también usa el laboratorio).
+- [ ] **eb5d2cb3-e473-4121-a103-2b9f9b5b23ab · Que la respuesta de crear_tarea en urgencias no le ponga a Sofi en la boca «con prioridad urgente».**
+  - En producción, `createTask` devuelve «Tarea creada para el equipo…». La frase «con prioridad urgente» venía de las respuestas fijas de un caso guardado, aunque `URGENT_NO_SLOTS` también le nombra a Sofi «prioridad «urgente»».
+  - Cambio: con tipo «urgencia» o prioridad «urgente», responder «Listo. Decile al paciente solo cuándo lo contacta el equipo (hoy, salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea.».
+  - Sumar el texto viejo a `OUTDATED_TOOL_MESSAGES`, así el laboratorio reemplaza las respuestas fijas guardadas.
+- [ ] **32c97e63-682b-48d3-94a1-81c60e1064f5 · Que consultar_disponibilidad devuelva lo más cercano cuando el filtro no da nada.**
+  - Si el filtro de franja u hora no devuelve turnos, buscar sin el filtro y devolver los 2 o 3 horarios más cercanos al pedido, con «Decile que con esa condición no hay y ofrecé en la misma respuesta estos, que son los más cercanos».
+  - Sacar la instrucción de preguntar antes de ofrecer. Ya existe `src/lib/agent/nearest-slots.ts`: revisar qué hace.
+- [ ] **9be678f6-8be7-4790-ba6d-203c66862d53 · Que buscar_paciente distinga un turno ya pasado de un año mal escrito.**
+  - Si `fecha_turno` es del año en curso y cae en los últimos 30 días: «ese turno ya pasó: decíselo y ofrecé uno nuevo». Sugerir otro año solo si el año de la fecha es anterior al actual.
+  - `ver_turnos_paciente` no debe listar como próximos los turnos anteriores a ahora, o los marca con `pasado: true`.
+  - Hacer lo mismo en el laboratorio (`pastAppointmentDate` en `src/lib/lab/server-rules.ts`).
+- [ ] **7ffbae36-f3b5-42b9-bfb3-5093b5d1add0 · Que end_call no corte si la última pregunta del paciente quedó sin respuesta.**
+  - Si el último mensaje es del paciente y Sofi no le respondió, end_call devuelve un error que le pide contestar antes de cerrar.
+  - Ojo: en ElevenLabs `end_call` es una herramienta del sistema. Ver qué se puede hacer en el canal de WhatsApp y en el simulador.
+- [ ] **05687f00-81aa-49b9-a0cb-6dfe56f5888d · Actualizar pedidos existentes sin anularlos y recrearlos.**
+  - Herramienta nueva `actualizar_tarea(tarea_id, cambios)`, que conserva el id y devuelve lo guardado.
+  - `crear_tarea` idempotente, con una clave por consultorio, conversación y pedido.
+  - `anular_tarea` distingue anulada, ya_anulada y no_encontrada: `ok=true` con `anuladas=[]` no es una anulación.
+  - Sofi dice «actualicé» o «anulé» solo si la herramienta lo confirma. Es la más grande: herramienta nueva en `tools.ts`, `service.ts`, el prompt y la publicación a ElevenLabs.
+- [ ] **37308c06-56c2-40f1-8358-f71175497b43 · Que la marca [slow] no aparezca en las respuestas de las llamadas.**
+  - Ver de dónde sale «[slow]» (instrucciones de voz del agente o del canal telefónico) y si la voz de ElevenLabs la lee.
+  - Si la lee, sacarla o cambiarla por la marca que la voz entiende.
+- [ ] **85a699a3-078b-4b21-ac84-d1be47bc38dd · Que el equipo pueda ver la lista de espera desde el WhatsApp.**
+  - Revisar que `ver_lista_espera` esté entre las herramientas que se publican a ElevenLabs (`src/lib/agent/setup.ts`) y por qué Sofi dijo en modo equipo «No tengo una herramienta para ver la lista de espera».
+
 ## Demo de estética en WhatsApp 5483 — 02/12/2026
 
 - Decisión de Axel: el 5483 deja el outreach y queda para demos entrantes de Sofi. El 0022 es el WhatsApp de Axel para outreach **manual, sin WAHA** y para el cierre comercial.

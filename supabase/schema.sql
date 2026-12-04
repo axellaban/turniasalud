@@ -2729,3 +2729,17 @@ begin
     insert into data_migrations (name) values ('2026-12-04-laboratorio-propuesta-profesional-mininni');
   end if;
 end $$;
+
+-- Laboratorio (04/12/2026), mejora aprobada «Que cancelar_turno no cancele con menos de 24 horas de aviso y
+-- lo pase a recepción»: Guerra–Mininni ya pedía 24 h para mover (2026-11-04) y su política es que recepción
+-- gestione también las cancelaciones con menos de 24 h, pero el aviso para cancelar quedó vacío y Sofi
+-- cancelaba turnos del mismo día. La herramienta ya frena con el plazo cargado. Una sola vez: si después lo
+-- cambian en Configuración → Turnos y urgencias, el deploy no lo pisa.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-12-04-guerra-mininni-aviso-cancelar') then
+    update clinics set cancel_notice_hours = 24
+     where id = '67c3954a-8df8-46c2-a604-f818832bee36' and cancel_notice_hours is null;
+    insert into data_migrations (name) values ('2026-12-04-guerra-mininni-aviso-cancelar');
+  end if;
+end $$;

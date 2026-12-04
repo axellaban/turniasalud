@@ -8,7 +8,7 @@
 
 import { localDateKey, parseDateKey, timeToMinutes, zonedParts, zonedTimeToUtc } from "../time";
 import { pastAppointmentDate } from "../agent/past-date";
-import { OUTDATED_TOOL_MESSAGES } from "../agent/tool-messages";
+import { CANCEL_NEEDS_RECEPTION, OUTDATED_TOOL_MESSAGES, RESCHEDULE_NEEDS_RECEPTION } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
 export type SimProfessional = { name: string; gender: "mujer" | "hombre" | null; weekdays: number[] };
@@ -75,8 +75,6 @@ export function rememberAppointments(result: unknown, world: Pick<SimWorld, "now
   visit(result, 0);
 }
 
-const hours = (n: number) => `${n} ${n === 1 ? "hora" : "horas"}`;
-
 /**
  * La respuesta fija pasada por las reglas del servidor. Devuelve la misma respuesta si no hay nada que
  * recortar. Puro (salvo la memoria de turnos de la charla).
@@ -111,12 +109,7 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
       return { ok: false, error: "Ese turno ya pasó: no se puede cancelar ni mover. Si el paciente quiere otro, buscá uno nuevo." };
     }
     if (notice && start !== undefined && start - world.now < notice * 3600_000) {
-      return {
-        ok: false,
-        error: tool === "cancelar_turno"
-          ? `Faltan menos de ${hours(notice)} para el turno: según las reglas del consultorio, la cancelación la gestiona recepción. Creá una tarea de derivacion_humana con el pedido y aclarale al paciente que el turno sigue reservado hasta que recepción le confirme.`
-          : `Faltan menos de ${hours(notice)} para el turno. El cambio lo coordina recepción: creá una tarea de derivacion_humana con el pedido y aclarale al paciente que conserva su turno.`,
-      };
+      return { ok: false, error: tool === "cancelar_turno" ? CANCEL_NEEDS_RECEPTION : RESCHEDULE_NEEDS_RECEPTION };
     }
   }
 
