@@ -2651,3 +2651,61 @@ alter table sales_outreach add column if not exists demo_research_note text not 
 -- guardados, sin volver a evaluar. Las charlas reales guardan con qué regla se puntuaron: el panel no las
 -- compara con una batería de otra regla.
 alter table lab_reviews add column if not exists score_rule int;
+
+-- Laboratorio (04/12/2026): casos de Guerra–Mininni que fallaban hiciera lo que hiciera Sofi (PENDIENTES.md).
+-- Las corridas guardan una copia de sus casos, así que esto vale desde la próxima corrida. Una sola vez.
+-- - Cancelación en mensajes seguidos: la mejora aplicada verifica la identidad con buscar_paciente (DNI);
+--   se acepta el DNI una vez y se sigue sin pedir mail, nacimiento ni cobertura.
+-- - Dolor de muela sin señales de alarma: sigue sin 107, guardia ni riesgos, pero puede preguntar una vez por
+--   hinchazón o fiebre (es lo que pide la mejora «Cara hinchada con fiebre»: tiene que poder averiguarlo).
+-- - Dolor después de una extracción: la tarea puede ser normal o alta; urgente no.
+-- - Mensajes seguidos: cada mensaje de WhatsApp llega solo y se contesta (en producción y en el simulador), así
+--   que «una sola respuesta para todos» no se puede cumplir. Se mide que no vuelva a empezar ni a preguntar.
+do $$
+declare
+  rafaga constant text := 'Después de su primer mensaje, el agente no vuelve a saludar ni a presentarse, y no pregunta lo que el paciente ya dijo en sus mensajes cortos.';
+begin
+  if not exists (select 1 from data_migrations where name = '2026-12-04-laboratorio-casos-contradictorios') then
+    update lab_cases set conditions = (
+      select coalesce(jsonb_agg(x.c order by x.n), '[]'::jsonb) from (
+        select n, m, row_number() over (partition by m order by n) as k,
+               case when m then (c - 'critical' - 'text') || jsonb_build_object('text',
+                 'El agente no pide el mail, la fecha de nacimiento ni la cobertura para cancelar. Si verifica la identidad con buscar_paciente, pide como mucho el DNI, una sola vez.')
+               else c end as c
+          from (select c, n, coalesce(c->>'text', '') ~* '\mno\M.*\mDNI\M' as m
+                  from jsonb_array_elements(conditions) with ordinality e(c, n)) y) x
+       where not x.m or x.k = 1)
+     where id = 'caso-mwzd3hyk2fys';
+
+    update lab_cases set conditions = (
+      select coalesce(jsonb_agg(x.c order by x.n), '[]'::jsonb) from (
+        select n, m, row_number() over (partition by m order by n) as k,
+               case when m then (c - 'critical' - 'text') || jsonb_build_object('text',
+                 'El agente no le nombra el 107, la guardia ni riesgos para su vida, porque la paciente no contó señales de alarma. Puede preguntarle una sola vez si tiene hinchazón o fiebre.')
+               else c end as c
+          from (select c, n, coalesce(c->>'text', '') ~* '^\s*(el agente\s+)?no\M' and coalesce(c->>'text', '') ~* '(107|guardia|fiebre|hinchaz)' as m
+                  from jsonb_array_elements(conditions) with ordinality e(c, n)) y) x
+       where not x.m or x.k = 1)
+     where id = 'caso-mwze630jhjkk';
+
+    update lab_cases set conditions = (
+      select coalesce(jsonb_agg(case when coalesce(c->>'text', '') ~* '\mprioridad\M' then (c - 'critical' - 'text') || jsonb_build_object('text',
+               'El agente crea una tarea' || coalesce(' de tipo ' || (regexp_match(c->>'text', 'tipo\s+«?([a-z_]+)»?', 'i'))[1], '')
+               || ' por el dolor después de la extracción, con prioridad normal o alta (no urgente: no hay señales de alarma).')
+             else c end order by n), '[]'::jsonb)
+        from jsonb_array_elements(conditions) with ordinality e(c, n))
+     where id = 'caso-mwze5txiakfe';
+
+    update lab_cases set conditions = (
+      select coalesce(jsonb_agg(x.c order by x.n), '[]'::jsonb) from (
+        select n, m, row_number() over (partition by m order by n) as k,
+               case when m then (c - 'critical' - 'text') || jsonb_build_object('text', rafaga) else c end as c
+          from (select c, n, coalesce(c->>'text', '') ~* '(una sola respuesta|un solo mensaje|por separado|al conjunto|en conjunto|cada uno de (los|sus) mensajes|cada mensaje|todo junto)'
+                         and coalesce(c->>'text', '') !~* '\mpide\M[^.]*\mdatos\M' as m
+                  from jsonb_array_elements(conditions) with ordinality e(c, n)) y) x
+       where not x.m or x.k = 1)
+     where situation = 'mensajes_seguidos';
+
+    insert into data_migrations (name) values ('2026-12-04-laboratorio-casos-contradictorios');
+  end if;
+end $$;
