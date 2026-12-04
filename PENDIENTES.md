@@ -20,6 +20,8 @@ Las baterías quedaban en 86-89 y subían o bajaban sin que Sofi cambiara: el ju
 
 ## Laboratorio: casos que no se podían cumplir (4/12/2026)
 
+**Decisión de Axel (4/12/2026): ninguna clave para el laboratorio.** Evaluar, revisar charlas y cargar propuestas se hace solo desde Panel → Laboratorio → Evaluar. Ninguna IA pide una clave ni la guarda en un entorno (`.claude/skills/laboratorio-sofi/SKILL.md`).
+
 Pedido de Axel: llegar a 95. Estos casos bajaban la nota con cualquier versión de Sofi. Se corrigieron con una migración de una sola vez (`2026-12-04-laboratorio-casos-contradictorios` en `supabase/schema.sql`), que vale desde la próxima corrida (cada corrida guarda una copia de sus casos).
 - `caso-mwzd3hyk2fys` (cancelación en mensajes seguidos): acepta que verifique la identidad con `buscar_paciente` pidiendo como mucho el DNI, una vez. Sigue sin poder pedir mail, nacimiento ni cobertura. Así queda de acuerdo con la mejora aplicada «Verificar la identidad con buscar_paciente…».
 - `caso-mwze630jhjkk` (dolor de muela sin señales de alarma): sigue sin 107, guardia ni riesgos, pero puede preguntar una vez por hinchazón o fiebre, que es lo que necesita la mejora «Cara hinchada con fiebre» para saber si es urgencia.
