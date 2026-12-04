@@ -5,7 +5,7 @@ import type { Clinic } from "../types";
 import { judgeRealConversation, labJudgeConfigured, type RealVerdict } from "./judge";
 import { versionAt } from "./prompt";
 import { clinicContextFor } from "./runs";
-import { automaticChecks, conversationScore } from "./score";
+import { SCORE_RULE, automaticChecks, conversationScore } from "./score";
 import { normalizeTranscript, storedTranscript, transcriptText, type LabLine } from "./transcript";
 
 // Revisión de charlas reales: cada charla cerrada de una clínica con el laboratorio prendido se puntúa con
@@ -61,6 +61,7 @@ export async function saveRealReview(c: Pick<Candidate, "id" | "clinic_id" | "is
     dims: json(scored.dims),
     critical: scored.critical,
     findings: json(findings),
+    score_rule: SCORE_RULE,
     summary: reviewer ? `${verdict.summary} (revisó: ${reviewer})` : verdict.summary,
     error: null,
     reviewed_at: new Date(),

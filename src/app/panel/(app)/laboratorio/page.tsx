@@ -5,7 +5,7 @@ import { getPanelClinic, requireAdmin } from "@/lib/panel-clinic";
 import { formatDateTime } from "@/lib/time";
 import { labOverview, num } from "@/lib/lab/panel";
 import { versionDates } from "@/lib/lab/prompt";
-import { DIMENSION_LABEL } from "@/lib/lab/score";
+import { DIMENSION_LABEL, batteryDelta } from "@/lib/lab/score";
 import { spentToday, type LabSettings } from "@/lib/lab/tick";
 import { labGenerateProposals, labRunBattery, labRunWeakCells, labSettings } from "../../lab-actions";
 import { LabForm } from "./lab-form";
@@ -22,8 +22,10 @@ export default async function LabPage() {
   const settings: LabSettings = clinic.lab_settings ?? {};
   const enabled = Boolean(clinic.lab_enabled);
   const score = num(o.latest?.score);
-  const delta = score !== null && o.previous ? Math.round(score - Number(o.previous.score)) : null;
-  const gap = score !== null && o.real.score !== null ? Math.round(score - o.real.score) : null;
+  const delta = o.latest ? batteryDelta(o.latest, o.previous) : ({ kind: "none" } as const);
+  // Charlas reales puntuadas con una regla anterior: no se comparan con la batería.
+  const gap = score !== null && o.real.score !== null && !o.real.oldRule ? Math.round(score - o.real.score) : null;
+  const oldRule = (n: number) => (n ? ` (${n} con la regla anterior)` : "");
   const shortDate = (d: string | Date) => new Intl.DateTimeFormat("es-AR", { timeZone: clinic.timezone, day: "numeric", month: "numeric" }).format(new Date(d));
   // La versión se nombra por el día en que llegó a Sofi («Actualizar a Sofi»); si nunca llegó, por su código.
   const versionLabel = (hash: string) => {
@@ -76,10 +78,18 @@ export default async function LabPage() {
             <div className="mt-4 flex flex-wrap items-center gap-6">
               <ScoreRing score={score} />
               <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-                {delta !== null && (
+                {delta.kind === "change" && (
                   <p className="text-base">
-                    <strong className={delta >= 0 ? "text-emerald-700" : "text-red-700"}>{delta > 0 ? `+${delta}` : delta}</strong> respecto de la batería anterior.
+                    <strong className={delta.delta >= 0 ? "text-emerald-700" : "text-red-700"}>{delta.delta > 0 ? `+${delta.delta}` : delta.delta}</strong> respecto de la batería anterior.
                   </p>
+                )}
+                {delta.kind === "noise" && (
+                  <p className="text-base">
+                    <strong>{delta.delta > 0 ? `+${delta.delta}` : delta.delta}</strong> respecto de la batería anterior: <span className="text-brand-900/70">dentro del margen (±{fmtScore(delta.margin)}), no es un cambio.</span>
+                  </p>
+                )}
+                {delta.kind === "rule_changed" && (
+                  <p className="text-brand-900/70">La batería anterior se puntuó con la regla anterior: se recalcula sola en la próxima vuelta del laboratorio y ahí se compara.</p>
                 )}
                 <p className="text-brand-900/70">
                   Batería del {formatDateTime(o.latest.finished_at as string, clinic.timezone)} · versión {versionLabel(o.latest.prompt_hash)} ·{" "}
@@ -106,12 +116,12 @@ export default async function LabPage() {
             <div>
               <dt className="text-xs font-medium uppercase tracking-wider text-brand-900/65">Prueba en producción</dt>
               <dd className="mt-1 font-display text-2xl font-semibold">{fmtScore(o.tests.score)}</dd>
-              <dd className="text-xs text-brand-900/65">{o.tests.count} charla{o.tests.count === 1 ? "" : "s"} de testers · 7 días</dd>
+              <dd className="text-xs text-brand-900/65">{o.tests.count} charla{o.tests.count === 1 ? "" : "s"} de testers · 7 días{oldRule(o.tests.oldRule)}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium uppercase tracking-wider text-brand-900/65">Charlas reales</dt>
               <dd className="mt-1 font-display text-2xl font-semibold">{fmtScore(o.real.score)}</dd>
-              <dd className="text-xs text-brand-900/65">{o.real.count} charla{o.real.count === 1 ? "" : "s"} · 7 días</dd>
+              <dd className="text-xs text-brand-900/65">{o.real.count} charla{o.real.count === 1 ? "" : "s"} · 7 días{oldRule(o.real.oldRule)}</dd>
             </div>
           </dl>
           {gap !== null && gap >= 5 && (
@@ -125,7 +135,7 @@ export default async function LabPage() {
         <Card>
           <p className="text-xs font-medium uppercase tracking-wider text-brand-900/65">Cómo se calcula</p>
           <p className="mb-4 mt-1.5 text-sm text-brand-900/70">
-            Cada charla se puntúa de 0 a 100 con estos pesos (lo que no aplica no cuenta). El puntaje es el promedio, pesado por lo frecuente que es cada motivo en las charlas reales.
+            Cada charla se puntúa de 0 a 100 con estos pesos (lo que no aplica no cuenta). El puntaje es el promedio, pesado por lo frecuente que es cada motivo en las charlas reales. Quien evalúa no pone números: cada dimensión sale de las condiciones del caso y de los problemas que anota, cada uno con su cita (sin problemas, 100; cada uno resta 5, 15 o 35 según su gravedad).
           </p>
           <DimBars dims={o.latest?.dims ?? null} />
           <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-900">

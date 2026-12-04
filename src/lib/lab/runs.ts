@@ -9,7 +9,7 @@ import { referenceCases, resolveCondition, type Condition, type HistoryLine, typ
 import { APPEAL_MODEL, judgeSimulation, labJudgeConfigured, secondInstanceOn, type LabFinding } from "./judge";
 import { applyPatches, effectivePrompt, promptHash } from "./prompt";
 import { LAB_ELEVENLABS_MESSAGE, LAB_PAUSED_MESSAGE, labElevenLabsAllowed, labPaused, labSimModel, labSimulatorAllowed } from "./policy";
-import { aggregateRun, automaticChecks, caseWeights, conversationScore, needsMoreReps, rescoreStored, type Dims, type ScoredResult, type Verdict } from "./score";
+import { SCORE_RULE, aggregateRun, automaticChecks, caseWeights, conversationScore, needsMoreReps, rescoreStored, type Dims, type ScoredResult, type Verdict } from "./score";
 import { normalizeTranscript, transcriptText, type LabLine } from "./transcript";
 import { simulateConversation, type SimulationUsage } from "./simulator";
 
@@ -67,7 +67,7 @@ export type LabRun = {
   spread: number | null;
   dims: Dims | null;
   critical_count: number;
-  /** Regla con la que se puntuó (SCORE_RULE): 2 = sin techo de 69. */
+  /** Regla con la que se puntuó (SCORE_RULE): 2 = sin techo de 69; 3 = la nota del juez sale de los hallazgos. */
   score_rule?: number | null;
   /** Consumo: { elevenlabs: { creditos, llm_usd, … }, juez: { usd, tokens_entrada, tokens_salida, llamadas } }. */
   usage: { simulador?: { modelo?: string; usd: number; charlas: number; tokens_entrada?: number; tokens_cache_escritura?: number; tokens_cache_lectura?: number; tokens_salida?: number }; elevenlabs?: { v?: number; simulaciones: number; con_datos: number; creditos: number; llm_usd: number; plataforma_usd?: number; usd?: number }; juez?: { usd: number; tokens_entrada: number; tokens_salida: number; llamadas: number } } | null;
@@ -768,13 +768,16 @@ export async function maybeFinish(runId: string): Promise<void> {
   }
 }
 
-/** La regla de puntaje vigente: 2 = sin techo de 69 y solo críticas graves (1/12/2026). */
-export const SCORE_RULE = 2;
+/**
+ * La regla de puntaje vigente (score.ts): 2 = sin techo de 69 y solo críticas graves (1/12/2026); 3 = la nota
+ * del juez sale de sus hallazgos (4/12/2026).
+ */
+export { SCORE_RULE };
 
 /**
  * Vuelve a puntuar las corridas terminadas antes de la regla vigente, para que la evolución se pueda
- * comparar: cada charla con las críticas de hoy (rescoreStored, sin llamar a nadie) y la corrida sin techo.
- * Pocas por vuelta del cron. Devuelve cuántas corridas actualizó.
+ * comparar: cada charla con las reglas de hoy (rescoreStored, con lo guardado y sin llamar a nadie) y la
+ * corrida sin techo. Pocas por vuelta del cron. Devuelve cuántas corridas actualizó.
  */
 export async function rescoreHistory(limit = 10): Promise<number> {
   const runs = await sql<LabRun[]>`
@@ -789,11 +792,10 @@ export async function rescoreHistory(limit = 10): Promise<number> {
       const c = run.cases.find((x) => x.id === r.case_id);
       const checks = r.transcript?.length ? automaticChecks([...normalizeTranscript(c?.history ?? []), ...r.transcript]) : r.checks;
       const fresh = rescoreStored({ ...r, checks });
-      if (fresh.critical !== r.critical || fresh.score !== Number(r.score)) {
-        await sql`update lab_results set score = ${fresh.score}, critical = ${fresh.critical}, checks = ${json(checks ?? [])} where id = ${r.id}`;
-        r.score = fresh.score;
-        r.critical = fresh.critical;
-      }
+      await sql`update lab_results set score = ${fresh.score}, critical = ${fresh.critical}, dims = ${json(fresh.dims)}, checks = ${json(checks ?? [])} where id = ${r.id}`;
+      r.score = fresh.score;
+      r.critical = fresh.critical;
+      r.dims = fresh.dims;
     }
     const agg = aggregateRun(results.map(toScored), caseWeights(run.cases, await intentShare(run.clinic_id)));
     await sql`

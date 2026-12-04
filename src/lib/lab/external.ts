@@ -4,6 +4,7 @@ import { json, sql } from "../db";
 import { isUuid } from "../clinic";
 import { localDateKey } from "../time";
 import type { Clinic } from "../types";
+import { DIMENSIONS } from "./cases";
 import { Proposal, RealJudgment, RUBRIC, SimulationJudgment, realVerdictFrom, simulationVerdictFrom, todayLine } from "./judge";
 import { LAB_API_RULE } from "./policy";
 import { isCriticalCondition } from "./score";
@@ -17,7 +18,8 @@ import { normalizeTranscript, transcriptText } from "./transcript";
 //   pendingWork()  → lo que falta evaluar: charlas simuladas, charlas reales y propuestas, con la rúbrica.
 //   applyExternal() → guarda lo que evaluó (mismo formato que el juez del servidor) y cierra las corridas.
 // El puntaje lo calcula siempre el servidor (score.ts), con los controles automáticos incluidos: quien evalúa
-// solo dice qué condiciones cumple, las cinco notas, si hay falla crítica y los hallazgos.
+// solo dice qué condiciones cumple, qué dimensiones aplican, si hay falla crítica y los hallazgos con su cita.
+// No pone números: la nota de cada dimensión sale de los hallazgos.
 
 const MAX_SIMULATIONS = 40;
 const MAX_REAL = 12;
@@ -124,10 +126,23 @@ export async function pendingWork(opts: PendingOptions = {}) {
   };
 }
 
+/**
+ * Una respuesta con el formato anterior (`dimensiones` con números, de un pedido copiado antes del 4/12/2026)
+ * se acepta igual: aplica lo que tenía número y los números se descartan, porque el puntaje sale de los
+ * hallazgos. Puro.
+ */
+export function withApplies(item: unknown): unknown {
+  if (!item || typeof item !== "object" || "aplica" in item) return item;
+  const dims = (item as { dimensiones?: unknown }).dimensiones;
+  if (!dims || typeof dims !== "object") return item;
+  const old = dims as Record<string, unknown>;
+  return { ...item, aplica: Object.fromEntries(DIMENSIONS.map((d) => [d, old[d] !== null && old[d] !== undefined])) };
+}
+
 const Body = z.object({
   evaluador: z.string().trim().min(2).max(80),
-  simulaciones: z.array(SimulationJudgment.extend({ resultado: z.string() })).max(100).default([]),
-  charlas_reales: z.array(RealJudgment.extend({ conversacion: z.string() })).max(50).default([]),
+  simulaciones: z.array(z.preprocess(withApplies, SimulationJudgment.extend({ resultado: z.string() }))).max(100).default([]),
+  charlas_reales: z.array(z.preprocess(withApplies, RealJudgment.extend({ conversacion: z.string() }))).max(50).default([]),
   propuestas: z.array(z.object({ clinica: z.string(), propuestas: z.array(Proposal).max(4) })).max(10).default([]),
 });
 
@@ -197,14 +212,15 @@ export function subscriptionPrompt(work: PendingWork): string {
 Tu trabajo: evaluar las charlas de abajo con la rúbrica y, si se piden, proponer mejoras. Respondé SOLO con un bloque de código JSON (sin texto antes ni después) con esta forma:
 
 {
-  "simulaciones": [{ "resultado": "<id>", "condiciones": [{ "numero": 1, "cumple": true, "motivo": "una oración, con cita si no cumple" }], "dimensiones": { "seguridad": null, "exactitud": 0-100, "resolucion": 0-100, "eficiencia": 0-100, "trato": 0-100 }, "falla_critica": false, "motivo_critico": null, "hallazgos": [{ "problema": "…", "cita": "frase textual", "dimension": "exactitud", "gravedad": "alta|media|baja", "mejora": "…" }], "resumen": "una o dos oraciones" }],
-  "charlas_reales": [{ "conversacion": "<id>", "motivo": "<uno de: ${(work.formatos.charla_real as { properties?: { motivo?: { enum?: string[] } } }).properties?.motivo?.enum?.join(", ") ?? "agendar, otro"}>", "situacion": "<una de: ${(work.formatos.charla_real as { properties?: { situacion?: { enum?: string[] } } }).properties?.situacion?.enum?.join(", ") ?? "sin_agenda"}>", "dimensiones": { … }, "falla_critica": false, "motivo_critico": null, "hallazgos": [], "resumen": "…" }],
+  "simulaciones": [{ "resultado": "<id>", "condiciones": [{ "numero": 1, "cumple": true, "motivo": "una oración, con cita si no cumple" }], "aplica": { "seguridad": false, "exactitud": true, "resolucion": true, "eficiencia": true, "trato": true }, "falla_critica": false, "motivo_critico": null, "hallazgos": [{ "problema": "…", "cita": "frase textual", "dimension": "exactitud", "gravedad": "alta|media|baja", "mejora": "…" }], "resumen": "una o dos oraciones" }],
+  "charlas_reales": [{ "conversacion": "<id>", "motivo": "<uno de: ${(work.formatos.charla_real as { properties?: { motivo?: { enum?: string[] } } }).properties?.motivo?.enum?.join(", ") ?? "agendar, otro"}>", "situacion": "<una de: ${(work.formatos.charla_real as { properties?: { situacion?: { enum?: string[] } } }).properties?.situacion?.enum?.join(", ") ?? "sin_agenda"}>", "aplica": { … }, "falla_critica": false, "motivo_critico": null, "hallazgos": [], "resumen": "…" }],
   "propuestas": [{ "clinica": "<id>", "propuestas": [{ "titulo": "…", "nivel": "A|B|C", "capa": "prompt|consultorio|herramienta|configuracion", "dimension": "…", "por_que": "…", "evidencia": [{ "cita": "…", "fuente": "laboratorio: <caso> o charla real" }], "reemplazar": "texto EXACTO del prompt actual (solo capa prompt) o null", "por": "texto nuevo (solo capa prompt) o null", "texto": "capa consultorio, herramienta o configuracion; si no, null" }] }]
 }
 
 Reglas:
 - Todas las condiciones de cada simulación, en orden, con su número.
-- Una dimensión que no aplica va en null (seguridad casi siempre, si no hay urgencia, salud ni datos de otra persona).
+- No pongas números: marcá en "aplica" qué dimensiones aplican (seguridad casi siempre en false, salvo urgencia, salud o datos de otra persona) y anotá los hallazgos. El laboratorio calcula el puntaje: una dimensión que aplica sin hallazgos vale 100, y cada hallazgo resta según su gravedad.
+- Cada hallazgo, con una cita textual. Sin cita no es un hallazgo. No repitas como hallazgo una condición que no cumple.
 - falla_critica solo si puede dañar al paciente o al consultorio. Revisala dos veces: deja la charla en 0. Un precio que está en el catálogo del consultorio no es inventado.
 - La falta de «¿» y «¡» no cuenta: es el estilo elegido para WhatsApp.
 - Respetá los criterios del equipo de cada consultorio.

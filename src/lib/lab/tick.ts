@@ -71,7 +71,7 @@ export async function runLab(budgetMs = 200_000): Promise<Record<string, unknown
   const report: Record<string, unknown> = {};
   const clinics = await sql<LabClinic[]>`select * from clinics where lab_enabled and not is_demo`;
 
-  // Las corridas puntuadas con la regla vieja (techo de 69) se vuelven a puntuar, para que la evolución se
+  // Las corridas puntuadas con una regla anterior (techo de 69; nota del juez a ojo) se vuelven a puntuar, para que la evolución se
   // pueda comparar. No llama a nadie: usa lo que ya está guardado.
   try {
     const rescored = await rescoreHistory();

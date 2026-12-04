@@ -11,6 +11,13 @@
 - Con `WAHA_DEMO` habilitado se bloquea el uso de las líneas de prospección por WAHA en el servidor, también desde pestañas viejas de Chapa. No habilitar otra vez el 5483 para outreach ni conectar el 0022.
 - Pruebas locales con Postgres descartable y proveedores simulados. Ninguna simulación de pago en ElevenLabs y ningún turno/paciente real utilizado. El estado de publicación y webhook se registra al cerrar la tarea.
 
+## Laboratorio: la nota del juez sale de los hallazgos (4/12/2026)
+
+Las baterías quedaban en 86-89 y subían o bajaban sin que Sofi cambiara: el juez ponía números a ojo, anclaba en 85 aunque no encontrara nada y daba distinto en cada repetición (y entre Claude y ChatGPT). Ahora quien evalúa no pone números: marca qué dimensiones aplican y anota hallazgos con cita, y el servidor calcula la nota (100 sin hallazgos; −5, −15 o −35 por hallazgo según la gravedad). Detalle en `PLAN_LABORATORIO_SOFI.md` → «El puntaje». Sin API ni Opus: sigue siendo la suscripción.
+- El historial se vuelve a puntuar solo desde el cron con los hallazgos guardados (`score_rule = 3`). El Resumen dice «dentro del margen» cuando la diferencia con la batería anterior no supera el ±.
+- [ ] Después de publicar: correr una batería y evaluarla en Panel → Laboratorio → Evaluar con el pedido nuevo (no pegar respuestas a pedidos copiados antes; igual se aceptan).
+- [ ] Para llegar a 95 hacen falta además los tres casos que contradicen mejoras aplicadas (abajo): fallan haga lo que haga Sofi.
+
 ## Puntaje del laboratorio sin techo de 69 (1/12/2026)
 
 Decisión de Axel: el puntaje tiene que ser comparable de una batería a otra. Todas las corridas desde el 27/11 daban 69 porque una sola falla crítica ponía ese techo (sin el techo, la del 30/11 daba unos 76 a 80).
