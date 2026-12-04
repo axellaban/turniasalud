@@ -15,10 +15,12 @@ description: Corre la parte del Laboratorio de Sofi que hace la suscripción (Cl
 
 ## Acceso
 
-**El camino normal no usa este skill ni ninguna clave:** Panel → Laboratorio → **Evaluar** (copiar el pedido, pegarlo en claude.ai o chatgpt.com, pegar la respuesta). Este skill es para automatizarlo desde Claude Code o Codex, y Axel prefiere no crear la clave. Si no hay clave, decile a quien lo pidió que use la pestaña Evaluar y pará.
+**El camino normal no usa este skill ni ninguna clave:** Panel → Laboratorio → **Evaluar** (copiar el pedido, pegarlo en claude.ai o chatgpt.com, pegar la respuesta). Este skill es para automatizarlo desde Claude Code o Codex.
+
+**Decisión de Axel (4/12/2026): no quiere ninguna clave para el laboratorio.** No la pidas, no uses `request_credential` ni sugieras crearla. Si no hay clave, decile a quien lo pidió que use la pestaña Evaluar y pará. Lo que sigue queda solo por si Axel cambia de decisión, por escrito en `PENDIENTES.md`.
 
 Hace falta una clave del laboratorio **para evaluar**. Se crea en Panel → Laboratorio → Criterios → «Crear clave para evaluar». Se ve una sola vez y nunca va en el chat ni en el repositorio:
-- **Claude Code en la nube:** network secret del entorno, host `turniasalud.app`, header `x-lab-token`. Si falta, pedila con `request_credential`. El proxy la agrega solo, así que en los comandos va un valor de relleno.
+- **Claude Code en la nube:** network secret del entorno, host `turniasalud.app`, header `x-lab-token`. El proxy la agrega solo, así que en los comandos va un valor de relleno.
 - **Claude Code o Codex en tu computadora:** variable de entorno `LAB_TOKEN` en tu perfil del shell.
 
 ```bash
