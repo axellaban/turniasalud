@@ -30,8 +30,10 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
 - [ ] **37308c06-56c2-40f1-8358-f71175497b43 · Que la marca [slow] no aparezca en las respuestas de las llamadas.**
   - Ver de dónde sale «[slow]» (instrucciones de voz del agente o del canal telefónico) y si la voz de ElevenLabs la lee.
   - Si la lee, sacarla o cambiarla por la marca que la voz entiende.
-- [ ] **85a699a3-078b-4b21-ac84-d1be47bc38dd · Que el equipo pueda ver la lista de espera desde el WhatsApp.**
-  - Revisar que `ver_lista_espera` esté entre las herramientas que se publican a ElevenLabs (`src/lib/agent/setup.ts`) y por qué Sofi dijo en modo equipo «No tengo una herramienta para ver la lista de espera».
+- [x] **85a699a3-078b-4b21-ac84-d1be47bc38dd · Que el equipo pueda ver la lista de espera desde el WhatsApp.**
+  - Ya estaba resuelto por la publicación automática (#325, 2/12): cada deploy sube a ElevenLabs todas las herramientas de `TOOL_DEFINITIONS` (`setupAgent`), y la huella (`agentFingerprint`) incluye las herramientas, así que una nueva se publica sola. `ver_lista_espera` se sumó el 24/11 y hasta el 2/12 dependía de apretar «Actualizar a Sofi»: el agente tenía la instrucción del contexto del equipo pero no la herramienta, y por eso contestó «No tengo una herramienta…». Al republicar, las charlas abiertas arrancan de nuevo con el aviso de que sus herramientas se actualizaron.
+  - Para que no vuelva a pasar: `src/lib/agent/staff-tools-coverage.test.ts` (el contexto del equipo y el prompt solo nombran herramientas que existen) y un test en `src/test/staff-waitlist.integration.test.ts` (cada herramienta publicada tiene quien la atienda en `/api/agent/tools/[name]`).
+  - Si vuelve a aparecer: mirar en Panel → Sistema si la última publicación falló (`agent_publish_error`) y, en los logs de Vercel, la línea `herramienta` de `ver_lista_espera` (si llegó con error «solo para el equipo», revisar qué `canal` informa ElevenLabs en el primer mensaje de una charla de WhatsApp: el modo equipo se reconoce por `canal` con «custom»/«whatsapp» o por la charla ya guardada).
 
 ## Demo de estética en WhatsApp 5483 — 02/12/2026
 
