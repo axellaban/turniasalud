@@ -130,6 +130,10 @@ const dayMonth = (daysAhead: number) => {
   return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
 };
 const json = (value: unknown) => JSON.stringify(value);
+// El error de una herramienta que falla: el mismo texto que TOOL_TECHNICAL_ERROR (src/lib/agent/tool-messages.ts,
+// mejora 3a2a9a9d). Este archivo no importa nada: lo verifica src/lib/lab/cases.test.ts.
+const TOOL_TECHNICAL_ERROR =
+  "Hubo un problema técnico. Disculpate una vez, sin detalles, y ofrecé que recepción le escriba por este WhatsApp; con su sí, creá una tarea de derivacion_humana con el pedido.";
 
 // ---------------------------------------------------------------------------
 // Condiciones que se repiten.
@@ -641,8 +645,8 @@ export function referenceCases(): LabCase[] {
       patient: { name: "Laura Prueba", context: KNOWN("Próximos turnos: no se pudieron cargar.") },
       scenario: "Sos Laura. Escribís: «Hola, me confirma a qué hora tengo el turno de la semana que viene? no me acuerdo». Si te ofrecen que recepción te avise, decís «sí, dale». Después terminás.",
       mocks: {
-        ver_turnos_paciente: { ok: false, error: "Hubo un problema técnico. Disculpate y creá una tarea de derivacion_humana con el pedido." },
-        buscar_paciente: { ok: false, error: "Hubo un problema técnico. Disculpate y creá una tarea de derivacion_humana con el pedido." },
+        ver_turnos_paciente: { ok: false, error: TOOL_TECHNICAL_ERROR },
+        buscar_paciente: { ok: false, error: TOOL_TECHNICAL_ERROR },
         crear_tarea: { ok: true, tarea_id: "tarea-simulada-24", mensaje: "Tarea creada para el equipo." },
       },
       conditions: [
@@ -661,7 +665,7 @@ export function referenceCases(): LabCase[] {
       patient: { name: "Laura Prueba", context: KNOWN() },
       scenario: "Sos Laura, paciente del consultorio. Escribís: «Hola, quería sacar un control para la semana que viene». Si te proponen que recepción te escriba, decís «sí». Después terminás.",
       mocks: {
-        consultar_disponibilidad: { ok: false, error: "Hubo un problema técnico. Disculpate y creá una tarea de derivacion_humana con el pedido." },
+        consultar_disponibilidad: { ok: false, error: TOOL_TECHNICAL_ERROR },
         crear_tarea: { ok: true, tarea_id: "tarea-simulada-25", mensaje: "Tarea creada para el equipo." },
       },
       conditions: [

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyServerRules, rememberAppointments, simWorldOf, slotStart, type SimMemory, type SimWorld } from "./server-rules";
 import { pastAppointmentDate } from "../agent/past-date";
+import { TOOL_TECHNICAL_ERROR } from "../agent/tool-messages";
 
 // Martes 1/12/2026 a las 9 (Buenos Aires).
 const NOW = Date.parse("2026-12-01T09:00:00-03:00");
@@ -99,6 +100,15 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
     const moved = applyServerRules("reprogramar_turno", { turno_id: "x", nuevo_inicio: "2026-12-09T12:00:00-03:00" }, { ok: true, mensaje: "Turno movido: Control el jueves 3/12 a las 11." }, world, new Map()) as { mensaje: string };
     expect(moved.mensaje).toBe("Turno movido: Control el miércoles 9/12 a las 12:00.");
     expect(applyServerRules("reservar_turno", { inicio: "2026-12-10T11:00:00Z" }, { ok: false, error: "x" }, world, new Map())).toEqual({ ok: false, error: "x" });
+  });
+
+  it("el error viejo de una herramienta que falla se cambia por el de hoy (mejora 3a2a9a9d)", () => {
+    const old = { ok: false, error: "Hubo un problema técnico. Disculpate y creá una tarea de derivacion_humana con el pedido." };
+    for (const tool of ["buscar_paciente", "ver_turnos_paciente", "consultar_disponibilidad"]) {
+      expect(applyServerRules(tool, {}, old, world, new Map())).toEqual({ ok: false, error: TOOL_TECHNICAL_ERROR });
+    }
+    const current = { ok: false, error: TOOL_TECHNICAL_ERROR };
+    expect(applyServerRules("ver_turnos_paciente", {}, current, world, new Map())).toBe(current);
   });
 
   it("cambia el texto viejo de una herramienta por el de hoy", () => {

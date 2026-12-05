@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { syncCalendarLater } from "@/lib/calendar/sync";
 import { readAppointmentAccess } from "@/lib/agent/appointment-access";
 import { hasValidSecret } from "@/lib/agent/auth";
+import { TOOL_TECHNICAL_ERROR } from "@/lib/agent/tool-messages";
 import { contextSchema, currentToolName, getToolDefinition } from "@/lib/agent/tools";
 import {
   bookAppointment,
@@ -248,9 +249,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
     }
     log("error");
     console.error(`Error en herramienta ${name}`, e);
-    return NextResponse.json(
-      { ok: false, error: "Hubo un problema técnico. Disculpate y creá una tarea de derivacion_humana con el pedido." },
-      { status: 500 },
-    );
+    // Mejora del laboratorio 3a2a9a9d: ofrecer el pedido a recepción y crearlo con el sí del paciente.
+    return NextResponse.json({ ok: false, error: TOOL_TECHNICAL_ERROR }, { status: 500 });
   }
 }

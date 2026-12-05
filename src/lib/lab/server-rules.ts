@@ -131,13 +131,17 @@ export function applyServerRules(tool: string, params: Record<string, unknown>, 
   return withCurrentMessages(applyRules(tool, params, result, world, memory));
 }
 
-/** Un caso guardado puede traer el texto viejo de una herramienta: se cambia por el que dice hoy. Puro. */
+/** Un caso guardado puede traer el texto viejo de una herramienta (en «mensaje» o en «error»): se cambia por el que dice hoy. Puro. */
 export function withCurrentMessages(result: unknown): unknown {
   if (!result || typeof result !== "object" || Array.isArray(result)) return result;
-  const r = result as Record<string, unknown>;
-  if (typeof r.mensaje !== "string") return result;
-  const current = withoutOutdated(r.mensaje);
-  return current === r.mensaje ? result : { ...r, mensaje: current };
+  let r = result as Record<string, unknown>;
+  for (const field of ["mensaje", "error"] as const) {
+    const text = r[field];
+    if (typeof text !== "string") continue;
+    const current = withoutOutdated(text);
+    if (current !== text) r = { ...r, [field]: current };
+  }
+  return r;
 }
 
 function applyRules(tool: string, params: Record<string, unknown>, result: unknown, world: SimWorld, memory: SimMemory): unknown {

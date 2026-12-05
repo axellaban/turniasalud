@@ -52,11 +52,20 @@ export function endCallUnanswered(sofiTextsThisTurn: string[], lastPatientMessag
   return `No cerraste: el paciente te escribió «${quoted}» y todavía no le contestaste. Respondele primero (si preguntó algo, contestalo; si se despidió, despedite en una frase) y después usá end_call.`;
 }
 
+/**
+ * Una herramienta falló por un problema técnico (buscar_paciente, ver_turnos_paciente, consultar_disponibilidad o
+ * cualquier otra). Mejora del laboratorio 3a2a9a9d: el texto anterior decía «Disculpate y creá una tarea», y Sofi
+ * dejaba el pedido sin preguntar («Ya dejé el pedido al equipo…»): la paciente nunca llegaba a aceptarlo.
+ */
+export const TOOL_TECHNICAL_ERROR =
+  "Hubo un problema técnico. Disculpate una vez, sin detalles, y ofrecé que recepción le escriba por este WhatsApp; con su sí, creá una tarea de derivacion_humana con el pedido.";
+
 /** Textos viejos de las herramientas que ya no se usan, con el que los reemplaza. */
 export const OUTDATED_TOOL_MESSAGES: Array<[RegExp, string]> = [
   [/^No hay lugar de urgencia hoy ni mañana\.[^]*según el protocolo de urgencias\.?$/, URGENT_NO_SLOTS],
   // Respuesta fija de casos guardados del laboratorio: le ponía a Sofi en la boca «con prioridad urgente».
   [/^Tarea de urgencia creada para el equipo con prioridad urgente\.[^]*$/, URGENT_TASK_CREATED],
+  [/^Hubo un problema técnico\. Disculpate y creá una tarea de derivacion_humana con el pedido\.?$/, TOOL_TECHNICAL_ERROR],
 ];
 
 /** El texto de hoy para un mensaje de herramienta viejo (o el mismo, si no está desactualizado). Puro. */
