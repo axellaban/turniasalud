@@ -60,6 +60,56 @@ describe("simulador propio", () => {
   });
 });
 
+describe("end_call con una pregunta sin contestar (mejora 7ffbae36)", () => {
+  const usage = { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 };
+  const text = (t: string) => ({ content: [{ type: "text", text: t, citations: null }] as Anthropic.ContentBlock[], stop_reason: "end_turn" as const });
+  const endCall = (id: string, extra: Anthropic.ContentBlock[] = []) =>
+    ({ content: [...extra, { type: "tool_use", id, name: "end_call", input: { reason: "listo" } }] as Anthropic.ContentBlock[], stop_reason: "tool_use" as const });
+
+  it("no deja cerrar sin contestar: Sofi recibe el error, responde y recién ahí cierra", async () => {
+    const replies: Array<Partial<Anthropic.Message>> = [
+      text("Ay, qué lástima. ¿No hay ningún hueco antes del viernes?"),
+      endCall("e1"),
+      endCall("e2", [{ type: "text", text: "Antes del viernes no tengo. Le dejé el pedido al equipo para que la llamen hoy.", citations: null } as Anthropic.ContentBlock]),
+    ];
+    const create = vi.fn(async () => ({ ...replies.shift(), usage }));
+    const sim = await simulateConversation({
+      prompt: "Sos Sofi", vars: {}, scenario: "Dolor de muela.", mocks: {}, history: [],
+      client: { messages: { create } } as unknown as Anthropic,
+    });
+    expect(sim.ended).toBe("sofi");
+    const sofi = sim.lines[1];
+    expect(sofi.text).toContain("Antes del viernes no tengo");
+    expect(sofi.tools.map((t) => [t.name, t.error])).toEqual([["end_call", true], ["end_call", false]]);
+    expect(sofi.tools[0].result).toContain("«Ay, qué lástima. ¿No hay ningún hueco antes del viernes?»");
+    // El error le llega a Sofi como resultado de la herramienta.
+    const retry = (create.mock.calls[2] as unknown as [{ messages: Anthropic.MessageParam[] }])[0].messages;
+    const toolResult = retry.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((b) => b.type === "tool_result");
+    expect(toolResult).toMatchObject({ tool_use_id: "e1", is_error: true, content: expect.stringContaining("todavía no le contestaste") });
+  });
+
+  it("si contestó en el mismo turno, cierra enseguida", async () => {
+    const replies: Array<Partial<Anthropic.Message>> = [
+      text("Gracias, nada más. Chau"),
+      endCall("e1", [{ type: "text", text: "Chau, que te mejores.", citations: null } as Anthropic.ContentBlock]),
+    ];
+    const create = vi.fn(async () => ({ ...replies.shift(), usage }));
+    const sim = await simulateConversation({
+      prompt: "Sos Sofi", vars: {}, scenario: "Se despide.", mocks: {}, history: [],
+      client: { messages: { create } } as unknown as Anthropic,
+    });
+    expect(sim.ended).toBe("sofi");
+    expect(sim.lines[1].tools).toEqual([expect.objectContaining({ name: "end_call", error: false })]);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("producción y simulador usan la misma descripción de end_call", async () => {
+    const { END_CALL_DESCRIPTION } = await import("../agent/tool-messages");
+    expect(sofiTools().at(-1)?.description).toBe(END_CALL_DESCRIPTION);
+    expect(END_CALL_DESCRIPTION).toMatch(/después de contestar el último mensaje del paciente/);
+  });
+});
+
 describe("corridas v2", () => {
   it("una charla falla si baja de 85, es crítica o no cumple una condición", () => {
     expect(failed(90, false, [{ pass: true }])).toBe(false);

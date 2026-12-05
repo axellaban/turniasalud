@@ -19,9 +19,10 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
   - Si `fecha_turno` es del año en curso y cae en los últimos 30 días: «ese turno ya pasó: decíselo y ofrecé uno nuevo». Sugerir otro año solo si el año de la fecha es anterior al actual.
   - `ver_turnos_paciente` no debe listar como próximos los turnos anteriores a ahora, o los marca con `pasado: true`.
   - Hacer lo mismo en el laboratorio (`pastAppointmentDate` en `src/lib/lab/server-rules.ts`).
-- [ ] **7ffbae36-f3b5-42b9-bfb3-5093b5d1add0 · Que end_call no corte si la última pregunta del paciente quedó sin respuesta.**
-  - Si el último mensaje es del paciente y Sofi no le respondió, end_call devuelve un error que le pide contestar antes de cerrar.
-  - Ojo: en ElevenLabs `end_call` es una herramienta del sistema. Ver qué se puede hacer en el canal de WhatsApp y en el simulador.
+- [x] **7ffbae36-f3b5-42b9-bfb3-5093b5d1add0 · Que end_call no corte si la última pregunta del paciente quedó sin respuesta.**
+  - Simulador del laboratorio (`src/lib/lab/simulator.ts`): si Sofi llama a end_call sin haber contestado en ese turno el último mensaje del paciente, recibe un error («No cerraste: el paciente te escribió «…» y todavía no le contestaste…», `endCallUnanswered` en `src/lib/agent/tool-messages.ts`) y la charla sigue. Si contestó en el mismo turno, cierra.
+  - Producción: `end_call` es una herramienta del sistema de ElevenLabs y no se puede frenar desde el servidor. Lo que cambia es su descripción (`END_CALL_DESCRIPTION`, la misma en el simulador y en `setupAgent`): «Usala solo con todo resuelto y después de contestar el último mensaje del paciente…». Se publica sola con el deploy.
+  - En WhatsApp no se agregó un mensaje de rescate: cerrar sin texto también pasa cuando el paciente solo contesta «gracias» después de la despedida, y ahí no hace falta responder.
 - [ ] **05687f00-81aa-49b9-a0cb-6dfe56f5888d · Actualizar pedidos existentes sin anularlos y recrearlos.**
   - Herramienta nueva `actualizar_tarea(tarea_id, cambios)`, que conserva el id y devuelve lo guardado.
   - `crear_tarea` idempotente, con una clave por consultorio, conversación y pedido.

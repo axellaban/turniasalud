@@ -32,6 +32,26 @@ export function taskCreatedMessage(input: { tipo: string; prioridad?: string | n
     : "Tarea creada para el equipo. Ahora estamos fuera del horario de atención: avisale al paciente que lo contactan apenas abramos, y si es urgente repetí las indicaciones de urgencia.";
 }
 
+/**
+ * end_call (herramienta del sistema de ElevenLabs, la misma descripción en el simulador del laboratorio). Mejora
+ * del laboratorio 7ffbae36: una paciente con dolor preguntó «¿No hay ningún hueco antes del viernes?» y la charla
+ * terminó sin respuesta.
+ */
+export const END_CALL_DESCRIPTION =
+  "Termina la conversación. Usala solo con todo resuelto y después de contestar el último mensaje del paciente: si preguntó o pidió algo, respondelo antes de cerrar. Si se despidió, despedite en una frase y después cerrá.";
+
+/**
+ * El simulador del laboratorio no deja cerrar si el paciente escribió y Sofi todavía no le contestó en ese turno
+ * (en producción end_call es del sistema y no se puede frenar: ahí cuenta la descripción). Puro.
+ */
+export function endCallUnanswered(sofiTextsThisTurn: string[], lastPatientMessage: string): string | null {
+  if (sofiTextsThisTurn.some((t) => t.trim())) return null;
+  const said = lastPatientMessage.trim().replace(/\s+/g, " ");
+  if (!said) return null;
+  const quoted = said.length > 160 ? `${said.slice(0, 160)}…` : said;
+  return `No cerraste: el paciente te escribió «${quoted}» y todavía no le contestaste. Respondele primero (si preguntó algo, contestalo; si se despidió, despedite en una frase) y después usá end_call.`;
+}
+
 /** Textos viejos de las herramientas que ya no se usan, con el que los reemplaza. */
 export const OUTDATED_TOOL_MESSAGES: Array<[RegExp, string]> = [
   [/^No hay lugar de urgencia hoy ni mañana\.[^]*según el protocolo de urgencias\.?$/, URGENT_NO_SLOTS],

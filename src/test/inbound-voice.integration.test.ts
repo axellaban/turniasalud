@@ -74,6 +74,9 @@ describe.runIf(base)("agentes y llamadas exclusivos de cada clínica", () => {
     const created = mocks.calls.find((r) => r.path === "/v1/convai/agents/create")!;
     expect(created.body.name).toBe("Turnia · Guerra–Mininni");
     expect(created.body.conversation_config).toMatchObject({ tts: { voice_id: "voice-sofi" } });
+    // Mejora 7ffbae36: end_call es del sistema; lo que lo frena en producción es su descripción.
+    const { END_CALL_DESCRIPTION } = await import("@/lib/agent/tool-messages");
+    expect(created.body.conversation_config).toMatchObject({ agent: { prompt: { built_in_tools: { end_call: { description: END_CALL_DESCRIPTION } } } } });
     expect(mocks.voiceAgents).toEqual(["agent-main"]);
     const second = await setup((await sql`select * from clinics where id = ${a}`)[0] as never);
     expect(second).toMatchObject({ agentId: first.agentId, created: false });
