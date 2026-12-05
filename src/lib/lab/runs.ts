@@ -1,8 +1,8 @@
 import "server-only";
 import { json, sql } from "../db";
-import { buildDynamicVariables, getCatalog, getClinic } from "../clinic";
+import { buildDynamicVariables, getCatalog, getClinic, getScheduleBlocks } from "../clinic";
 import { professionalGender } from "../professional-gender";
-import type { SimWorld } from "./server-rules";
+import { simWorldOf, type SimWorld } from "./server-rules";
 import { elevenlabs } from "../elevenlabs";
 import type { Clinic } from "../types";
 import { referenceCases, resolveCondition, type Condition, type HistoryLine, type Intent, type LabCase, type Mock, type Situation } from "./cases";
@@ -159,21 +159,17 @@ function snapshot(c: LabCase, vars: Record<string, string>): CaseSnapshot {
   };
 }
 
-/** La clínica de verdad para el simulador: profesionales, días de atención y plazos de aviso (server-rules.ts). */
+/**
+ * La clínica de verdad para el simulador (server-rules.ts): profesionales, sus horarios, sus días sin atención
+ * (los mismos que Sofi ve en el catálogo y que la búsqueda real descarta) y plazos de aviso.
+ */
 async function simWorld(clinic: Clinic): Promise<SimWorld> {
-  const catalog = await getCatalog(clinic.id);
-  const allowed = clinic.booking_weekdays;
-  return {
-    now: Date.now(),
-    timeZone: clinic.timezone,
-    cancelNoticeHours: clinic.cancel_notice_hours,
-    rescheduleNoticeHours: clinic.reschedule_notice_hours,
-    professionals: catalog.professionals.map((p) => ({
-      name: p.full_name,
-      gender: professionalGender(p),
-      weekdays: [...new Set(catalog.schedules.filter((s) => s.professional_id === p.id && (allowed == null || allowed.includes(s.weekday))).map((s) => s.weekday))],
-    })),
-  };
+  const now = Date.now();
+  const [catalog, blocks] = await Promise.all([
+    getCatalog(clinic.id),
+    getScheduleBlocks(clinic.id, new Date(now - 86400_000), new Date(now + 90 * 86400_000)),
+  ]);
+  return simWorldOf(clinic, { professionals: catalog.professionals.map((p) => ({ ...p, gender: professionalGender(p) })), schedules: catalog.schedules }, blocks, now);
 }
 
 /** Las variables de la clínica como las arma la conversación real, con un paciente ficticio. */

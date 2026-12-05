@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyServerRules, rememberAppointments, slotStart, type SimMemory, type SimWorld } from "./server-rules";
+import { applyServerRules, rememberAppointments, simWorldOf, slotStart, type SimMemory, type SimWorld } from "./server-rules";
 import { pastAppointmentDate } from "../agent/past-date";
 
 // Martes 1/12/2026 a las 9 (Buenos Aires).
@@ -92,10 +92,118 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
     expect(applyServerRules("confirmar_turno", { turno_id: "viejo" }, { ok: true }, world, memory)).toMatchObject({ ok: false, error: expect.stringContaining("ya pasó") });
   });
 
+  it("la confirmación fija dice el horario que se reservó, no el primero del caso", () => {
+    const mock = { ok: true, turno_id: "t", mensaje: "Turno confirmado: Control con Dr. Mariano O. Mininni el miércoles 2/12 a las 12:30.", direccion: "Aráoz 2879" };
+    const r = applyServerRules("reservar_turno", { inicio: "2026-12-10T11:00:00-03:00" }, mock, world, new Map()) as { mensaje: string };
+    expect(r.mensaje).toBe("Turno confirmado: Control con Dr. Mariano O. Mininni el jueves 10/12 a las 11:00.");
+    const moved = applyServerRules("reprogramar_turno", { turno_id: "x", nuevo_inicio: "2026-12-09T12:00:00-03:00" }, { ok: true, mensaje: "Turno movido: Control el jueves 3/12 a las 11." }, world, new Map()) as { mensaje: string };
+    expect(moved.mensaje).toBe("Turno movido: Control el miércoles 9/12 a las 12:00.");
+    expect(applyServerRules("reservar_turno", { inicio: "2026-12-10T11:00:00Z" }, { ok: false, error: "x" }, world, new Map())).toEqual({ ok: false, error: "x" });
+  });
+
   it("cambia el texto viejo de una herramienta por el de hoy", () => {
     const old = { ok: true, turnos: [], mensaje: "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy, y decile qué hacer mientras tanto según el protocolo de urgencias." };
     const r = applyServerRules("consultar_disponibilidad", {}, old, world, new Map()) as { mensaje: string };
     expect(r.mensaje).not.toContain("mientras tanto");
     expect(r.mensaje).toContain("no le nombres la guardia");
+  });
+});
+
+describe("días sin atención y horario del profesional en el simulador (mejora 4f0bdfb0)", () => {
+  // Sábado 5/12/2026 a las 10. Lo de la charla del laboratorio: la herramienta ofreció el lunes 7/12 a las 12 y el
+  // martes 8/12 a las 11 con el Dr. Mininni, días que Sofi veía «sin atención» en el catálogo.
+  const NOW_SAT = Date.parse("2026-12-05T10:00:00-03:00");
+  const at = (iso: string) => Date.parse(iso);
+  const guerra = simWorldOf(
+    { timezone: "America/Argentina/Buenos_Aires", booking_weekdays: [1, 2, 3, 4], cancel_notice_hours: 24, reschedule_notice_hours: 24 },
+    {
+      professionals: [
+        { id: "mininni", full_name: "Dr. Mariano O. Mininni", gender: "hombre" },
+        { id: "coldeira", full_name: "Dra. María Emilia Coldeira", gender: "mujer" },
+      ],
+      schedules: [
+        ...[1, 2, 3, 4].map((weekday) => ({ professional_id: "mininni", weekday, start_time: "09:00:00", end_time: "13:00:00" })),
+        ...[1, 2, 3].map((weekday) => ({ professional_id: "coldeira", weekday, start_time: "14:00", end_time: "19:00" })),
+        // El viernes es del equipo (booking_weekdays): Sofi no da turnos.
+        { professional_id: "mininni", weekday: 5, start_time: "09:00", end_time: "13:00" },
+      ],
+    },
+    [
+      // Vacaciones del Dr. Mininni el lunes y el martes, y el feriado del 8/12 para toda la clínica.
+      { professional_id: "mininni", starts_at: "2026-12-07T00:00:00-03:00", ends_at: new Date("2026-12-09T00:00:00-03:00") },
+      { professional_id: null, starts_at: "2026-12-08T00:00:00-03:00", ends_at: "2026-12-09T00:00:00-03:00" },
+    ],
+    NOW_SAT,
+  );
+  const mininni = (inicio: string) => ({ profesional_id: "pro-simulado", profesional: "Dr. Mariano O. Mininni", inicio, cuando: inicio });
+  const coldeira = (inicio: string) => ({ ...mininni(inicio), profesional: "Dra. María Emilia Coldeira" });
+  type Out = { turnos: Array<{ inicio: string; cuando: string; profesional: string }>; turnos_cercanos?: Array<{ inicio: string }>; mensaje?: string; buscado?: { desde: string; hasta: string } };
+
+  it("arma el mundo con los horarios de los días en que Sofi da turnos y los días sin atención, también los de toda la clínica", () => {
+    const [m, c] = guerra.professionals;
+    expect(m.weekdays).toEqual([1, 2, 3, 4]);
+    expect(m.hours).toContainEqual({ weekday: 1, from: 540, to: 780 });
+    expect(m.blocked).toEqual([[at("2026-12-07T00:00:00-03:00"), at("2026-12-09T00:00:00-03:00")], [at("2026-12-08T00:00:00-03:00"), at("2026-12-09T00:00:00-03:00")]]);
+    expect(c.blocked).toEqual([[at("2026-12-08T00:00:00-03:00"), at("2026-12-09T00:00:00-03:00")]]);
+  });
+
+  it("no devuelve los días sin atención: si no queda nada, sigue buscando hacia adelante", () => {
+    const mock = { ok: true, turnos: [mininni("2026-12-07T12:00:00-03:00"), mininni("2026-12-08T11:00:00-03:00")], buscado: { desde: "5/12", hasta: "8/12" } };
+    const r = applyServerRules("consultar_disponibilidad", {}, mock, guerra, new Map()) as Out;
+    expect(r.turnos.map((t) => t.inicio)).toEqual([new Date("2026-12-09T12:00:00-03:00").toISOString(), new Date("2026-12-10T11:00:00-03:00").toISOString()]);
+    expect(r.turnos.map((t) => t.cuando)).toEqual(["miércoles 9/12 a las 12:00", "jueves 10/12 a las 11:00"]);
+    expect(r.turnos.every((t) => t.profesional === "Dr. Mariano O. Mininni")).toBe(true);
+    // Dice hasta dónde buscó de verdad.
+    expect(r.buscado).toEqual({ desde: "5/12", hasta: "10/12" });
+  });
+
+  it("si quedan horarios que se pueden dar, devuelve solo esos (fuera de su horario o en un día sin atención, no)", () => {
+    const mock = { ok: true, turnos: [mininni("2026-12-07T12:00:00-03:00"), mininni("2026-12-09T15:00:00-03:00"), coldeira("2026-12-08T15:00:00-03:00"), mininni("2026-12-10T11:00:00-03:00")] };
+    const r = applyServerRules("consultar_disponibilidad", {}, mock, guerra, new Map()) as Out;
+    expect(r.turnos.map((t) => t.inicio)).toEqual(["2026-12-10T11:00:00-03:00"]);
+  });
+
+  it("con la duración de la prestación, el turno tiene que terminar dentro del horario", () => {
+    const mock = { ok: true, duracion_min: 60, turnos: [mininni("2026-12-09T12:30:00-03:00"), mininni("2026-12-10T12:00:00-03:00")] };
+    const r = applyServerRules("consultar_disponibilidad", {}, mock, guerra, new Map()) as Out;
+    expect(r.turnos.map((t) => t.inicio)).toEqual(["2026-12-10T12:00:00-03:00"]);
+  });
+
+  it("a una hora en que no atiende, busca la más parecida de su horario de ese día", () => {
+    const r = applyServerRules("consultar_disponibilidad", {}, { ok: true, turnos: [mininni("2026-12-09T18:00:00-03:00")] }, guerra, new Map()) as Out;
+    expect(r.turnos.map((t) => t.cuando)).toEqual(["miércoles 9/12 a las 12:30"]);
+    const early = applyServerRules("consultar_disponibilidad", {}, { ok: true, turnos: [mininni("2026-12-10T07:00:00-03:00")] }, guerra, new Map()) as Out;
+    expect(early.turnos.map((t) => t.cuando)).toEqual(["jueves 10/12 a las 09:00"]);
+  });
+
+  it("los turnos_cercanos tampoco caen en días sin atención", () => {
+    const mock = { ok: true, turnos: [], turnos_cercanos: [mininni("2026-12-07T12:00:00-03:00"), mininni("2026-12-10T12:30:00-03:00")], mensaje: "Con lo que pidió no hay…" };
+    const r = applyServerRules("consultar_disponibilidad", { desde_hora: "17:00" }, mock, guerra, new Map()) as Out;
+    expect(r.turnos_cercanos!.map((t) => t.inicio)).toEqual(["2026-12-10T12:30:00-03:00"]);
+    expect(r.mensaje).toBe("Con lo que pidió no hay…");
+    // Todos en días sin atención: los siguientes que se pueden dar.
+    const all = applyServerRules("consultar_disponibilidad", { desde_hora: "17:00" }, { ...mock, turnos_cercanos: [mininni("2026-12-08T12:30:00-03:00")] }, guerra, new Map()) as Out;
+    expect(all.turnos_cercanos!.map((t) => t.inicio)).toEqual([new Date("2026-12-09T12:30:00-03:00").toISOString()]);
+  });
+
+  it("lo pedido por el paciente se aplica sobre lo que se puede dar: después de las 17, lo más cercano en un día que atiende", () => {
+    const mock = { ok: true, turnos: [mininni("2026-12-07T12:00:00-03:00"), mininni("2026-12-08T11:00:00-03:00")] };
+    const r = applyServerRules("consultar_disponibilidad", { desde_hora: "17:00" }, mock, guerra, new Map()) as Out;
+    expect(r.turnos).toEqual([]);
+    expect(r.turnos_cercanos!.map((t) => t.inicio)).toEqual([new Date("2026-12-09T12:00:00-03:00").toISOString(), new Date("2026-12-10T11:00:00-03:00").toISOString()]);
+    expect(r.mensaje).toContain("turnos_cercanos");
+  });
+
+  it("si en 60 días no hay ningún día que se pueda dar, dice que no hay en vez de ofrecer uno bloqueado", () => {
+    const away = { ...guerra, professionals: guerra.professionals.map((p) => ({ ...p, blocked: [[NOW_SAT, NOW_SAT + 90 * 86400_000] as [number, number]] })) };
+    const mock = { ok: true, turnos: [mininni("2026-12-07T12:00:00-03:00")], mensaje: "Ofrecé hasta 3 opciones al paciente." };
+    const r = applyServerRules("consultar_disponibilidad", {}, mock, away, new Map()) as Out;
+    expect(r.turnos).toEqual([]);
+    expect(r.mensaje).toContain("En las fechas buscadas no hay turnos libres");
+  });
+
+  it("deja igual la respuesta que ya se puede dar", () => {
+    const mock = { ok: true, turnos: [mininni("2026-12-09T11:00:00-03:00"), coldeira("2026-12-09T15:00:00-03:00")] };
+    expect(applyServerRules("consultar_disponibilidad", {}, mock, guerra, new Map())).toBe(mock);
   });
 });
