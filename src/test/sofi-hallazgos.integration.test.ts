@@ -170,6 +170,56 @@ describe.runIf(url)("herramientas para los hallazgos de las pruebas de Sofi", ()
     });
   });
 
+  describe("mejora 05687f00: un pedido por tema, actualizar sin recrear y anular con estado claro", () => {
+    const conv = "conv_pedidos_1";
+    it("crear_tarea dos veces con el mismo pedido devuelve el mismo, con los datos nuevos sumados", async () => {
+      const first = await tool("crear_tarea", { tipo: "receta", titulo: "Receta de ibuprofeno", detalle: "Medicación habitual" }, patientPhone, conv);
+      const again = await tool("crear_tarea", { tipo: "receta", titulo: "receta de IBUPROFENO.", detalle: "Fue por la muela, hace unas 3 semanas" }, patientPhone, conv);
+      expect(first).toMatchObject({ ok: true, estado: "creada" });
+      expect(again).toMatchObject({ ok: true, estado: "ya_existia", tarea_id: first.tarea_id });
+      expect((again.tarea as { detalle: string }).detalle).toBe("Medicación habitual\nFue por la muela, hace unas 3 semanas");
+      const rows = await sql`select id from tasks where conversation_id = ${conv}`;
+      expect(rows).toHaveLength(1);
+      const created = (mocks.notify.mock.calls as unknown as Array<[string, { task?: { id: string } }]>).filter(([event, payload]) => event === "tarea.creada" && payload.task?.id === first.tarea_id);
+      expect(created).toHaveLength(1);
+      // Otro pedido de la misma charla queda aparte.
+      const other = await tool("crear_tarea", { tipo: "facturacion", titulo: "Factura de la última consulta" }, patientPhone, conv);
+      expect(other).toMatchObject({ ok: true, estado: "creada" });
+      expect(other.tarea_id).not.toBe(first.tarea_id);
+    });
+
+    it("actualizar_tarea cambia el mismo pedido y devuelve lo guardado", async () => {
+      const [{ id }] = await sql`select id from tasks where conversation_id = ${conv} and type = 'receta'`;
+      const updated = await tool("actualizar_tarea", { tarea_id: id, agregar: "Prefiere retirarla el jueves", prioridad: "alta" }, patientPhone, conv);
+      expect(updated).toMatchObject({ ok: true, estado: "actualizada", tarea: { tarea_id: id, prioridad: "alta", estado: "abierta" } });
+      expect((updated.tarea as { detalle: string }).detalle).toContain("Prefiere retirarla el jueves");
+      const [row] = await sql`select priority, details, updated_at from tasks where id = ${id}`;
+      expect(row.priority).toBe("alta");
+      expect(row.details).toContain("Prefiere retirarla el jueves");
+      expect(row.updated_at).not.toBeNull();
+      expect(mocks.notify).toHaveBeenCalledWith("tarea.actualizada", expect.objectContaining({ task: expect.objectContaining({ id }) }));
+      // Sin tarea_id y con dos abiertos, pide cuál; un pedido de otra charla no se encuentra.
+      expect(await tool("actualizar_tarea", { agregar: "algo" }, patientPhone, conv)).toMatchObject({ ok: false, estado: "elegir" });
+      expect(await tool("actualizar_tarea", { tarea_id: id, agregar: "algo" }, patientPhone, "conv_pedidos_otra")).toMatchObject({ ok: false, estado: "no_encontrada" });
+      expect(await tool("actualizar_tarea", { tarea_id: id }, patientPhone, conv)).toMatchObject({ ok: false, estado: "sin_cambios" });
+    });
+
+    it("anular_tarea distingue anulada, ya_anulada y no_encontrada", async () => {
+      const [{ id }] = await sql`select id from tasks where conversation_id = ${conv} and type = 'facturacion'`;
+      const voided = await tool("anular_tarea", { tarea_id: id, motivo: "ya no la necesita" }, patientPhone, conv);
+      expect(voided).toMatchObject({ ok: true, estado: "anulada", anuladas: [{ tarea_id: id, estado: "anulada" }] });
+      const again = await tool("anular_tarea", { tarea_id: id }, patientPhone, conv);
+      expect(again).toMatchObject({ ok: true, estado: "ya_anulada", anuladas: [] });
+      const missing = await tool("anular_tarea", { tarea_id: "00000000-0000-4000-8000-000000000000" }, patientPhone, conv);
+      expect(missing).toMatchObject({ ok: false, estado: "no_encontrada", anuladas: [] });
+      // Un pedido anulado no se actualiza: se crea uno nuevo, y ahí sí se puede (la clave ya no lo frena).
+      expect(await tool("actualizar_tarea", { tarea_id: id, agregar: "algo" }, patientPhone, conv)).toMatchObject({ ok: false, estado: "anulada" });
+      const recreated = await tool("crear_tarea", { tipo: "facturacion", titulo: "Factura de la última consulta" }, patientPhone, conv);
+      expect(recreated).toMatchObject({ ok: true, estado: "creada" });
+      expect(recreated.tarea_id).not.toBe(id);
+    });
+  });
+
   describe("11b. modo prueba", () => {
     it("las tareas de un tester no le llegan al equipo", async () => {
       const created = await tool("crear_tarea", { tipo: "urgencia", titulo: "Prueba de urgencia" }, tester, "conv_tester_1");

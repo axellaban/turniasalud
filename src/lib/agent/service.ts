@@ -9,6 +9,10 @@ import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "./past-date";
 import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_NO_SLOTS, taskCreatedMessage } from "./tool-messages";
+import {
+  TASK_ALREADY_EXISTS, TASK_NO_CHANGES, TASK_NOT_FOUND, TASK_PICK_ONE, TASK_RESOLVED, TASK_UPDATED, TASK_VOIDED,
+  VOID_ALREADY, VOID_DONE, VOID_NOT_FOUND, mergeTaskDetails, persistedTask, taskRequestKey,
+} from "./task-requests";
 import { hasTimeWindow, nearestMessage, nearestToWindow, windowReachable } from "./nearest-slots";
 import { normalizePhone } from "../phone";
 import { sendPatientMessage, whatsappReadiness } from "../whatsapp";
@@ -2009,6 +2013,8 @@ export { isTesterPhone } from "../testers";
 export async function createTask(
   ctx: ToolContext,
   input: { tipo: TaskType; prioridad?: TaskPriority; titulo: string; detalle?: string },
+  /** Pedidos que arma el servidor con el mismo título (Smile Connect): su propia clave, para no juntarlos. */
+  opts: { requestKey?: string } = {},
 ) {
   let patientId: string | null = null;
   try {
@@ -2021,6 +2027,16 @@ export async function createTask(
   const now = new Date();
   const blocks = await getScheduleBlocks(clinic.id, now, new Date(now.getTime() + 60_000));
   const openNow = isOpenAt(catalog.schedules, expandBlocks(blocks, catalog.professionals.map((p) => p.id)), now, clinic.timezone);
+  // Un pedido por tema en cada charla (mejora 05687f00): si ya se creó (o ElevenLabs reintenta la llamada), se
+  // devuelve el mismo, con los datos nuevos sumados. Los de prueba quedan cerrados: se buscan aparte.
+  const requestKey = ctx.conversationId ? (opts.requestKey ?? taskRequestKey(input.tipo, input.titulo)) : null;
+  const sameRequest = async () => requestKey ? (await sql<Task[]>`
+    select * from tasks
+    where clinic_id = ${clinic.id} and conversation_id = ${ctx.conversationId!} and request_key = ${requestKey}
+      and voided_at is null and (status <> 'resuelta' or is_test)
+    order by created_at desc limit 1`)[0] ?? null : null;
+  const existing = await sameRequest();
+  if (existing) return alreadyRequested(existing, input.detalle);
   const [task] = await sql<Task[]>`
     insert into tasks ${sql({
       clinic_id: clinic.id,
@@ -2030,9 +2046,18 @@ export async function createTask(
       priority: input.prioridad ?? (input.tipo === "urgencia" ? "urgente" : "normal"),
       title: input.titulo,
       details: input.detalle ?? null,
+      request_key: requestKey,
       ...(ctx.testMode && { is_test: true, status: "resuelta", resolved_at: new Date() }),
     })}
+    on conflict (clinic_id, conversation_id, request_key) where request_key is not null and voided_at is null and status <> 'resuelta'
+    do nothing
     returning *`;
+  if (!task) {
+    // Otra llamada igual lo creó en el mismo momento.
+    const raced = await sameRequest();
+    if (raced) return alreadyRequested(raced, input.detalle);
+    throw new ToolError("No pude guardar el pedido. Probá de nuevo en un momento.");
+  }
   if (ctx.testMode) {
     return {
       ok: true,
@@ -2051,8 +2076,58 @@ export async function createTask(
   return {
     ok: true,
     tarea_id: task.id,
+    estado: "creada",
     mensaje: taskCreatedMessage({ tipo: input.tipo, prioridad: task.priority, openNow }),
   };
+}
+
+/** crear_tarea con un pedido que ya estaba: el mismo tarea_id, con el detalle nuevo sumado. */
+async function alreadyRequested(existing: Task, detalle: string | undefined) {
+  const details = mergeTaskDetails(existing.details, detalle);
+  let task = existing;
+  if (details !== (existing.details ?? null)) {
+    [task] = await sql<Task[]>`update tasks set details = ${details}, updated_at = now() where id = ${existing.id} returning *`;
+    if (!task.is_test) await notifyN8n("tarea.actualizada", { clinic_id: task.clinic_id, task });
+  }
+  return { ok: true, tarea_id: task.id, estado: "ya_existia", tarea: persistedTask(task), mensaje: TASK_ALREADY_EXISTS };
+}
+
+// ---------------------------------------------------------------------------
+// actualizar_tarea: sumar datos o cambiar un pedido de esta misma charla, sin anularlo y crearlo de nuevo
+// ---------------------------------------------------------------------------
+export async function updateTask(ctx: ToolContext, input: { tarea_id?: string; agregar?: string; titulo?: string; prioridad?: TaskPriority }) {
+  if (!ctx.conversationId) throw new ToolError("No puedo identificar esta conversación para actualizar el pedido. Ofrecé que recepción lo revise.");
+  const own = await sql<Task[]>`
+    select * from tasks where clinic_id = ${ctx.clinicId} and conversation_id = ${ctx.conversationId}
+    order by created_at desc`;
+  let target: Task | undefined;
+  if (input.tarea_id) {
+    target = isUuid(input.tarea_id) ? own.find((t) => t.id === input.tarea_id) : undefined;
+  } else {
+    const open = own.filter((t) => !t.voided_at && (t.status !== "resuelta" || t.is_test));
+    if (open.length > 1) return { ok: false, estado: "elegir", error: TASK_PICK_ONE, pedidos: open.map(persistedTask) };
+    target = open[0];
+  }
+  if (!target) return { ok: false, estado: "no_encontrada", error: TASK_NOT_FOUND };
+  if (target.voided_at) return { ok: false, estado: "anulada", error: TASK_VOIDED, tarea: persistedTask(target) };
+  if (target.status === "resuelta" && !target.is_test) return { ok: false, estado: "resuelta", error: TASK_RESOLVED, tarea: persistedTask(target) };
+  const title = input.titulo?.trim() || null;
+  const details = mergeTaskDetails(target.details, input.agregar);
+  const changed = (title && title !== target.title) || (input.prioridad && input.prioridad !== target.priority) || details !== (target.details ?? null);
+  if (!changed) {
+    if (!input.agregar?.trim() && !title && !input.prioridad) return { ok: false, estado: "sin_cambios", error: TASK_NO_CHANGES, tarea: persistedTask(target) };
+    return { ok: true, estado: "actualizada", tarea: persistedTask(target), mensaje: TASK_UPDATED };
+  }
+  const [task] = await sql<Task[]>`
+    update tasks set
+      title = coalesce(${title}, title),
+      priority = coalesce(${input.prioridad ?? null}, priority),
+      details = ${details},
+      updated_at = now()
+    where id = ${target.id}
+    returning *`;
+  if (!task.is_test) await notifyN8n("tarea.actualizada", { clinic_id: task.clinic_id, task });
+  return { ok: true, estado: "actualizada", tarea: persistedTask(task), mensaje: TASK_UPDATED };
 }
 
 // ---------------------------------------------------------------------------
@@ -2063,14 +2138,14 @@ export async function voidTask(ctx: ToolContext, input: { tarea_id?: string; mot
   if (input.tarea_id && !isUuid(input.tarea_id)) throw new ToolError("Ese tarea_id no es válido: usá el que devolvió crear_tarea, o no lo mandes para anular todos los pedidos de esta charla.");
   const own = await sql<Task[]>`
     select * from tasks
-    where clinic_id = ${ctx.clinicId} and conversation_id = ${ctx.conversationId} and voided_at is null
+    where clinic_id = ${ctx.clinicId} and conversation_id = ${ctx.conversationId}
       ${input.tarea_id ? sql`and id = ${input.tarea_id}` : sql``}
     order by created_at desc`;
-  if (!own.length) {
-    return {
-      ok: false,
-      error: "No hay pedidos de esta conversación para anular (solo se pueden anular los que hiciste en esta misma charla). No digas que lo anulaste: ofrecé avisarle a recepción con crear_tarea.",
-    };
+  // Tres respuestas distintas (mejora 05687f00): «anulada» es la única que confirma una anulación.
+  if (!own.length) return { ok: false, estado: "no_encontrada", anuladas: [], error: VOID_NOT_FOUND };
+  const active = own.filter((t) => !t.voided_at);
+  if (!active.length) {
+    return { ok: true, estado: "ya_anulada", anuladas: [], ya_anuladas: own.map(persistedTask), mensaje: VOID_ALREADY };
   }
   const note = `[Sin efecto${input.motivo ? `: ${input.motivo.slice(0, 300)}` : ""}]`;
   const voided = await sql<Task[]>`
@@ -2079,8 +2154,11 @@ export async function voidTask(ctx: ToolContext, input: { tarea_id?: string; mot
       status = 'resuelta',
       resolved_at = coalesce(resolved_at, now()),
       details = trim(both from coalesce(details, '') || ' ' || ${note}::text)
-    where id = any(${own.map((t) => t.id)}::uuid[])
+    where id = any(${active.map((t) => t.id)}::uuid[]) and voided_at is null
     returning *`;
+  if (!voided.length) {
+    return { ok: true, estado: "ya_anulada", anuladas: [], ya_anuladas: own.map(persistedTask), mensaje: VOID_ALREADY };
+  }
   // Si el pedido ya le había llegado al equipo, n8n avisa que quedó sin efecto.
   const notified = voided.filter((t) => !t.is_test);
   if (notified.length) {
@@ -2089,8 +2167,9 @@ export async function voidTask(ctx: ToolContext, input: { tarea_id?: string; mot
   }
   return {
     ok: true,
-    anuladas: voided.map((t) => ({ tarea_id: t.id, titulo: t.title })),
-    mensaje: `${voided.length === 1 ? "El pedido quedó" : `Los ${voided.length} pedidos quedaron`} sin efecto en el panel del consultorio. Decíselo en una línea, sin decir que avisaste a nadie más.`,
+    estado: "anulada",
+    anuladas: voided.map((t) => ({ tarea_id: t.id, titulo: t.title, estado: "anulada" })),
+    mensaje: VOID_DONE(voided.length),
   };
 }
 
