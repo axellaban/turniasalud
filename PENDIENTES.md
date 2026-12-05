@@ -43,6 +43,7 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
 - [x] **3a2a9a9d-0612-4290-8f97-a5c5ec8fc602 · Error de herramienta: ofrecer el pedido y crearlo con el sí (5/12).**
   - El error de una herramienta que falla por un problema técnico (el que arma `src/app/api/agent/tools/[name]/route.ts` para buscar_paciente, ver_turnos_paciente, consultar_disponibilidad y las demás) pasa a ser `TOOL_TECHNICAL_ERROR` (`src/lib/agent/tool-messages.ts`): «Hubo un problema técnico. Disculpate una vez, sin detalles, y ofrecé que recepción le escriba por este WhatsApp; con su sí, creá una tarea de derivacion_humana con el pedido.». Antes decía «Disculpate y creá una tarea» y Sofi dejaba el pedido sin preguntar.
   - Laboratorio: los casos de referencia usan el mismo texto (`src/lib/lab/cases.test.ts` lo verifica) y el texto viejo de los casos guardados se reemplaza también en el campo `error` (`withCurrentMessages`). Test del servidor: `src/test/sofi-falla-herramienta.integration.test.ts`.
+- Las 10 quedaron marcadas «En Sofi» (lo que hace «Ya está programada») con la migración `2026-12-05-laboratorio-mejoras-programadas` de `schema.sql`, a pedido de Axel: solo las que seguían «aprobada» y de código o configuración.
 
 ## Demo de estética en WhatsApp 5483 — 02/12/2026
 
