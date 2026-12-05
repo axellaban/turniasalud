@@ -2,6 +2,8 @@
 // Sin negritas ni signos de apertura, y en burbujas cortas (una idea por mensaje), no un bloque.
 // Este archivo no manda nada: arma el texto. El envío está en whatsapp-send.ts.
 
+import { withoutVoiceTags } from "./voice-tags";
+
 /** Más burbujas seguidas ya parece un bot que dispara mensajes. */
 export const MAX_BUBBLES = 3;
 
@@ -11,7 +13,8 @@ export const MAX_BUBBLES = 3;
  * «texto: url». No toca la plantilla de la ficha de salud: esa va aparte, tal cual.
  */
 export function toWhatsAppText(text: string): string {
-  return withoutFormulas(text
+  // Las marcas de expresión de la voz ([slow], [laughs]…): por escrito no se interpretan.
+  return withoutFormulas(withoutVoiceTags(text)
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1: $2")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/__(.+?)__/g, "$1")
