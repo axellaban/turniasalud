@@ -6,12 +6,23 @@
 // herramienta nunca devuelve. Acá se recortan igual que lo hace el servidor (src/lib/agent/service.ts),
 // para que el laboratorio mida a Sofi y no a la respuesta fija. Todo puro: se prueba sin base ni modelos.
 
-import { localDateKey, parseDateKey, timeToMinutes, zonedParts, zonedTimeToUtc } from "../time";
+import { addDaysKey, humanSlot, localDateKey, parseDateKey, timeToMinutes, weekdayOfKey, zonedParts, zonedTimeToUtc } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "../agent/past-date";
 import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_TASK_CREATED, withoutOutdated } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
-export type SimProfessional = { name: string; gender: "mujer" | "hombre" | null; weekdays: number[] };
+/** Un horario de atención cargado: día de la semana y minutos desde la medianoche (de «from» a «to»). */
+export type SimHours = { weekday: number; from: number; to: number };
+
+export type SimProfessional = {
+  name: string;
+  gender: "mujer" | "hombre" | null;
+  weekdays: number[];
+  /** Sus horarios de atención. Sin cargar, alcanza con el día de la semana. */
+  hours?: SimHours[];
+  /** Sus días sin atención (feriados, vacaciones y bloqueos de agenda, también los de toda la clínica): [inicio, fin) en ms. */
+  blocked?: Array<[number, number]>;
+};
 
 export type SimWorld = {
   now: number;
@@ -20,6 +31,43 @@ export type SimWorld = {
   cancelNoticeHours: number | null;
   rescheduleNoticeHours: number | null;
 };
+
+/**
+ * El mundo del simulador con lo cargado en la clínica: los horarios de cada profesional (solo los días en que
+ * Sofi da turnos) y sus días sin atención, los suyos y los de toda la clínica. Mejora del laboratorio 4f0bdfb0:
+ * sin los días sin atención, el simulador devolvía como libres días que Sofi veía bloqueados en el catálogo. Puro.
+ */
+export function simWorldOf(
+  clinic: { timezone: string; booking_weekdays: number[] | null; cancel_notice_hours: number | null; reschedule_notice_hours: number | null },
+  catalog: {
+    professionals: Array<{ id: string; full_name: string; gender: "mujer" | "hombre" | null }>;
+    schedules: Array<{ professional_id: string; weekday: number; start_time: string; end_time: string }>;
+  },
+  blocks: Array<{ professional_id: string | null; starts_at: string | Date; ends_at: string | Date }>,
+  now: number,
+): SimWorld {
+  const allowed = clinic.booking_weekdays;
+  const ms = (v: string | Date) => (v instanceof Date ? v.getTime() : Date.parse(v));
+  return {
+    now,
+    timeZone: clinic.timezone,
+    cancelNoticeHours: clinic.cancel_notice_hours,
+    rescheduleNoticeHours: clinic.reschedule_notice_hours,
+    professionals: catalog.professionals.map((p) => {
+      const own = catalog.schedules.filter((s) => s.professional_id === p.id && (allowed == null || allowed.includes(s.weekday)));
+      return {
+        name: p.full_name,
+        gender: p.gender,
+        weekdays: [...new Set(own.map((s) => s.weekday))],
+        hours: own.map((s) => ({ weekday: s.weekday, from: timeToMinutes(s.start_time), to: timeToMinutes(s.end_time) })),
+        // Sin profesional, el bloqueo es de toda la clínica (como expandBlocks en src/lib/slots.ts).
+        blocked: blocks
+          .filter((b) => b.professional_id === null || b.professional_id === p.id)
+          .map((b) => [ms(b.starts_at), ms(b.ends_at)] as [number, number]),
+      };
+    }),
+  };
+}
 
 /** Lo que el simulador fue viendo en la charla: el inicio de cada turno_id que devolvió una herramienta. */
 export type SimMemory = Map<string, number>;
@@ -141,19 +189,50 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
   }
 
   if (tool === "consultar_disponibilidad") return filterSlots(params, result, world);
+  if (tool === "reservar_turno" || tool === "reprogramar_turno") return withBookedTime(params[tool === "reservar_turno" ? "inicio" : "nuevo_inicio"], result, world);
   return result;
 }
 
+const WHEN = /\b(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo) \d{1,2}\/\d{1,2} a las \d{1,2}(?:[:.]\d{2})?/i;
+
+/**
+ * La confirmación fija dice el día y la hora del primer horario del caso: con el que se reservó de verdad, como el
+ * servidor. Si no, al reservar otro horario (o uno que se buscó más adelante porque el del caso caía en un día sin
+ * atención) Sofi le confirmaba al paciente un día que no es. Puro.
+ */
+function withBookedTime(inicio: unknown, result: unknown, world: SimWorld): unknown {
+  if (!result || typeof result !== "object" || Array.isArray(result) || typeof inicio !== "string") return result;
+  const r = result as Record<string, unknown>;
+  const start = Date.parse(inicio);
+  if (r.ok !== true || typeof r.mensaje !== "string" || !Number.isFinite(start) || !WHEN.test(r.mensaje)) return result;
+  const mensaje = r.mensaje.replace(WHEN, humanSlot(new Date(start), world.timeZone));
+  return mensaje === r.mensaje ? result : { ...r, mensaje };
+}
+
+type SimSlot = Record<string, unknown>;
+
 function filterSlots(params: Record<string, unknown>, result: unknown, world: SimWorld): unknown {
   if (!result || typeof result !== "object") return result;
-  const r = result as Record<string, unknown>;
-  if (!Array.isArray(r.turnos) || !r.turnos.length) return result;
+  const original = result as Record<string, unknown>;
+  const durationMin = typeof original.duracion_min === "number" && original.duracion_min > 0 ? original.duracion_min : 0;
+  // Mejora del laboratorio 4f0bdfb0: lo que se puede dar de verdad (sin días sin atención ni horas fuera de la
+  // agenda del profesional), en turnos y en turnos_cercanos. Si no queda nada, se sigue buscando hacia adelante.
+  let r = original;
+  let filtered = false;
+  for (const field of ["turnos_cercanos", "turnos"] as const) {
+    const list = r[field];
+    if (!Array.isArray(list) || !list.length) continue;
+    const open = openSlots(list as SimSlot[], world, durationMin);
+    if (open === list) continue;
+    filtered = true;
+    r = { ...r, [field]: open, ...(field === "turnos" && searchedUntil(r.buscado, open, world)) };
+  }
+  if (!Array.isArray(original.turnos) || !original.turnos.length) return filtered ? r : result;
   const gender = params.profesional_genero === "mujer" || params.profesional_genero === "hombre" ? params.profesional_genero : null;
   const from = typeof params.desde_hora === "string" ? safeMinutes(params.desde_hora) : null;
   const to = typeof params.hasta_hora === "string" ? safeMinutes(params.hasta_hora) : null;
   const franja = params.franja === "manana" || params.franja === "tarde" ? params.franja : null;
-  let filtered = false;
-  const kept = (r.turnos as Array<Record<string, unknown>>).filter((s) => {
+  const kept = ((r.turnos ?? []) as SimSlot[]).filter((s) => {
     const start = slotStart(s, world);
     if (start === null) return true;
     const ok = slotOk(s, start, world, { gender, from, to, franja });
@@ -164,7 +243,7 @@ function filterSlots(params: Record<string, unknown>, result: unknown, world: Si
   if (kept.length) return { ...r, turnos: kept };
   // Como el servidor: si lo que falla es el horario pedido, los libres más cercanos a ese horario.
   const window = { desde_hora: from !== null ? (params.desde_hora as string) : null, hasta_hora: to !== null ? (params.hasta_hora as string) : null, franja };
-  const anyTime = (r.turnos as Array<Record<string, unknown>>).filter((s) => {
+  const anyTime = ((r.turnos ?? []) as SimSlot[]).filter((s) => {
     const start = slotStart(s, world);
     return start !== null && slotOk(s, start, world, { gender, from: null, to: null, franja: null });
   });
@@ -194,19 +273,86 @@ function safeMinutes(v: string): number | null {
   }
 }
 
+/** Hasta dónde se buscó, como el servidor: los días que se siguieron buscando hacia adelante también cuentan. */
+function searchedUntil(buscado: unknown, open: SimSlot[], world: SimWorld): { buscado?: Record<string, unknown> } {
+  if (!buscado || typeof buscado !== "object" || !open.length) return {};
+  const b = buscado as Record<string, unknown>;
+  const until = typeof b.hasta === "string" ? slotStart({ cuando: `${b.hasta} a las 23:59` }, world) : null;
+  const last = Math.max(...open.map((s) => slotStart(s, world) ?? 0));
+  if (until === null || last <= until) return {};
+  const p = zonedParts(new Date(last), world.timeZone);
+  return { buscado: { ...b, hasta: `${p.day}/${p.month}` } };
+}
+
+/** Lo que el servidor nunca devuelve: lo que ya pasó (con su hora de margen), un día u hora en que el profesional no atiende, o un día sin atención. */
+function openAt(pro: SimProfessional | null, start: number, world: SimWorld, durationMin: number): boolean {
+  if (start < world.now + 60 * 60_000) return false;
+  if (!pro) return true;
+  const p = zonedParts(new Date(start), world.timeZone);
+  const minute = p.hour * 60 + p.minute;
+  const length = Math.max(durationMin, 1);
+  if (pro.hours?.length) {
+    if (!pro.hours.some((h) => h.weekday === p.weekday && minute >= h.from && minute + length <= h.to)) return false;
+  } else if (pro.weekdays.length && !pro.weekdays.includes(p.weekday)) return false;
+  const end = start + length * 60_000;
+  return !(pro.blocked ?? []).some(([from, to]) => start < to && end > from);
+}
+
+/**
+ * Los horarios de la respuesta fija que se pueden dar. Si ninguno se puede, sigue buscando hacia adelante, como el
+ * servidor: para cada uno, el próximo día en que su profesional atiende y no está bloqueado (a la misma hora si
+ * entra en su horario; si no, a la más parecida de ese día), hasta 60 días. Devuelve la misma lista si
+ * todos se pueden dar. Puro.
+ */
+function openSlots(list: SimSlot[], world: SimWorld, durationMin: number): SimSlot[] {
+  const ok = list.filter((s) => {
+    const start = slotStart(s, world);
+    return start === null || openAt(findProfessional(world, s.profesional), start, world, durationMin);
+  });
+  if (ok.length === list.length) return list;
+  if (ok.length) return ok;
+  const today = localDateKey(new Date(world.now), world.timeZone);
+  const taken = new Set<string>();
+  const out: SimSlot[] = [];
+  for (const s of list) {
+    const start = slotStart(s, world);
+    if (start === null) continue;
+    const pro = findProfessional(world, s.profesional);
+    const who = pro?.name ?? String(s.profesional ?? "");
+    const p = zonedParts(new Date(start), world.timeZone);
+    const asked = p.hour * 60 + p.minute;
+    const fromKey = localDateKey(new Date(start), world.timeZone) > today ? localDateKey(new Date(start), world.timeZone) : today;
+    let found: number | null = null;
+    for (let key = fromKey; found === null && key <= addDaysKey(today, 60); key = addDaysKey(key, 1)) {
+      if (taken.has(`${who}|${key}`)) continue;
+      const weekday = weekdayOfKey(key);
+      const ranges = pro?.hours?.filter((h) => h.weekday === weekday).sort((a, b) => a.from - b.from) ?? [];
+      // La misma hora; si no entra, la más parecida de su horario de ese día (de a media hora).
+      const minutes = [asked, ...ranges.flatMap((h) => Array.from({ length: Math.max(0, Math.ceil((h.to - h.from) / 30)) }, (_, i) => h.from + i * 30))
+        .sort((a, b) => Math.abs(a - asked) - Math.abs(b - asked) || a - b)];
+      const [y, m, d] = key.split("-").map(Number);
+      for (const minute of minutes) {
+        const at = zonedTimeToUtc(y, m, d, Math.floor(minute / 60), minute % 60, world.timeZone).getTime();
+        if (openAt(pro, at, world, durationMin)) { found = at; taken.add(`${who}|${key}`); break; }
+      }
+    }
+    if (found === null) continue;
+    const when = new Date(found);
+    out.push({ ...s, inicio: when.toISOString(), cuando: humanSlot(when, world.timeZone) });
+  }
+  return out.sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+}
+
 function slotOk(
   s: Record<string, unknown>,
   start: number,
   world: SimWorld,
   f: { gender: string | null; from: number | null; to: number | null; franja: string | null },
 ): boolean {
-  // Lo que ya pasó (con la hora de margen del servidor) no se ofrece.
-  if (start < world.now + 60 * 60_000) return false;
+  const pro = findProfessional(world, s.profesional);
+  if (!openAt(pro, start, world, 0)) return false;
   const p = zonedParts(new Date(start), world.timeZone);
   const minute = p.hour * 60 + p.minute;
-  const pro = findProfessional(world, s.profesional);
-  // Un día en que ese profesional no atiende.
-  if (pro && pro.weekdays.length && !pro.weekdays.includes(p.weekday)) return false;
   if (f.gender && pro?.gender && pro.gender !== f.gender) return false;
   if (f.from !== null && minute < f.from) return false;
   if (f.to !== null && minute > f.to) return false;

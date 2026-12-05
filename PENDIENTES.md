@@ -1,6 +1,6 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
-## Mejoras del laboratorio aprobadas que faltan programar (4/12/2026)
+## Mejoras del laboratorio aprobadas que faltan programar (4/12/2026, sumadas el 5/12)
 
 Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «Falta programar». Pidió programarlas todas y mergear a main cada una apenas está lista, para que otra IA pueda seguir si esta corta. Al publicar cada una, avisarle a Axel para que toque «Ya está programada» en Mejoras. Se usa el id para encontrarla. Reglas: nada de API ni ElevenLabs para probar a Sofi (`src/lib/lab/policy.ts`). Tests, typecheck y lint en verde.
 
@@ -37,6 +37,9 @@ Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «F
   - Ya estaba resuelto por la publicación automática (#325, 2/12): cada deploy sube a ElevenLabs todas las herramientas de `TOOL_DEFINITIONS` (`setupAgent`), y la huella (`agentFingerprint`) incluye las herramientas, así que una nueva se publica sola. `ver_lista_espera` se sumó el 24/11 y hasta el 2/12 dependía de apretar «Actualizar a Sofi»: el agente tenía la instrucción del contexto del equipo pero no la herramienta, y por eso contestó «No tengo una herramienta…». Al republicar, las charlas abiertas arrancan de nuevo con el aviso de que sus herramientas se actualizaron.
   - Para que no vuelva a pasar: `src/lib/agent/staff-tools-coverage.test.ts` (el contexto del equipo y el prompt solo nombran herramientas que existen) y un test en `src/test/staff-waitlist.integration.test.ts` (cada herramienta publicada tiene quien la atienda en `/api/agent/tools/[name]`).
   - Si vuelve a aparecer: mirar en Panel → Sistema si la última publicación falló (`agent_publish_error`) y, en los logs de Vercel, la línea `herramienta` de `ver_lista_espera` (si llegó con error «solo para el equipo», revisar qué `canal` informa ElevenLabs en el primer mensaje de una charla de WhatsApp: el modo equipo se reconoce por `canal` con «custom»/«whatsapp» o por la charla ya guardada).
+- [x] **4f0bdfb0-cf58-4d84-be8d-f0a3d03dba84 · Que consultar_disponibilidad no devuelva días sin atención del profesional (5/12).**
+  - En producción ya estaba: `computeSlots` descarta los bloqueos (`schedule_blocks`, del profesional y de toda la clínica, los mismos que Sofi ve en «DÍAS SIN ATENCIÓN» del catálogo) y lo que queda fuera del horario, en `turnos` y en `turnos_cercanos`, y sigue buscando hacia adelante (hasta 60 días, o con `seguir_buscando` de a dos semanas con Smile Connect). Queda fijado con `src/test/sofi-dias-sin-atencion.integration.test.ts`.
+  - La falla era del simulador del laboratorio: solo conocía los días de la semana de cada profesional. Ahora `simWorldOf` (`src/lib/lab/server-rules.ts`) carga sus horarios y sus días sin atención. Las respuestas fijas de consultar_disponibilidad no devuelven esos días ni horas fuera del horario; si no queda ninguno, siguen buscando hacia adelante (el próximo día que atiende, a la misma hora si entra). La confirmación fija de reservar_turno y reprogramar_turno pasa a decir el horario que se reservó.
 
 ## Demo de estética en WhatsApp 5483 — 02/12/2026
 
