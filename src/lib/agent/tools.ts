@@ -222,7 +222,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: "crear_tarea",
     description:
-      "Crea una tarea para el equipo de la clínica cuando el pedido necesita a una persona: recetas, resultados, consultas clínicas, órdenes médicas o derivaciones que no podés agendar, facturación, pedidos de hablar con alguien, o urgencias.",
+      "Crea una tarea para el equipo de la clínica cuando el pedido necesita a una persona: recetas, resultados, consultas clínicas, órdenes médicas o derivaciones que no podés agendar, facturación, pedidos de hablar con alguien, o urgencias. Un pedido por tema: si ya lo creaste en esta charla y aparecen datos nuevos, preferencias o un cambio de idea, usá actualizar_tarea con su tarea_id (no lo anules para crearlo de nuevo). Si lo volvés a crear igual, devuelve el mismo (estado ya_existia).",
     params: {
       tipo: { type: "string", description: "Tipo de pedido.", enum: TASK_TYPES, required: true },
       prioridad: { type: "string", description: "Prioridad.", enum: TASK_PRIORITIES },
@@ -237,9 +237,26 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     }),
   },
   {
+    name: "actualizar_tarea",
+    description:
+      "Cambia un pedido al equipo que hiciste en esta misma charla, con el mismo tarea_id: suma datos que faltaban, preferencias o un cambio de idea del paciente (por ejemplo, que ya no quiere cambiar el horario). Devuelve el pedido como quedó guardado. Decí «lo actualicé» solo si devuelve estado actualizada.",
+    params: {
+      tarea_id: { type: "string", description: "tarea_id que devolvió crear_tarea. Vacío: el único pedido abierto de esta charla." },
+      agregar: { type: "string", description: "Lo nuevo para sumar al detalle, con todo lo que el equipo necesita (datos, preferencias o el cambio de idea)." },
+      titulo: { type: "string", description: "Título nuevo, solo si el pedido cambió." },
+      prioridad: { type: "string", description: "Prioridad nueva, solo si cambió.", enum: TASK_PRIORITIES },
+    },
+    schema: z.object({
+      tarea_id: z.string().optional(),
+      agregar: z.string().max(2000).optional(),
+      titulo: z.string().max(200).optional(),
+      prioridad: z.enum(TASK_PRIORITIES).optional(),
+    }),
+  },
+  {
     name: "anular_tarea",
     description:
-      "Deja sin efecto un pedido al equipo (crear_tarea) que hiciste en esta misma charla: el paciente se arrepiente, ya lo resolvió o avisa que era una prueba. Sin tarea_id, anula todos los pedidos de esta charla. Solo decí que quedó sin efecto si devuelve ok.",
+      "Deja sin efecto un pedido al equipo (crear_tarea) que hiciste en esta misma charla: el paciente se arrepiente, ya lo resolvió o avisa que era una prueba. Para sumar datos o cambiar el pedido, usá actualizar_tarea. Sin tarea_id, anula todos los pedidos de esta charla. Devuelve estado: anulada (quedó sin efecto ahora), ya_anulada (ya estaba sin efecto) o no_encontrada (no hay ese pedido en esta charla). Decí que lo anulaste solo con estado anulada.",
     params: {
       tarea_id: { type: "string", description: "tarea_id que devolvió crear_tarea. Vacío: todos los de esta charla." },
       motivo: { type: "string", description: "Por qué queda sin efecto, en pocas palabras." },

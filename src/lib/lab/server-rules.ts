@@ -133,7 +133,8 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
   }
 
   // crear_tarea urgente: el mismo texto que el servidor (sin «prioridad urgente» para repetir).
-  if (tool === "crear_tarea" && result && typeof result === "object" && (result as Record<string, unknown>).ok === true) {
+  if (tool === "crear_tarea" && result && typeof result === "object" && (result as Record<string, unknown>).ok === true
+    && (result as Record<string, unknown>).estado !== "ya_existia") {
     const tipo = typeof params.tipo === "string" ? params.tipo : "";
     const prioridad = typeof params.prioridad === "string" ? params.prioridad : null;
     if (tipo === "urgencia" || prioridad === "urgente") return { ...(result as Record<string, unknown>), mensaje: URGENT_TASK_CREATED };

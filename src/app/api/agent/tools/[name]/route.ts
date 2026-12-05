@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { syncCalendarLater } from "@/lib/calendar/sync";
 import { readAppointmentAccess } from "@/lib/agent/appointment-access";
@@ -18,6 +19,7 @@ import {
   registerPatient,
   rescheduleAppointment,
   saveHealthForm,
+  updateTask,
   SmileHandoff,
   sourceFromChannel,
   ToolError,
@@ -46,6 +48,7 @@ const HANDLERS: Record<string, (ctx: ToolContext, input: any) => Promise<unknown
   cancelar_turno: cancelAppointment,
   reprogramar_turno: rescheduleAppointment,
   crear_tarea: createTask,
+  actualizar_tarea: updateTask,
   anular_tarea: voidTask,
   anotar_lista_espera: joinWaitlist,
   guardar_ficha_salud: saveHealthForm,
@@ -170,7 +173,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
     // El equipo actúa como el consultorio: no depende de una verificación temporal de paciente.
     if (name !== "buscar_paciente" && !staff) {
       const access = await readAppointmentAccess(context);
-      const receptionTask = name === "crear_tarea" && ["derivacion_humana", "urgencia"].includes(String(input.data.tipo));
+      // Un pedido a recepción, o sumarle datos a uno de esta misma charla.
+      const receptionTask = (name === "crear_tarea" && ["derivacion_humana", "urgencia"].includes(String(input.data.tipo))) || name === "actualizar_tarea";
       if (access && !access.active && !receptionTask) {
         throw new ToolError("La verificación temporal venció. Volvé a verificar la identidad para gestionar el turno.");
       }
@@ -195,11 +199,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
       result = await handler(context, toolInput);
     } catch (e) {
       if (!(e instanceof SmileHandoff)) throw e;
+      // Cada turno que pasa a recepción es un pedido aparte (la misma charla puede tener varios); un reintento
+      // de la misma llamada devuelve el mismo.
       const task = await createTask(context, {
         tipo: "derivacion_humana",
         titulo: "Revisar turno en Smile Connect",
         detalle: e.detail,
-      });
+      }, { requestKey: `smile:${name}:${createHash("sha256").update(e.detail).digest("hex").slice(0, 24)}` });
       log("pendiente");
       return NextResponse.json({
         ok: false,

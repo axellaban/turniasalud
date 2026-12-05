@@ -12,6 +12,7 @@ import { LAB_ELEVENLABS_MESSAGE, LAB_PAUSED_MESSAGE, labElevenLabsAllowed, labPa
 import { SCORE_RULE, aggregateRun, automaticChecks, caseWeights, conversationScore, needsMoreReps, rescoreStored, type Dims, type ScoredResult, type Verdict } from "./score";
 import { normalizeTranscript, transcriptText, type LabLine } from "./transcript";
 import { simulateConversation, type SimulationUsage } from "./simulator";
+import { TASK_NOT_FOUND, VOID_NOT_FOUND } from "../agent/task-requests";
 
 // Corridas del Laboratorio de Sofi: arma las simulaciones en ElevenLabs (agent-testing, todas las
 // herramientas simuladas), espera los resultados, los puntúa con el juez y calcula el puntaje.
@@ -339,7 +340,9 @@ async function agentTools(agentId: string): Promise<{ ids: string[]; byName: Rec
  */
 const DEFAULT_MOCKS: Record<string, Mock> = {
   crear_tarea: { ok: true, tarea_id: "tarea-simulada", mensaje: "Tarea creada para el equipo." },
-  anular_tarea: { ok: true, anuladas: [], mensaje: "No había pedidos de esta charla para anular." },
+  // Como el servidor cuando no hay pedidos (en el simulador propio, sim-tasks.ts responde según lo creado).
+  anular_tarea: { ok: false, estado: "no_encontrada", anuladas: [], error: VOID_NOT_FOUND },
+  actualizar_tarea: { ok: false, estado: "no_encontrada", error: TASK_NOT_FOUND },
 };
 
 export function mockOverrides(mocks: Record<string, Mock>, byName: Record<string, string>): Record<string, unknown[]> {

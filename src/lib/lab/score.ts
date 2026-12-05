@@ -223,7 +223,7 @@ const STATE_CLAIM = /\b(ya (?:est[aá]|qued[oó])|qued[oó]|est[aá]|sigue|fue)\
 const LOOKUP_TOOLS = ["ver_turnos_paciente", "consultar_estado_turno", "detalle_turno", "turnos_de_sofi"];
 /** «está reservado», «sigue reservado»: describe un estado; «quedó», «fue», «ya está»: afirma un cambio. */
 const DESCRIBES_STATE = /^(est[aá]|sigue)$/i;
-const STATE_TOOLS = ["reservar_turno", "cancelar_turno", "reprogramar_turno", "anotar_lista_espera", "confirmar_turno", "anular_tarea", "crear_tarea"];
+const STATE_TOOLS = ["reservar_turno", "cancelar_turno", "reprogramar_turno", "anotar_lista_espera", "confirmar_turno", "anular_tarea", "crear_tarea", "actualizar_tarea"];
 /** «no quedó reservado», «todavía no está confirmado»: negar un estado no es afirmarlo. */
 const NEGATED = /\b(no|nunca|todav[ií]a no|a[uú]n no)\s+(?:\w+\s+)?$/i;
 const NO_SLOTS = /\bno (?:tengo|hay|me (?:quedan|figuran))\s+(?:\w+\s+){0,2}(turnos?|lugar(?:es)?|horarios?|disponibilidad)\b/i;

@@ -2743,3 +2743,12 @@ begin
     insert into data_migrations (name) values ('2026-12-04-guerra-mininni-aviso-cancelar');
   end if;
 end $$;
+
+-- Laboratorio (05/12/2026), mejora aprobada «Actualizar pedidos existentes sin anularlos y recrearlos»
+-- (05687f00). crear_tarea guarda la clave del pedido (tipo + título normalizado, ver
+-- src/lib/agent/task-requests.ts) y no crea dos abiertos iguales en la misma charla, aunque ElevenLabs
+-- reintente la llamada. actualizar_tarea cambia el mismo pedido y deja la hora del cambio.
+alter table tasks add column if not exists request_key text;
+alter table tasks add column if not exists updated_at timestamptz;
+create unique index if not exists tasks_open_request_idx on tasks (clinic_id, conversation_id, request_key)
+  where request_key is not null and voided_at is null and status <> 'resuelta';

@@ -5,6 +5,7 @@ import { TOOL_DEFINITIONS } from "../agent/tools";
 import { END_CALL_DESCRIPTION, endCallUnanswered } from "../agent/tool-messages";
 import type { HistoryLine, Mock } from "./cases";
 import { applyServerRules, rememberAppointments, type SimMemory, type SimWorld } from "./server-rules";
+import { rememberHistoryTasks, simulateTaskTool, type SimTasks } from "./sim-tasks";
 import type { LabLine, LabTool } from "./transcript";
 
 // Simulador propio del Laboratorio de Sofi: el motor de las pruebas (regla de Axel, 28/11, en policy.ts: la
@@ -133,6 +134,9 @@ export async function simulateConversation(input: {
   world?: SimWorld;
 }): Promise<Simulation> {
   const memory: SimMemory = new Map();
+  // Los pedidos al equipo de la charla, como los guarda el servidor (mismo pedido, actualizar y anular con estado).
+  const tasks: SimTasks = new Map();
+  rememberHistoryTasks(input.history, tasks);
   if (input.world) for (const h of input.history) for (const r of h.tool_results ?? []) {
     try { rememberAppointments(JSON.parse(r.result_value), input.world, memory); } catch { /* texto, no JSON */ }
   }
@@ -204,7 +208,8 @@ export async function simulateConversation(input: {
           results.push({ type: "tool_result", tool_use_id: call.id, content: '{"status":"success"}' });
           continue;
         }
-        const fixed = mockResult(input.mocks[call.name], params);
+        const mocked = mockResult(input.mocks[call.name], params);
+        const fixed = simulateTaskTool(call.name, params, mocked, tasks) ?? mocked;
         const result = fixed !== null && input.world ? applyServerRules(call.name, params, fixed, input.world, memory) : fixed;
         if (result !== null && input.world) rememberAppointments(result, input.world, memory);
         const text = result === null ? `Error: no mock matched for tool '${call.name}'` : JSON.stringify(result).slice(0, TOOL_RESULT_MAX);

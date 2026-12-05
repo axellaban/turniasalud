@@ -312,6 +312,10 @@ export type Task = {
   voided_at?: string | null;
   /** Lo pidió un tester (modo prueba): no le llegó al equipo. */
   is_test?: boolean;
+  /** Tipo y título normalizados: un pedido abierto por tema en cada charla (crear_tarea). */
+  request_key?: string | null;
+  /** Último cambio con actualizar_tarea. */
+  updated_at?: string | null;
 };
 
 export type WaitlistEntry = {
