@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { forbidLabApi, labSimModel, labSimulatorAllowed } from "./policy";
 import { TOOL_DEFINITIONS } from "../agent/tools";
+import { END_CALL_DESCRIPTION, endCallUnanswered } from "../agent/tool-messages";
 import type { HistoryLine, Mock } from "./cases";
 import { applyServerRules, rememberAppointments, type SimMemory, type SimWorld } from "./server-rules";
 import type { LabLine, LabTool } from "./transcript";
@@ -60,7 +61,7 @@ export function sofiTools(): Anthropic.Tool[] {
   });
   tools.push({
     name: "end_call",
-    description: "Termina la conversación cuando ya está todo resuelto y el paciente se despidió.",
+    description: END_CALL_DESCRIPTION,
     input_schema: { type: "object" as const, properties: { reason: { type: "string", description: "Por qué termina." } }, required: [] },
   });
   // El prefijo (herramientas + prompt) se guarda en caché: es igual en todos los turnos y casos.
@@ -190,6 +191,14 @@ export async function simulateConversation(input: {
       for (const call of calls) {
         const params = (call.input ?? {}) as Record<string, unknown>;
         if (call.name === "end_call") {
+          // Como pide la mejora 7ffbae36: sin contestar el último mensaje del paciente, no se cierra.
+          const unanswered = endCallUnanswered(texts, said);
+          if (unanswered) {
+            const error = JSON.stringify({ ok: false, error: unanswered });
+            usedTools.push({ name: "end_call", params: JSON.stringify(params), result: error, error: true });
+            results.push({ type: "tool_result", tool_use_id: call.id, content: error, is_error: true });
+            continue;
+          }
           closed = true;
           usedTools.push({ name: "end_call", params: JSON.stringify(params), result: '{"status":"success"}', error: false });
           results.push({ type: "tool_result", tool_use_id: call.id, content: '{"status":"success"}' });

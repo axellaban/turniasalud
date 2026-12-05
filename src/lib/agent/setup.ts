@@ -7,6 +7,7 @@ import { getClinic } from "../clinic";
 import { CALL_LIMITS, CALL_LIMIT_MESSAGE } from "../chat-limits";
 import { CONTEXT_PARAMS, TOOL_DEFINITIONS, type ToolDefinition } from "./tools";
 import { FIRST_MESSAGE, SYSTEM_PROMPT } from "./prompt";
+import { END_CALL_DESCRIPTION } from "./tool-messages";
 import { effectivePrompt, recordPromptVersion } from "../lab/prompt";
 import type { Clinic } from "../types";
 
@@ -150,7 +151,7 @@ function agentBody(clinic: Clinic, toolIds: string[], voiceId: string | null, ba
           timezone: clinic.timezone,
           tool_ids: toolIds,
           built_in_tools: {
-            end_call: { type: "system", name: "end_call", description: "", params: { system_tool_type: "end_call" } },
+            end_call: { type: "system", name: "end_call", description: END_CALL_DESCRIPTION, params: { system_tool_type: "end_call" } },
             ...(handoffPhone
               ? {
                   // Solo funciona en llamadas (Twilio o SIP); por WhatsApp se crea una tarea.
