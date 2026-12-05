@@ -2752,3 +2752,24 @@ alter table tasks add column if not exists request_key text;
 alter table tasks add column if not exists updated_at timestamptz;
 create unique index if not exists tasks_open_request_idx on tasks (clinic_id, conversation_id, request_key)
   where request_key is not null and voided_at is null and status <> 'resuelta';
+
+-- Laboratorio (05/12/2026): las 10 mejoras aprobadas que quedaron programadas y publicadas (#339 a #347, ver
+-- PENDIENTES.md) pasan a «En Sofi», igual que el botón «Ya está programada» de Panel → Laboratorio → Mejoras
+-- (markImplemented en src/lib/lab/proposals.ts): solo las de código o configuración que siguen «aprobada». Las
+-- que Axel ya marcó a mano quedan como están. Una sola vez: si después se cambia una, el deploy no lo pisa.
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-12-05-laboratorio-mejoras-programadas') then
+    update lab_proposals
+       set status = 'aplicada', applied_at = now(), decided_by = coalesce(decided_by, 'Turnia (deploy)'), apply_error = null
+     where status = 'aprobada' and layer in ('herramienta', 'configuracion')
+       and id in (
+         '1127c709-ec4f-4172-a2da-b83f263ffd8e', 'eb5d2cb3-e473-4121-a103-2b9f9b5b23ab',
+         '32c97e63-682b-48d3-94a1-81c60e1064f5', '9be678f6-8be7-4790-ba6d-203c66862d53',
+         '7ffbae36-f3b5-42b9-bfb3-5093b5d1add0', '05687f00-81aa-49b9-a0cb-6dfe56f5888d',
+         '37308c06-56c2-40f1-8358-f71175497b43', '85a699a3-078b-4b21-ac84-d1be47bc38dd',
+         '4f0bdfb0-cf58-4d84-be8d-f0a3d03dba84', '3a2a9a9d-0612-4290-8f97-a5c5ec8fc602'
+       );
+    insert into data_migrations (name) values ('2026-12-05-laboratorio-mejoras-programadas');
+  end if;
+end $$;
