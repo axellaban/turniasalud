@@ -73,6 +73,7 @@ describe.runIf(url)("radar de WAHA y del VPS con Easypanel simulado", () => {
     vi.stubEnv("WAHA_URL", "https://n8n-waha.panel.test");
     vi.stubEnv("WAHA_SESSION", "default");
     vi.stubEnv("WAHA_CONNECTION_TRANSPORTS", "{}");
+    vi.stubEnv("WAHA_DEMO", "");
     vi.stubEnv("WAHA_CONNECTIONS", JSON.stringify([{
       id: "guerra-mininni", clinicId: "00000000-0000-4000-8000-000000000111", phone: "5491100005483",
       url: "https://n8n-consultorio-waha.panel.test", apiKey: "clave-ficticia-larga", webhookHmac: "firma-ficticia-larga",
@@ -241,6 +242,38 @@ describe.runIf(url)("radar de WAHA y del VPS con Easypanel simulado", () => {
     }
     expect(mocks.alerts).not.toHaveBeenCalled();
     expect(await sql`select id from infra_radar_events where kind = 'webhook_status'`).toHaveLength(4);
+  });
+
+  it.each(["webhook", "cron", "juntos"])("un solo aviso por caída si llega primero %s, y otro solo después de recuperarse", async first => {
+    const hook = (status: string) => radar.recordSessionStatus({ line: "guerra-mininni", session: "default", status, phone: "5491100005483@c.us", at: null });
+    await radar.runInfraRadar();
+    await hook("WORKING");
+    lines["consultorio-waha"].status = "FAILED";
+    if (first === "webhook") { await hook("FAILED"); await radar.runInfraRadar(); }
+    else if (first === "cron") { await radar.runInfraRadar(); await hook("FAILED"); }
+    else await Promise.all([hook("FAILED"), radar.runInfraRadar()]);
+    expect(mocks.alerts).toHaveBeenCalledTimes(1);
+    await hook("STARTING");
+    await hook("FAILED");
+    await radar.runInfraRadar();
+    expect(mocks.alerts).toHaveBeenCalledTimes(1);
+    lines["consultorio-waha"].status = "WORKING";
+    await hook("WORKING");
+    await radar.runInfraRadar();
+    expect(mocks.alerts).toHaveBeenCalledTimes(1);
+    lines["consultorio-waha"].status = "FAILED";
+    await Promise.all([hook("FAILED"), radar.runInfraRadar()]);
+    expect(mocks.alerts).toHaveBeenCalledTimes(2);
+  });
+
+  it("la demo de estética también comparte el incidente entre webhook y radar", async () => {
+    vi.stubEnv("WAHA_CONNECTIONS", "[]");
+    vi.stubEnv("WAHA_DEMO", JSON.stringify({ id: "demo-estetica", phone: "5491100005483", url: "https://n8n-consultorio-waha.panel.test", apiKey: "clave-ficticia-larga", webhookHmac: "firma-ficticia-larga", session: "default", enabled: true, revision: 1 }));
+    const hook = (status: string) => radar.recordSessionStatus({ line: "demo-estetica", session: "default", status, phone: "5491100005483@c.us", at: null });
+    await radar.runInfraRadar(); await hook("WORKING");
+    lines["consultorio-waha"].status = "FAILED";
+    await hook("FAILED"); await radar.runInfraRadar();
+    expect(mocks.alerts).toHaveBeenCalledTimes(1);
   });
 
   it("los logs quedan para diagnóstico sin avisar por líneas históricas o ya recuperadas", async () => {

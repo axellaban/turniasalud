@@ -1,5 +1,13 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Incidente del whatsapp de demos 5483 — 07/12/2026
+
+- Los avisos de `demo-estetica` corresponden al 5483. El 3765 de Guerra–Mininni seguía respondiendo (confirmado por Axel); no se modificó esa instancia ni la línea personal 0022.
+- Se confirmó por API `FAILED` en el 5483, contenedor con cinco días de actividad, imagen y volúmenes persistentes correctos, `messageCapping: NONE`. El teléfono seguía funcionando. Un único reinicio de la sesión conservando autenticación no recuperó: los logs repetían `Connection Failure` al conectar.
+- Recuperado sin QR ni logout: en **n8n/turnia-prospeccion-5483-waha**, se agregó solamente `WAHA_NOWEB_WA_VERSION=2.3000.1057788672`, versión comprobada en `https://web.whatsapp.com/sw.js`, y se desplegó la misma imagen fijada por digest `0999fb384426222be591f3ffd15879f39b8940662df2f9f1d70d836a8315f659`. Con los mismos volúmenes y credenciales pasó a `WORKING`, `me.id` terminado en 5483. No se activó actualización automática de imagen ni cliente. No reutilizar esta versión a ciegas en una caída futura: comprobar la versión aceptada y los logs.
+- Los dos correos eran del mismo incidente: webhook inmediato y cron guardaban estados separados. Ahora comparten una marca de incidente por host/sesión, reclamada de forma atómica. Una caída genera un aviso entre ambos; `STARTING → FAILED` durante su recuperación no repite. `WORKING` cierra el incidente y habilita avisar una caída nueva. Los dos registros técnicos siguen guardándose.
+- QA del aviso: 19 pruebas locales con Postgres descartable, incluyendo ambos órdenes, simultaneidad, recuperación y línea `demo-estetica`; proveedores y envíos simulados. La prueba conversacional del 5483 quedó solicitada a Axel; no correr pruebas pagas de ElevenLabs.
+
 ## Mejoras del laboratorio aprobadas que faltan programar (4/12/2026, sumadas el 5/12)
 
 Axel aprobó estas mejoras en Panel → Laboratorio → Mejoras y figuran en «Falta programar». Pidió programarlas todas y mergear a main cada una apenas está lista, para que otra IA pueda seguir si esta corta. Al publicar cada una, avisarle a Axel para que toque «Ya está programada» en Mejoras. Se usa el id para encontrarla. Reglas: nada de API ni ElevenLabs para probar a Sofi (`src/lib/lab/policy.ts`). Tests, typecheck y lint en verde.

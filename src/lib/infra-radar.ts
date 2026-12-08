@@ -217,6 +217,31 @@ async function cooled(tx: Tx, key: string, ms = COOLDOWN_MS): Promise<boolean> {
 
 type InstanceState = { reachable: boolean; startedAt: string | null; sessions: Record<string, string>; restrictions?: Record<string, string | null> };
 
+/** Webhook y cron comparten el incidente del mismo servidor/sesión, aunque lleguen a la vez. */
+function outageKey(url: string, session: string): string | null {
+  try { return "outage:" + new URL(url).host + "/" + session; } catch { return null; }
+}
+function serviceOutageKey(service: string, session: string): string | null {
+  const config = easypanelConfig();
+  return config ? outageKey("https://" + service.replace("/", "-") + "." + config.host, session) : null;
+}
+function hookOutageKey(line: string, session: string): string | null {
+  const url = line === "general" ? process.env.WAHA_URL
+    : line === "demo-estetica" ? demoWahaConnection()?.url
+    : wahaConnections().find(c => c.id === line && c.session === session)?.url;
+  return url ? outageKey(url, session) : null;
+}
+async function firstOutage(tx: Tx, key: string | null): Promise<boolean> {
+  if (!key) return true;
+  const claimed = await tx`insert into infra_radar_state (key, value, updated_at) values (${key}, '{"open":true}'::jsonb, now())
+    on conflict (key) do update set value = excluded.value, updated_at = now()
+    where coalesce(infra_radar_state.value->>'open', 'false') <> 'true' returning key`;
+  return claimed.length > 0;
+}
+async function recoveredOutage(tx: Tx, key: string | null) {
+  if (key) await tx`update infra_radar_state set value = '{"open":false}'::jsonb, updated_at = now() where key = ${key} and value->>'open' = 'true'`;
+}
+
 /** Solo avisan los transportes que Turnia usa: conserva el resto en el panel para diagnóstico. */
 function alertSessionsForService(service: string): Set<string> {
   const config = easypanelConfig();
@@ -248,7 +273,9 @@ export async function recordRadar(snapshot: RadarSnapshot): Promise<Alert[]> {
       const alertSessions = alertSessionsForService(inst.service);
       if (prev && prev.reachable && !inst.reachable) {
         await event(tx, "unreachable", inst.service, { error: inst.error });
-        if (alertSessions.size) alerts.push("🔴 " + inst.service + " no responde (" + (inst.error ?? "sin detalle") + ").");
+        let newOutage = false;
+        for (const session of alertSessions) if (await firstOutage(tx, serviceOutageKey(inst.service, session))) newOutage = true;
+        if (newOutage) alerts.push("🔴 " + inst.service + " no responde (" + (inst.error ?? "sin detalle") + ").");
       } else if (prev && !prev.reachable && inst.reachable) {
         await event(tx, "reachable", inst.service, {});
       }
@@ -257,11 +284,12 @@ export async function recordRadar(snapshot: RadarSnapshot): Promise<Alert[]> {
       }
       if (inst.reachable) {
         for (const s of inst.sessions) {
+          if (s.status === "WORKING") await recoveredOutage(tx, serviceOutageKey(inst.service, s.name));
           const before = prev?.sessions?.[s.name] ?? null;
           if (before === s.status) continue;
           await event(tx, "session", inst.service + "/" + s.name, { from: before, to: s.status, phone: s.phone });
           // La primera vez que se ve una sesión no se avisa: es el punto de partida del radar.
-          if (alertSessions.has(s.name) && (before === "WORKING" || before === "STARTING") && s.status !== "WORKING" && s.status !== "STARTING") {
+          if (alertSessions.has(s.name) && (before === "WORKING" || before === "STARTING") && s.status !== "WORKING" && s.status !== "STARTING" && await firstOutage(tx, serviceOutageKey(inst.service, s.name))) {
             const line = s.phone ? " (…" + s.phone + ")" : "";
             alerts.push("🔴 WhatsApp" + line + " pasó de " + before + " a " + s.status + " en " + inst.service + ". La conexión no está operativa. Revisar su estado antes de intervenir o reenviar avisos.");
           }
@@ -332,6 +360,7 @@ export async function recordSessionStatus(input: { line: string; session: string
     await tx`select pg_advisory_xact_lock(hashtextextended(${"infra-radar-hook:" + subject}::text, 0))`;
     const prev = await state<{ status: string }>(tx, "hook:" + subject);
     await setState(tx, "hook:" + subject, { status: input.status, at: input.at });
+    if (input.status === "WORKING") await recoveredOutage(tx, hookOutageKey(input.line, input.session));
     if (prev?.status === input.status) return null;
     await event(tx, "webhook_status", subject, { from: prev?.status ?? null, to: input.status, phone: lastDigits(input.phone), at: input.at });
     // STARTING es de paso; las recuperaciones se conservan en el panel sin mandar avisos.
@@ -342,6 +371,7 @@ export async function recordSessionStatus(input: { line: string; session: string
       ? Boolean(process.env.WAHA_URL) && input.session === (process.env.WAHA_SESSION || "default")
       : [...wahaConnections(), ...[demoWahaConnection()].filter((c) => c !== null)].some((c) => c.enabled && c.id === input.line && c.session === input.session);
     if (!enabled || (prev.status !== "WORKING" && prev.status !== "STARTING")) return null;
+    if (!(await firstOutage(tx, hookOutageKey(input.line, input.session)))) return null;
     return "🔴 WhatsApp" + line + " pasó a " + input.status + " (" + input.line + "). Ver radar en los logs.";
   });
   if (alert) await notifyAxel("⚠️ Turnia · WhatsApp\n" + alert);
