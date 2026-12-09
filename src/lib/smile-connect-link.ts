@@ -37,6 +37,7 @@ import {
   type SmileRequest,
 } from "./smile-connect-api";
 import { addDaysKey, localDateKey, weekdayOfKey, zonedParts, zonedTimeToUtc } from "./time";
+import { smileSeenOf, type FichaField, type SmileSeen } from "./smile-connect-patient-patch";
 import { notifyN8n } from "./n8n";
 import { env } from "./env";
 import { createHash } from "node:crypto";
@@ -109,6 +110,12 @@ export type SmileApiConnection = {
   /** La API permite pedir solo lo que cambió (`updated_since`) y hasta cuándo se trajo. */
   api_supports_delta: boolean;
   api_delta_at: string | null;
+  /** Desde diciembre de 2026 (cada una se prende en el panel): marcar en Smile Connect los turnos que el
+   * paciente le confirma a Sofi, pasar allá los datos del paciente que cambian en Turnia y escribir los
+   * turnos con dos profesionales. */
+  api_confirmations: boolean;
+  api_patient_updates: boolean;
+  api_two_professionals: boolean;
 };
 
 export class SmileBudgetError extends Error {}
@@ -123,7 +130,7 @@ export async function getSmileApiConnection(clinicId: string, tx?: TransactionSq
            api_reads, api_supports_notes, api_services, api_writes_paused, api_retry_at, api_deferred,
            api_hours_at, api_hours_note, api_events_ok, api_events_checked_at, api_events_status, api_mirror_at, api_mirror_summary,
            api_patients_full_at, api_patients_last_id::int as api_patients_last_id, api_key_saved_at,
-           api_supports_delta, api_delta_at
+           api_supports_delta, api_delta_at, api_confirmations, api_patient_updates, api_two_professionals
     from smile_connect_connections where clinic_id = ${clinicId}`;
   return row ?? null;
 }
@@ -313,6 +320,27 @@ export async function setSmileMode(clinicId: string, mode: SmileMode): Promise<v
   });
 }
 
+export type SmileExtras = { confirmations: boolean; patientUpdates: boolean; twoProfessionals: boolean };
+
+/**
+ * Lo que sumó la API de Smile Connect en diciembre de 2026, cada cosa por separado (apagadas por
+ * defecto, hasta probarlas con el consultorio). Siguen el modo: en «Escritura de prueba» solo se anotan.
+ */
+export async function setSmileExtras(clinicId: string, extras: SmileExtras): Promise<void> {
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`smile-connect:${clinicId}`}, 0))`;
+    const conn = await getSmileApiConnection(clinicId, tx);
+    if (!conn?.api_key_encrypted) throw new Error("Primero cargá la clave de la API de Smile Connect.");
+    await tx`
+      update smile_connect_connections set api_confirmations = ${extras.confirmations}, api_patient_updates = ${extras.patientUpdates},
+        api_two_professionals = ${extras.twoProfessionals}, updated_at = now()
+      where clinic_id = ${clinicId}`;
+    // Lo que quedó marcado con la opción prendida y ya no se va a mandar, se descarta.
+    if (!extras.confirmations) await tx`update appointments set smile_confirm = null where clinic_id = ${clinicId} and smile_confirm = 'pendiente'`;
+    if (!extras.patientUpdates) await tx`update patients set smile_push_fields = '{}' where clinic_id = ${clinicId} and smile_push_fields <> '{}'`;
+  });
+}
+
 export const isLiveSmileMode = (mode: SmileMode) => mode === "crear" || mode === "completa";
 
 /**
@@ -333,6 +361,8 @@ export async function removeSmileApiKey(clinicId: string): Promise<void> {
         api_error = null, api_error_at = null, api_retry_at = null, api_writes_paused = null, updated_at = now()
       where clinic_id = ${clinicId}`;
     await tx`update appointments set smile_sync = null, smile_error = null where clinic_id = ${clinicId} and smile_sync in ('pendiente', 'error')`;
+    await tx`update appointments set smile_confirm = null where clinic_id = ${clinicId} and smile_confirm = 'pendiente'`;
+    await tx`update patients set smile_push_fields = '{}' where clinic_id = ${clinicId} and smile_push_fields <> '{}'`;
   });
 }
 
@@ -854,21 +884,7 @@ export async function syncSmileHours(clinicId: string): Promise<{ cambiados: str
   return { cambiados, revisar };
 }
 
-/** Los datos de la ficha que se agregaron en noviembre de 2026: se comparan solo si Smile Connect los manda. */
-const FICHA_FIELDS = ["birth_day", "sex", "address", "medical_insurance_name", "medical_insurance_plan", "medical_insurance_number"] as const;
-type FichaField = (typeof FICHA_FIELDS)[number];
-type SmileSeen = { name: string; surname: string; id_number: string | null; email: string | null; phone: string | null } & Partial<Record<FichaField, string | null>>;
-const seenOf = (p: ScPatient): SmileSeen => {
-  const seen: SmileSeen = {
-    name: p.name?.trim() ?? "",
-    surname: p.surname?.trim() ?? "",
-    id_number: p.id_number?.trim() || null,
-    email: p.email?.trim().toLowerCase() || null,
-    phone: [p.phone_country_code, p.phone_number].map((x) => x?.trim() ?? "").join(" ").trim() || null,
-  };
-  for (const f of FICHA_FIELDS) if (f in p) seen[f] = (p[f] as string | null | undefined)?.trim() || null;
-  return seen;
-};
+const seenOf = smileSeenOf;
 /** ¿Cambió en Smile Connect? Un dato que antes no se miraba no cuenta como cambio: solo se anota. */
 const changed = (before: SmileSeen, now: SmileSeen, f: FichaField) => f in before && f in now && before[f] !== now[f];
 

@@ -2773,3 +2773,77 @@ begin
     insert into data_migrations (name) values ('2026-12-05-laboratorio-mejoras-programadas');
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Smile Connect (09/12/2026): lo que sumó la API a pedido de Turnia. Cada cosa se prende por separado en
+-- Configuración → Calendario (apagadas por defecto) y sigue el modo: en «Escritura de prueba» solo se anota.
+--  1. Marcar en el turno que el paciente le confirmó a Sofi (PATCH /appointments/{id}/confirmation).
+--  2. Pasar a Smile Connect los datos del paciente que cambian en Turnia (PATCH /patients/{id}).
+--  3. Turnos con dos profesionales al crear y mover (professional_ids).
+-- Ver SMILE_CONNECT_API.md → «Lo que sumó Smile Connect en diciembre de 2026».
+-- ---------------------------------------------------------------------------
+alter table smile_connect_connections add column if not exists api_confirmations boolean not null default false;
+alter table smile_connect_connections add column if not exists api_patient_updates boolean not null default false;
+alter table smile_connect_connections add column if not exists api_two_professionals boolean not null default false;
+alter table smile_connect_changes add column if not exists patient_id uuid references patients(id) on delete set null;
+alter table smile_connect_changes drop constraint if exists smile_connect_changes_action_check;
+alter table smile_connect_changes add constraint smile_connect_changes_action_check
+  check (action in ('crear_paciente', 'crear', 'mover', 'cancelar', 'notas', 'confirmar', 'editar_paciente'));
+
+-- La confirmación del paciente, por turno: pendiente de mandar, hecha, de prueba o para revisar.
+alter table appointments add column if not exists smile_confirm text;
+alter table appointments drop constraint if exists appointments_smile_confirm_check;
+alter table appointments add constraint appointments_smile_confirm_check
+  check (smile_confirm is null or smile_confirm in ('pendiente', 'hecho', 'sombra', 'revisar'));
+alter table appointments add column if not exists smile_confirm_attempts integer not null default 0;
+alter table appointments add column if not exists smile_confirm_retry_at timestamptz;
+alter table appointments add column if not exists smile_confirm_error text;
+create index if not exists appointments_smile_confirm_idx on appointments (clinic_id) where smile_confirm = 'pendiente';
+
+-- Los datos de la ficha que cambiaron en Turnia y faltan pasar a Smile Connect.
+alter table patients add column if not exists smile_push_fields text[] not null default '{}';
+alter table patients add column if not exists smile_push_attempts integer not null default 0;
+alter table patients add column if not exists smile_push_retry_at timestamptz;
+alter table patients add column if not exists smile_push_error text;
+create index if not exists patients_smile_push_idx on patients (clinic_id) where smile_push_fields <> '{}';
+
+-- Marca qué cambió en Turnia (Sofi, el panel, la ficha de salud) de un paciente vinculado con Smile Connect,
+-- si la clínica tiene prendida la opción. Lo que trae la sincronización no (turnia.smile_quiet): sin ida y vuelta.
+create or replace function turnia_smile_patient_mark() returns trigger language plpgsql as $$
+declare
+  fields text[] := '{}';
+begin
+  if coalesce(current_setting('turnia.smile_quiet', true), '') = 'on' then
+    return new;
+  end if;
+  if new.full_name is distinct from old.full_name then fields := fields || 'full_name'::text; end if;
+  if new.dni is distinct from old.dni then fields := fields || 'dni'::text; end if;
+  if new.email is distinct from old.email then fields := fields || 'email'::text; end if;
+  if new.phone is distinct from old.phone then fields := fields || 'phone'::text; end if;
+  if new.birth_date is distinct from old.birth_date then fields := fields || 'birth_date'::text; end if;
+  if new.sex is distinct from old.sex then fields := fields || 'sex'::text; end if;
+  if new.address is distinct from old.address then fields := fields || 'address'::text; end if;
+  if new.coverage is distinct from old.coverage then fields := fields || 'coverage'::text; end if;
+  if new.coverage_plan is distinct from old.coverage_plan then fields := fields || 'coverage_plan'::text; end if;
+  if new.member_number is distinct from old.member_number then fields := fields || 'member_number'::text; end if;
+  if cardinality(fields) = 0 then
+    return new;
+  end if;
+  if not exists (
+    select 1 from smile_connect_connections c
+    where c.clinic_id = new.clinic_id and c.api_key_encrypted is not null and c.api_patient_updates
+      and c.api_mode in ('sombra', 'crear', 'completa')
+  ) or not exists (
+    select 1 from patient_external_ids x where x.clinic_id = new.clinic_id and x.patient_id = new.id and x.external_id ~ '^sc:[0-9]+$'
+  ) then
+    return new;
+  end if;
+  new.smile_push_fields := array(select distinct f from unnest(new.smile_push_fields || fields) as f order by f);
+  new.smile_push_attempts := 0;
+  new.smile_push_retry_at := null;
+  new.smile_push_error := null;
+  return new;
+end $$;
+drop trigger if exists patients_smile_mark on patients;
+create trigger patients_smile_mark before update on patients
+  for each row execute function turnia_smile_patient_mark();

@@ -21,6 +21,7 @@ import { googleBusy } from "../calendar/sync";
 import { getSmileApiConnection, isLiveSmileMode, smileBusy, smileIsSource, writesEnabledOnServer } from "../smile-connect-link";
 import { professionalGender, type ProfessionalGender } from "../professional-gender";
 import { confirmNewSmileAppointment, processSmileBookingLater, processSmileNotesLater, settleSmileBooking } from "../smile-connect-push";
+import { queueSmileConfirmation } from "../smile-connect-extras";
 import { noticesToldInChat } from "../clinic-notices";
 import { appointmentAccessEnabled, appointmentAccessKey, expireAppointmentAccess } from "./appointment-access";
 import type { Appointment, AppointmentSource, AppointmentType, Clinic, Patient, SmileManagement, Task, TaskPriority, TaskType } from "../types";
@@ -153,6 +154,12 @@ async function usesSmileManagement(clinicId: string, tx?: TransactionSql) {
   if (!writesEnabledOnServer()) return false;
   const connection = await getSmileApiConnection(clinicId, tx);
   return Boolean(connection?.api_key_encrypted && connection.api_mode === "completa" && connection.api_deferred);
+}
+
+/** ¿Smile Connect recibe por la API los turnos con dos profesionales (opción del panel, diciembre de 2026)? */
+async function smileTwoProfessionals(clinicId: string, tx?: TransactionSql) {
+  const connection = await getSmileApiConnection(clinicId, tx);
+  return Boolean(connection?.api_two_professionals);
 }
 
 /** La ficha con la que se está hablando: la elegida en el panel o la de este número. */
@@ -1278,7 +1285,8 @@ export async function bookAppointment(ctx: ToolContext, input: BookInput, opts: 
       throw new SmileHandoff("Ese turno figura para revisión de recepción. Todavía no puedo confirmar la reserva.", `Comprobar en Smile Connect el turno de Turnia ${existing.id}.`);
     }
   }
-  if (liveSmile && (((deferSmile || !same) && input.segundo_tipo_turno_id) || opts.secondProfessionalId)) {
+  if (liveSmile && (((deferSmile || !same) && input.segundo_tipo_turno_id)
+    || (opts.secondProfessionalId && !(await smileTwoProfessionals(clinic.id))))) {
     throw new SmileHandoff("El equipo del consultorio coordina esta visita combinada. Todavía no quedó reservada.", "Coordinar la visita combinada solicitada.");
   }
   if (same && (!input.segundo_tipo_turno_id || sameNext)) {
@@ -1535,6 +1543,8 @@ export async function confirmAppointment(ctx: ToolContext, input: { turno_id: st
   const { patient, appt } = await getOwnAppointment(ctx, input.turno_id);
   if (new Date(appt.starts_at).getTime() < Date.now()) throw new ToolError(PAST_APPOINTMENT);
   await sql`update appointments set status = 'confirmado', confirmed_at = coalesce(confirmed_at, now()) where id = ${appt.id}`;
+  // Si el consultorio usa Smile Connect y lo pidió, recepción lo ve como «Confirmado» en su agenda.
+  await queueSmileConfirmation(clinic.id, appt.id).catch((e) => console.error("Smile Connect: no se pudo anotar la confirmación", e));
   await notifyN8n("turno.confirmado", { clinic_id: clinic.id, appointment: appt, patient });
   return {
     ok: true,
@@ -1584,7 +1594,7 @@ async function settledManagement(appt: Appointment, request: SmileManagement): P
 
 async function requestSmileManagement(appt: Appointment, request: SmileManagement, ctx?: ToolContext) {
   assertNotOver(appt);
-  if (!/^sc:\d+$/.test(appt.external_id ?? "") || appt.second_professional_id) {
+  if (!/^sc:\d+$/.test(appt.external_id ?? "") || (appt.second_professional_id && !(await smileTwoProfessionals(appt.clinic_id)))) {
     throw new SmileHandoff("Recepción tiene que verificar ese turno antes de aplicar el cambio.", `Revisar el turno ${appt.id} para ${request.operation}.`);
   }
   await sql.begin(async (tx) => {
@@ -1784,7 +1794,7 @@ async function rescheduleLoaded(
   const preserve = clinic.keep_duration_on_reschedule;
   const customDuration = keptDuration(appt, preserve);
   const moving = follower ? [appt.id, follower.id] : appt.id;
-  if (management && (follower || appt.second_professional_id)) {
+  if (management && (follower || (appt.second_professional_id && !(await smileTwoProfessionals(clinic.id))))) {
     throw new SmileHandoff("Recepción coordina el cambio de esta visita combinada.", `Reprogramar la visita del turno ${appt.id}.`);
   }
   const { type, pro, second, endsAt } = await assertBookable(clinic, professionalId, appt.appointment_type_id, startsAt, {

@@ -6,15 +6,38 @@
 - **Altas:** Sofi crea en Smile Connect cada turno que da y se lo confirma al paciente recién después de verificarlo allá. Ofrece solo horarios verificados en ese momento.
 - **Cambios y cancelaciones:** también los hace Sofi. Mueve el mismo turno de Smile Connect (nunca cancela y crea otro), lo verifica allá y recién después le confirma al paciente por WhatsApp.
 - **Inicios y duración (19/11):** Sofi consulta la disponibilidad con la duración completa y ofrece solo los inicios exactos que devuelve Smile Connect. Las celdas de 5 minutos sirven para representar cobertura, pero unirlas no autoriza cualquier inicio de un turno más largo. Antes de escribir se vuelve a comprobar duración y consultorio. Si el proveedor rechaza un destino ocupado, se comprueba que el original siga intacto antes de ofrecer buscar otra opción.
-- **Visitas combinadas** (dos prácticas seguidas) **y turnos con dos profesionales:** al darlos, moverlos o cancelarlos, siguen yendo a recepción, con una tarea.
+- **Visitas combinadas** (dos prácticas seguidas): al darlas, moverlas o cancelarlas, siguen yendo a recepción, con una tarea. **Los turnos con dos profesionales** también, salvo que la clínica prenda esa opción (diciembre de 2026, ver «Lo que sumó Smile Connect en diciembre de 2026»).
 - **Motivo del turno:** la captura se habilita por clínica en Configuración → Turnos y urgencias → Motivo de la consulta. Sofi pregunta solo si falta, guarda palabras y categorías en el turno y en la espera sin turno, y lo manda en notas cuando la API las acepta. La capacidad de notas se revisa cada 6 horas. La lista unificada `/panel/lista-espera` muestra estado con/sin turno, motivo y prioridad de seguimiento; destaca primeras consultas de implantes, prótesis y blanqueamiento sin enviar mensajes ni anotarlas automáticamente en espera.
 - **Recuperar notas omitidas (27/11):** si la recuperación del alta básica omite `notes`, `smile_booking_notes_pending` conserva el texto que se intentó enviar. Se despacha primero la confirmación al paciente y luego se completa la nota en una cola independiente, también retomada por el cron. Nunca vuelve a crear, cancelar ni confirmar otra vez la reserva por un fallo de notas. Verifica paciente, profesional, consultorio y horario antes de editar y relee el resultado; agrega líneas faltantes sin borrar texto de recepción. Un motivo ya corregido por recepción o una nota sin espacio queda para revisar. Hasta cinco intentos, con espera propia, sin aviso técnico ni mensaje al paciente. El motivo sigue visible en Agenda y Lista de espera. No existe PATCH de solo notas ni control condicional en el OpenAPI actual: la actualización requiere reenviar horarios; no hay garantía absoluta contra cambios manuales en el instante de escritura.
-- **Ficha completa del paciente nuevo (26/11, aviso de Smile Connect):** cuando Sofi da un turno a alguien que no está en Smile Connect, la ficha se crea con nombre, DNI, mail, celular, fecha de nacimiento, sexo, domicilio y obra social con plan y afiliado (la del turno o, si no, la de la ficha de Turnia). Lo que no es válido se deja afuera. Si Smile Connect rechaza la ficha completa, el paciente se crea con lo básico, el turno sale igual y queda anotado qué rechazó (`smile_connect_changes.result.ficha_rechazada`). La API no deja editar una ficha que ya existe: lo que el paciente da después sigue yendo en la nota del turno.
+- **Ficha completa del paciente nuevo (26/11, aviso de Smile Connect):** cuando Sofi da un turno a alguien que no está en Smile Connect, la ficha se crea con nombre, DNI, mail, celular, fecha de nacimiento, sexo, domicilio y obra social con plan y afiliado (la del turno o, si no, la de la ficha de Turnia). Lo que no es válido se deja afuera. Si Smile Connect rechaza la ficha completa, el paciente se crea con lo básico, el turno sale igual y queda anotado qué rechazó (`smile_connect_changes.result.ficha_rechazada`). Desde diciembre de 2026 la API deja editar una ficha que ya existe: con la opción «Actualizar datos del paciente» prendida, lo que el paciente da después también llega a su ficha (ver abajo). Con la opción apagada, sigue yendo solo en la nota del turno.
 - **Nota completa del turno (20/11, pedido de Axel):** cada turno que da Sofi lleva en las notas de Smile Connect la prestación, la obra social con plan y afiliado, el motivo y lo importante de la ficha de salud. Si el paciente completa la ficha después, se suma sola a la nota. Ver «Qué va en la nota del turno», abajo.
 
-**Bloqueos:** la clave de la sesión de QA no tiene el permiso `events:read`, pero puede no ser la misma que está cargada en Turnia. Turnia lo prueba sola en cada sincronización. Si en la tarjeta «Bloqueos» dice «Por la API», ya llegan y la tarea 10 no hace falta. Si dice «Falta el permiso events:read», hay que cargar una clave nueva. Mientras tanto, Sofi los respeta igual, porque verifica cada horario en vivo.
+**Bloqueos:** resuelto en diciembre de 2026. La clave nueva que se cargó en producción tiene `events:read` (se verificó contra la API real), así que los bloqueos llegan por la API. Turnia lo sigue probando sola en cada sincronización: si la tarjeta «Bloqueos» dijera «Falta el permiso events:read», habría que revisar la clave. Sofi los respeta igual, porque verifica cada horario en vivo.
 
 **Del 16/11:** se cargó la clave, se verificó la lectura y se desactivó el userscript de Tampermonkey. El resumen de Sofi a las 10 y «¿este turno lo diste vos?» por WhatsApp cubren la prestación y el motivo de los turnos de Sofi. El cliente se comparó con el OpenAPI vigente (`/api/v1/openapi`, v1.0.0).
+
+## Lo que sumó Smile Connect en diciembre de 2026
+
+Smile Connect sumó tres cosas a su API y Turnia ya las usa. **Las tres vienen apagadas.** Se prenden por clínica en Configuración → Agenda e integraciones → «Smile Connect por API» → «Más cosas que escribe en Smile Connect», después de hablarlo con el consultorio (el panel pide tildar «Lo hablé con el consultorio»). Escriben de verdad en los modos «Crear turnos» y «Crear, mover y cancelar», con `SMILE_CONNECT_WRITES=on`. En «Escritura de prueba» solo anotan lo que harían.
+
+1. **Marcar confirmado** (`PATCH /appointments/{id}/confirmation`, permiso `appointments:confirm`). Cuando el paciente le confirma a Sofi un turno que está en Smile Connect, Turnia lo marca confirmado allá y recepción lo ve en la agenda (Smile Connect lo muestra como «Notified»).
+   - Antes de escribir relee el turno. Si cambió de horario o de paciente, no lo marca y queda para revisar. Si está cancelado, no hace nada. Si ya figura avisado, confirmado o atendido, no lo toca.
+   - Manda el horario que espera encontrar: si recepción lo movió en ese instante, Smile Connect lo rechaza.
+   - Tope de 60 por hora. Si falla, reintenta hasta 5 veces (a los 1, 5, 15, 60 y 120 minutos).
+2. **Actualizar datos del paciente** (`PATCH /patients/{id}`, permiso `patients:update`). Cuando en Turnia cambian el mail, el celular, el domicilio, la obra social (con plan y afiliado), el DNI, la fecha de nacimiento o el sexo de un paciente que está en Smile Connect, se pasan a su ficha. Para no pisar a recepción:
+   - DNI, fecha de nacimiento y sexo solo se completan si allá están vacíos.
+   - Mail, celular, domicilio y obra social se reemplazan si allá están vacíos o siguen igual a lo último que Turnia vio. Si recepción los cambió, no se tocan y queda para revisar.
+   - El nombre solo se corrige si allá quedó «Paciente» o «Sin apellido».
+   - Después de escribir, relee la ficha y comprueba que quedó bien.
+   - Al vincular un paciente de Turnia con una ficha que ya existía en Smile Connect, se completa lo que le falta, con las mismas reglas.
+   - Tope de 30 por hora y los mismos 5 intentos.
+3. **Turnos con dos profesionales** (`professional_ids` al crear y al mover). Sofi da, mueve y cancela turnos con dos profesionales si los dos están vinculados. Antes de escribir comprueba que los dos estén libres en Smile Connect y después lo verifica allá. Con la opción apagada, esos turnos siguen yendo a recepción con una tarea.
+
+Las confirmaciones salen apenas el paciente confirma; los datos del paciente, en la escritura de cada 10 minutos. Todo queda en el registro de cambios (`smile_connect_changes`, acciones `confirmar` y `editar_paciente`) con lo que había antes, y en la tarjeta se ve como «Marcar confirmado» y «Actualizar datos del paciente». Estas dos escrituras tienen sus propios topes y no cuentan para el freno de 15 cambios de turnos por hora. Si Smile Connect pide esperar (429), se espera. Al apagar una opción o quitar la clave, lo pendiente se descarta.
+
+Sigue faltando de parte de Smile Connect: `updated_since` o webhooks (ver «Pedido a Smile Connect»).
+
+Código: `src/lib/smile-connect-extras.ts` (confirmaciones y pacientes), `src/lib/smile-connect-patient-patch.ts` (qué datos se mandan) y `src/lib/smile-connect-push.ts` (dos profesionales).
 
 ## Qué ofrece la API de Smile Connect
 
@@ -32,7 +55,7 @@ La documentación OpenAPI es pública: `GET https://app.smileconnect.pro/api/v1/
 
 **Se puede escribir:**
 - crear un paciente, con la ficha completa desde el 26/11 (`POST /patients`, permiso `patients:create`; no acepta campos fuera del OpenAPI);
-- crear un turno (un profesional y un consultorio);
+- crear un turno (un consultorio y uno o, desde diciembre de 2026, dos profesionales);
 - mover un turno (fecha, hora, profesional o consultorio; nunca el paciente);
 - cancelar un turno (baja lógica).
 
@@ -43,9 +66,14 @@ Según la documentación, no cobra nada ni manda mensajes.
 - los **bloqueos de agenda** (`/events`: vacaciones, fuera de servicio y otros), con el permiso `events:read`;
 - las **prestaciones** (`/services`), con el permiso `services:read`.
 
+**Desde diciembre de 2026 también:**
+- **editar un paciente** (`PATCH /patients/{id}`, permiso `patients:update`);
+- **marcar que el paciente confirmó** el turno (`PATCH /appointments/{id}/confirmation`, permiso `appointments:confirm`), mandando el horario que se espera encontrar;
+- **dos profesionales** en un turno (`professional_ids`, al crear y al mover).
+
 **No se puede:**
-- editar o borrar pacientes;
-- marcar la asistencia;
+- borrar pacientes;
+- marcar otra asistencia que no sea la confirmación (llegó, atendido, no vino);
 - leer la historia clínica, los pagos o los mensajes.
 
 **Límites:**
@@ -204,7 +232,9 @@ Los horarios copiados, los profesionales para revisar, las copias diarias, la an
 | Avisos que llegan aunque la demo pública esté pausada | Sí: los avisos internos a Axel ya no dependen del selector de la demo; si el WhatsApp falla, van a n8n (`axel.aviso`) |
 | Renovar las claves cada tanto | Sí: la clave es sin vencimiento para que no se corte sola, y a los 6 meses Axel recibe el recordatorio de renovarla |
 
-### Pedido a Smile Connect para el 10/10 (actualizado el 26/11)
+### Pedido a Smile Connect para el 10/10 (actualizado el 9/12)
+
+**Estado al 9/12/2026:** Smile Connect sumó editar pacientes, marcar la confirmación y turnos con dos profesionales (puntos 1, 3 y 4; ver «Lo que sumó Smile Connect en diciembre de 2026»), y la clave nueva tiene `events:read` (punto 5). **Solo falta el punto 2: `updated_since` o webhooks.** Turnia ya está lista y lo usa en cuanto aparezca.
 
 **Recuperación de pedidos ante errores transitorios (26/11).** Un 500, timeout o caída temporal se guarda con método, ruta y referencia del proveedor, sin consultas ni credenciales. Cada pedido tiene su propia espera en `appointments.smile_retry_at`: 3, 15, 60, 120, 300 y luego 600 segundos, hasta ocho intentos. El primer reintento corto se hace en la petición; los siguientes los recoge la automatización de calendario de cada diez minutos. No se bloquean otros pedidos por el 500 de uno. Los 429 conservan la espera y el cupo del proveedor. En el tercer fallo se avisa al consultorio; al agotarse los intentos queda una tarea de revisión y el paciente recibe un aviso sin prometer confirmación.
 
@@ -212,7 +242,7 @@ Si `POST /appointments` devuelve `500 internal_error` al incluir notas o prestac
 
 En «Para revisar en Smile Connect», el administrador puede **Reintentar este pedido**: reabre solo una reserva futura y pendiente, de la clínica seleccionada, con las mismas claves idempotentes. Antes de crear se concilia el paciente, profesional, inicio y fin exactos con Smile Connect; una confirmación exige leer el turno y verificar que no se superpone. Si se recupera, se resuelve la tarea y vence el aviso pendiente antiguo para no mandar después «sigue pendiente». Las transacciones abortadas por deadlock o serialización se revierten y se reintentan completas; nunca se continúa en una transacción abortada.
 
-Lo que falta depende de Smile Connect. El OpenAPI del 26/11 confirma que hoy no existe ninguna de estas cinco cosas. Texto para mandarles (lo puede mandar Axel o Mininni):
+El texto que se les mandó el 26/11 (lo mandó Mininni):
 
 > Hola, equipo de Smile Connect. ¡Gracias por sumar los campos nuevos al alta de pacientes! Ya los estamos usando: cada paciente nuevo que agenda Sofi entra con nacimiento, obra social, plan y afiliado. Para que la integración quede completa les pedimos, por orden de importancia:
 >
@@ -233,9 +263,10 @@ Lo que falta depende de Smile Connect. El OpenAPI del 26/11 confirma que hoy no 
 
 **Falta para Guerra–Mininni:**
 - el control en producción por computer use (tarea 10 de `TAREAS_COMPUTER_USE.md`);
-- el pedido a Smile Connect de arriba (editar pacientes, `updated_since`, confirmación, dos profesionales y `events:read`).
+- de Smile Connect, solo `updated_since` o webhooks;
+- prender las tres opciones nuevas cuando lo hable con el consultorio (Configuración → Agenda e integraciones → «Smile Connect por API»).
 
-La clave la dio Mininni con todos los permisos que ofrece Smile Connect. El control del 19/11 confirmó un rechazo **403 al leer `/events`** con esa misma clave. El usuario pidió conservarla: hay que revisar la habilitación de esa operación con Smile Connect antes de decidir una renovación. Desde el PR #238, el panel distingue 403 de 404 y «Sincronizar ahora» vuelve a probar sin cambiar la clave; un 404 de la ruta no se diagnostica como falta de permisos.
+La clave la dio Mininni con todos los permisos que ofrece Smile Connect. El control del 19/11 confirmó un rechazo **403 al leer `/events`** con esa misma clave. **Resuelto en diciembre de 2026:** la clave nueva lee `/events` sin problema. El usuario pidió conservarla: hay que revisar la habilitación de esa operación con Smile Connect antes de decidir una renovación. Desde el PR #238, el panel distingue 403 de 404 y «Sincronizar ahora» vuelve a probar sin cambiar la clave; un 404 de la ruta no se diagnostica como falta de permisos.
 
 Pruebas: `src/test/smile-connect-api.integration.test.ts`, bloque «Smile Connect como fuente de la verdad». Cada regla tiene una verificación de mutación: sin ella, su prueba falla.
 
@@ -299,7 +330,7 @@ Guerra–Mininni recibió sus valores con una migración de una sola vez y no ca
 
 ## Para sumar otra clínica con Smile Connect
 
-1. **Clave:** que el consultorio cree en Smile Connect una clave **sin vencimiento**, con los permisos de lectura (incluidos `events:read` y `services:read`) y de escritura de abajo.
+1. **Clave:** que el consultorio cree en Smile Connect una clave **sin vencimiento**, con los permisos de lectura (incluidos `events:read` y `services:read`) y de escritura de abajo (incluidos `patients:update` y `appointments:confirm`).
 2. **Cargarla:** Turnia la carga en Configuración → Agenda e integraciones → «Smile Connect por API».
 3. **Revisar lo que muestra:**
    - el nombre de la clínica;
@@ -317,7 +348,8 @@ Los pasos 3 a 8 están, listos para una IA con computer use, en la **tarea 7** d
 
 2. ~~Que el consultorio cree en Smile Connect una clave **sin vencimiento**~~ (hecho el 16/11):
    - **para leer:** `clinic:read`, `professionals:read`, `boxes:read`, `availability:read`, `appointments:read`, `patients:read`, `events:read` y `services:read` (los dos últimos, desde noviembre de 2026; la clave del 16/11 no los tiene);
-   - **para escribir:** además, `patients:create`, `appointments:create`, `appointments:reschedule` y `appointments:cancel`.
+   - **para escribir:** además, `patients:create`, `appointments:create`, `appointments:reschedule` y `appointments:cancel`;
+   - **para las opciones de diciembre de 2026:** `patients:update` (actualizar datos del paciente) y `appointments:confirm` (marcar confirmado). La clave de diciembre ya los tiene.
 3. Panel → Calendario → «Smile Connect por API» → pegar la clave. Revisar el nombre de la clínica y los profesionales vinculados.
 4. Cargar los celulares de los avisos y mandar un aviso de prueba.
 5. **«Solo lectura» unos días:**
@@ -330,6 +362,7 @@ Los pasos 3 a 8 están, listos para una IA con computer use, en la **tarea 7** d
    - probar con un paciente ficticio en un horario que elijan ellos;
    - avisar a recepción que deje de copiar a mano los turnos de Sofi.
 8. Después de unos días sin problemas, «Crear, mover y cancelar».
+9. **Opciones de diciembre de 2026**, de a una y con el consultorio al tanto: «Marcar confirmado», «Actualizar datos del paciente» y «Turnos con dos profesionales» (en «Más cosas que escribe en Smile Connect»).
 
 **Para apagar al instante:** modo «Apagada» (o quitar la clave). Lo pendiente de escribir se descarta.
 
@@ -337,6 +370,8 @@ Los pasos 3 a 8 están, listos para una IA con computer use, en la **tarea 7** d
 
 - `src/test/smile-connect-qa.integration.test.ts`: el QA del 18/11 (otra clínica, familias, DNI repetido, cupo, clave rechazada, profesionales, zona horaria).
 - `src/test/smile-connect-api.integration.test.ts`: contra un Smile Connect simulado en memoria. Cubre la clave, la lectura, la disponibilidad, los modos, crear, mover, cancelar, las verificaciones, el freno, la idempotencia, las notas y la copia diaria.
+- `src/test/smile-connect-extras.integration.test.ts`: las tres opciones de diciembre de 2026 (marcar confirmado, actualizar datos del paciente y turnos con dos profesionales), contra un Smile Connect simulado.
+- `src/lib/smile-connect-patient-patch.test.ts`: qué datos del paciente se mandan y cuáles no, para no pisar a recepción.
 - `src/test/clinic-notices.integration.test.ts`: los avisos, con WhatsApp simulado.
 - `src/lib/smile-connect-api.test.ts`: las conversiones.
 
