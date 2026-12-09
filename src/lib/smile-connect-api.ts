@@ -12,6 +12,8 @@ const apiBase = () => (process.env.SMILE_CONNECT_API_URL || SMILE_API_BASE).repl
 /** Lo que pide Turnia a la clave. Las de escritura solo hacen falta para escribir. */
 export const READ_SCOPES = ["clinic:read", "professionals:read", "boxes:read", "availability:read", "appointments:read", "patients:read", "events:read", "services:read"] as const;
 export const WRITE_SCOPES = ["patients:create", "appointments:create", "appointments:reschedule", "appointments:cancel"] as const;
+/** Desde diciembre de 2026: editar pacientes y marcar la confirmación del paciente en el turno. */
+export const EXTRA_WRITE_SCOPES = ["patients:update", "appointments:confirm"] as const;
 
 export class SmileApiError extends Error {
   constructor(
@@ -224,7 +226,19 @@ export type ScNewPatient = {
 };
 /** Lo mínimo del alta (nombre, DNI, mail, celular y profesional): lo que se acepta siempre. */
 export const SC_BASIC_PATIENT_FIELDS = ["name", "surname", "id_number", "email", "phone_country_code", "phone_number", "professional_ids"] as const;
-export type ScAppointmentTimes = { professional_id: number; box_id: number; start_date: string; end_date: string; notes?: string; service_id?: number };
+/**
+ * Crear o mover un turno. Con un profesional va `professional_id` (como siempre); con dos, desde diciembre
+ * de 2026, `professional_ids` con los dos (el primero es el que atiende y el consultorio es el suyo).
+ */
+export type ScAppointmentTimes = ({ professional_id: number; professional_ids?: never } | { professional_ids: number[]; professional_id?: never }) & {
+  box_id: number; start_date: string; end_date: string; notes?: string; service_id?: number;
+};
+/** Los profesionales de un turno para crearlo o moverlo: uno como siempre, dos con `professional_ids`. */
+export const scProfessionalFields = (ids: number[]): { professional_id: number } | { professional_ids: number[] } =>
+  ids.length > 1 ? { professional_ids: ids.slice(0, 2) } : { professional_id: ids[0] };
+/** ¿Los mismos profesionales, sin importar el orden? */
+export const sameProfessionals = (a: number[], b: number[]) =>
+  a.length === b.length && [...a].sort((x, y) => x - y).every((id, i) => id === [...b].sort((x, y) => x - y)[i]);
 
 export async function scCreatePatient(c: SmileClient, body: ScNewPatient, idempotencyKey: string) {
   return (await c.request<{ data: { patient_id: number }; replayed?: boolean }>("/patients", { method: "POST", body, idempotencyKey })).data;
@@ -234,6 +248,20 @@ export async function scCreateAppointment(c: SmileClient, body: ScAppointmentTim
 }
 export async function scRescheduleAppointment(c: SmileClient, id: number, body: ScAppointmentTimes) {
   return (await c.request<{ data: { appointment_id: number } }>(`/appointments/${id}`, { method: "PATCH", body })).data;
+}
+/**
+ * Marca que el paciente confirmó que va (attendance «Confirmed»; Smile Connect lo muestra como
+ * «Confirmado» y al leerlo devuelve «Notified»). Solo si el turno sigue en ese horario: si no, 409.
+ */
+export async function scConfirmAppointment(c: SmileClient, id: number, expected: { start_date: string; end_date: string }) {
+  return (await c.request<{ data: { appointment_id: number } }>(`/appointments/${id}/confirmation`, {
+    method: "PATCH",
+    body: { attendance: "Confirmed", expected_start_date: expected.start_date, expected_end_date: expected.end_date },
+  })).data;
+}
+/** Cambia datos de un paciente: lo que no va se conserva; null borra (solo se usa para el plan y el afiliado viejos). */
+export async function scUpdatePatient(c: SmileClient, id: number, body: Record<string, unknown>) {
+  return (await c.request<{ data: { patient_id: number } }>(`/patients/${id}`, { method: "PATCH", body })).data;
 }
 export async function scCancelAppointment(c: SmileClient, id: number) {
   return (await c.request<{ data: { appointment_id: number } }>(`/appointments/${id}/cancel`, { method: "POST" })).data;

@@ -5,10 +5,13 @@ import { recentSmileChanges, smileReviewList } from "@/lib/smile-connect-push";
 import { formatDateTime } from "@/lib/time";
 import type { Clinic } from "@/lib/types";
 import { Badge, Card, Field, Notice, inputClass, smallButtonClass } from "@/components/ui";
-import { dismissSmileReviewAction, linkSmileProfessionalAction, removeSmileApiKeyAction, resumeSmileWritesAction, retrySmileBookingAction, saveSmileApiKeyAction, setSmileModeAction, syncSmileNowAction } from "../../smile-api-actions";
+import { dismissSmileReviewAction, linkSmileProfessionalAction, removeSmileApiKeyAction, resumeSmileWritesAction, retrySmileBookingAction, saveSmileApiKeyAction, setSmileExtrasAction, setSmileModeAction, syncSmileNowAction } from "../../smile-api-actions";
 import { ActionForm } from "./action-form";
 
-const ACTION: Record<string, string> = { crear_paciente: "Crear paciente", crear: "Crear turno", mover: "Mover turno", cancelar: "Cancelar turno", notas: "Sumar ficha de salud" };
+const ACTION: Record<string, string> = {
+  crear_paciente: "Crear paciente", crear: "Crear turno", mover: "Mover turno", cancelar: "Cancelar turno", notas: "Sumar ficha de salud",
+  confirmar: "Marcar confirmado", editar_paciente: "Actualizar datos del paciente",
+};
 const STATUS: Record<string, { label: string; tone: "green" | "yellow" | "red" | "gray" | "blue" }> = {
   hecho: { label: "Hecho", tone: "green" },
   sombra: { label: "Prueba (no se escribió)", tone: "blue" },
@@ -132,7 +135,7 @@ export function SmileApiCard({ clinic, admin, data: { conn, pros, changes, revie
 
           {admin && <ActionForm action={saveSmileApiKeyAction} submit={hasKey ? "Cambiar la clave" : "Probar y guardar la clave"} resetOnSuccess secondary className="grid gap-3">
             <input type="hidden" name="clinic_id" value={clinic.id} />
-            <Field label="Clave de la API" hint="La crea el consultorio en Smile Connect («API pública»). Mejor sin vencimiento: por defecto vence a los 30 días. Permisos de lectura de clínica, profesionales, consultorios, disponibilidad, turnos, pacientes, bloqueos (events:read) y prestaciones (services:read); para escribir, además crear pacientes y crear, mover y cancelar turnos.">
+            <Field label="Clave de la API" hint="La crea el consultorio en Smile Connect («API pública»). Mejor sin vencimiento: por defecto vence a los 30 días. Permisos de lectura de clínica, profesionales, consultorios, disponibilidad, turnos, pacientes, bloqueos (events:read) y prestaciones (services:read); para escribir, además crear y editar pacientes (patients:update) y crear, mover, cancelar y confirmar turnos (appointments:confirm).">
               <input name="api_key" type="password" autoComplete="off" required placeholder="sc_live_…" className={inputClass} />
             </Field>
           </ActionForm>}
@@ -160,6 +163,33 @@ export function SmileApiCard({ clinic, admin, data: { conn, pros, changes, revie
             <label className="flex gap-2 text-xs text-brand-900/80">
               <input type="checkbox" name="confirm" className="mt-0.5" />
               Para crear, mover o cancelar en Smile Connect: lo revisé con el consultorio y probamos el modo de prueba.
+            </label>
+          </ActionForm>}
+
+          {admin && hasKey && <ActionForm action={setSmileExtrasAction} submit="Guardar" secondary className="grid gap-2">
+            <input type="hidden" name="clinic_id" value={clinic.id} />
+            <fieldset className="grid gap-2">
+              <legend className="mb-1 text-sm font-medium text-brand-950">Más cosas que escribe en Smile Connect</legend>
+              <p className="text-xs text-brand-900/60">
+                Smile Connect las sumó a su API en diciembre de 2026. Siguen el modo de arriba: en «Escritura de prueba» solo se anotan en el registro.
+                La clave necesita los permisos <code>appointments:confirm</code> y <code>patients:update</code>.
+              </p>
+              <label className="flex gap-2 text-sm">
+                <input type="checkbox" name="confirmations" defaultChecked={conn?.api_confirmations} className="mt-1" />
+                <span><span className="font-medium text-brand-950">Marcar confirmados.</span> <span className="text-brand-900/70">Cuando el paciente le confirma a {clinic.agent_name || "Sofi"} que va, el turno queda «Confirmado» en Smile Connect.</span></span>
+              </label>
+              <label className="flex gap-2 text-sm">
+                <input type="checkbox" name="patient_updates" defaultChecked={conn?.api_patient_updates} className="mt-1" />
+                <span><span className="font-medium text-brand-950">Actualizar los datos del paciente.</span> <span className="text-brand-900/70">Lo que el paciente le da a {clinic.agent_name || "Sofi"} (obra social, plan, afiliado, mail, nacimiento) pasa a su ficha de Smile Connect. Completa lo que falta y nunca pisa lo que corrigió recepción.</span></span>
+              </label>
+              <label className="flex gap-2 text-sm">
+                <input type="checkbox" name="two_professionals" defaultChecked={conn?.api_two_professionals} className="mt-1" />
+                <span><span className="font-medium text-brand-950">Turnos con dos profesionales.</span> <span className="text-brand-900/70">Se crean, mueven y cancelan por la API con los dos, en vez de pasarlos a recepción.</span></span>
+              </label>
+            </fieldset>
+            <label className="flex gap-2 text-xs text-brand-900/80">
+              <input type="checkbox" name="confirm" className="mt-0.5" />
+              Para prender alguna: lo hablé con el consultorio.
             </label>
           </ActionForm>}
 

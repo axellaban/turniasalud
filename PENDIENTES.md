@@ -1,5 +1,15 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Smile Connect: lo que sumó en diciembre (09/12/2026)
+
+Smile Connect avisó que terminó la integración. La clave nueva, cargada en producción por Axel, se verificó con todos los permisos (`events:read`, `patients:update` y `appointments:confirm`).
+- [x] **Marcar confirmado:** cuando el paciente le confirma a Sofi un turno, Turnia lo marca confirmado en Smile Connect, después de comprobar que el turno sigue igual.
+- [x] **Actualizar datos del paciente:** los cambios de mail, celular, domicilio, obra social, DNI, nacimiento y sexo pasan a la ficha de Smile Connect, sin pisar lo que haya cambiado recepción.
+- [x] **Turnos con dos profesionales:** Sofi los da, mueve y cancela si los dos están vinculados y libres.
+- [ ] **Prenderlas, de a una y después de hablarlo con el consultorio:** las tres vienen apagadas. Configuración → Agenda e integraciones → «Smile Connect por API» → «Más cosas que escribe en Smile Connect». Lo decide Axel; no prenderlas por iniciativa propia.
+- [ ] **De Smile Connect solo falta `updated_since` o webhooks.** Turnia lo usa sola en cuanto aparezca.
+- Detalle, reglas y pruebas: `SMILE_CONNECT_API.md` → «Lo que sumó Smile Connect en diciembre de 2026».
+
 ## Incidente del whatsapp de demos 5483 — 07/12/2026
 
 - Los avisos de `demo-estetica` corresponden al 5483. El 3765 de Guerra–Mininni seguía respondiendo (confirmado por Axel); no se modificó esa instancia ni la línea personal 0022.
@@ -376,7 +386,7 @@ Hecho: el plan está en su página privada `/pricing/consultorio`, a US$ 99 (ver
 - [x] **Herramientas de Sofi actualizadas** desde «Equipo por WhatsApp», para el agente general de WhatsApp y el propio de llamadas.
 - [x] **Pausa automática configurada y comprobada técnicamente:** `message,message.any` en la instancia exclusiva de Guerra–Mininni, sesión `WORKING` y opción prendida en Turnia. Se comprobó un evento propio de app simulado y firmado: crea la pausa, el entrante queda ignorado y «Reactivar» la retira. Los mensajes de la API no pausan. Se retiró la pausa del número ficticio; no se mandaron mensajes a pacientes.
 - [ ] **Prueba de recepción desde la app de WhatsApp del consultorio:** requiere una sesión del 3765. El usuario confirmó el 19/11 que por ahora solo tiene acceso al 5483. Desde ese chat se comprobaron respuestas reales de Sofi sobre los horarios; la prueba manual desde el consultorio queda pendiente hasta contar con su sesión.
-- [ ] **Bloqueos: rechazo real 403 de Smile Connect.** Después del [PR #238](https://github.com/axellaban/turniasalud/pull/238) se ejecutó una única sincronización manual a las 10:16 con la misma clave vigente: turnos y horarios correctos, pero `/events` devuelve 403. El usuario indicó que esa clave ya tenía todos los permisos y pidió conservarla. Revisar con Smile Connect la habilitación de `events:read` para esa clave; no generar otra ni revocarla por iniciativa propia. El arreglo distingue 403 de 404 y permite volver a probar desde «Sincronizar ahora» sin cambiar la clave. Sofi sigue verificando la disponibilidad en vivo.
+- [x] **Bloqueos: rechazo real 403 de Smile Connect** (resuelto en diciembre de 2026: la clave nueva lee `/events`). Después del [PR #238](https://github.com/axellaban/turniasalud/pull/238) se ejecutó una única sincronización manual a las 10:16 con la misma clave vigente: turnos y horarios correctos, pero `/events` devuelve 403. El usuario indicó que esa clave ya tenía todos los permisos y pidió conservarla. Revisar con Smile Connect la habilitación de `events:read` para esa clave; no generar otra ni revocarla por iniciativa propia. El arreglo distingue 403 de 404 y permite volver a probar desde «Sincronizar ahora» sin cambiar la clave. Sofi sigue verificando la disponibilidad en vivo.
 - [x] **Recepción de un aviso de integración confirmada por Axel el 19/11.** Indicó que recibió un mensaje de «Turnia · Smile Connect» en su WhatsApp personal. No se revisó el contenido ni se envió otro aviso para esta confirmación.
 
 ## Configuración: auditoría de otra IA (26/11/2026)
@@ -423,7 +433,7 @@ Smile Connect avisó que `POST /patients` ahora acepta más campos (ver su OpenA
 - [x] Cuando Sofi da un turno a alguien que no está en Smile Connect, la ficha se crea con nombre, DNI, mail, celular, nacimiento, sexo, domicilio y obra social con plan y afiliado. Si la rechaza, se crea con lo básico y el turno sale igual. Detalle en `SMILE_CONNECT_API.md`.
 - [ ] **Verificar el primer alta real → tarea 12 de `TAREAS_COMPUTER_USE.md`:** abrir en Smile Connect la ficha del próximo paciente nuevo que agende Sofi y confirmar que trae la obra social y el nacimiento. Si en «Detalle» aparece `ficha_rechazada`, revisar qué campo rechazó.
 - [x] **Traer a Turnia los datos nuevos de Smile Connect:** la copia completa los vacíos (nacimiento, sexo, domicilio, obra social, plan y afiliado) y, desde ahí, cada cambio que haga recepción allá pasa a Turnia. La primera vez no se pisa lo que Turnia ya sabe.
-- [ ] **Mandar el pedido a Smile Connect para el 10/10** (texto en `SMILE_CONNECT_API.md` → «Pedido a Smile Connect para el 10/10»): editar pacientes, `updated_since` o webhook, marcar la confirmación, turnos con dos profesionales y el 403 de `events:read`. Reemplaza el pedido de `updated_since` de abajo.
+- [x] **Mandar el pedido a Smile Connect para el 10/10** (texto en `SMILE_CONNECT_API.md` → «Pedido a Smile Connect para el 10/10»). Al 9/12 hicieron todo menos `updated_since` o webhook; Turnia ya usa lo nuevo (ver arriba, «Smile Connect: lo que sumó en diciembre»).
 - CUIT y «cómo llegó» no se mandan: Turnia no los pide.
 
 ## Sofi confirma en el mismo mensaje, prompt más corto y batería de pruebas (25/11/2026)
@@ -470,7 +480,7 @@ Salió de leer las charlas reales de Guerra–Mininni del 16 al 25/11.
   - los pacientes nuevos se leen todos los días y la lista completa, dos veces por semana, para no comerse el cupo de lecturas;
   - los problemas de la integración le llegan a Axel por WhatsApp.
 - [x] Avisos a Axel con la demo pausada (18/11): ya no dependen del selector de la demo pública (`demo.canal = pausado`). Si la línea general de WAHA no responde, van a n8n (`axel.aviso`).
-- [ ] **Pedirle a Smile Connect `updated_since`** (lo manda Mininni; texto en `SMILE_CONNECT_API.md` → «Pedido a Smile Connect»). Turnia ya está lista y lo usa sola en cuanto aparezca en el OpenAPI.
+- [ ] **Pedirle a Smile Connect `updated_since`** (lo manda Mininni; texto en `SMILE_CONNECT_API.md` → «Pedido a Smile Connect»). Ya se pidió; al 9/12 es lo único que falta de su lado. Turnia ya está lista y lo usa sola en cuanto aparezca en el OpenAPI.
 - Ideas evaluadas el 18/11, sin pedir:
   - ventana cercana de 4 a 8 días («la semana que viene», casi al mismo costo);
   - copia hasta 180 días (controles semestrales);

@@ -13,6 +13,7 @@ import {
   recordSmileError,
   removeSmileApiKey,
   saveSmileApiKey,
+  setSmileExtras,
   setSmileMode,
   SMILE_MODE_LABEL,
   SMILE_MODES,
@@ -79,6 +80,32 @@ export async function setSmileModeAction(_previous: FormState, form: FormData): 
     return { ok: true, message: `Modo: ${SMILE_MODE_LABEL[mode].label}.${WRITE_MODES.includes(mode) ? " Vale para los turnos que se den, muevan o cancelen desde ahora." : ""}` };
   } catch (e) {
     return failed(e, "No se pudo cambiar el modo.");
+  }
+}
+
+/** Lo que sumó la API de Smile Connect en diciembre de 2026: cada cosa se prende por separado. */
+export async function setSmileExtrasAction(_previous: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  try {
+    const clinic = await getPanelClinic(form);
+    const extras = {
+      confirmations: form.get("confirmations") === "on",
+      patientUpdates: form.get("patient_updates") === "on",
+      twoProfessionals: form.get("two_professionals") === "on",
+    };
+    const conn = await getSmileApiConnection(clinic.id);
+    const turningOn = (extras.confirmations && !conn?.api_confirmations) || (extras.patientUpdates && !conn?.api_patient_updates)
+      || (extras.twoProfessionals && !conn?.api_two_professionals);
+    if (turningOn && form.get("confirm") !== "on") {
+      return { ok: false, message: "Para prenderlas, marcá que lo hablaste con el consultorio." };
+    }
+    await setSmileExtras(clinic.id, extras);
+    await logClinicChange(clinic.id, "Calendario");
+    revalidatePath(PAGE);
+    const on = [extras.confirmations && "confirmaciones", extras.patientUpdates && "datos de pacientes", extras.twoProfessionals && "dos profesionales"].filter(Boolean);
+    return { ok: true, message: on.length ? `Prendido: ${on.join(", ")}.` : "Las tres quedaron apagadas." };
+  } catch (e) {
+    return failed(e, "No se pudo guardar.");
   }
 }
 

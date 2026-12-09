@@ -21,6 +21,8 @@ import {
   smileSex,
   smileText,
   scRescheduleAppointment,
+  scProfessionalFields,
+  sameProfessionals,
   SmileApiError,
   smileErrorText,
   smilePhone,
@@ -30,6 +32,8 @@ import {
   type SmileClient,
 } from "./smile-connect-api";
 import { clientFor, findSmilePatient, getSmileApiConnection, isLiveSmileMode, SmileBudgetError, SmilePatientReview, writesEnabledOnServer, WRITE_MODES, type SmileApiConnection } from "./smile-connect-link";
+import { pushSmileConfirmations, pushSmilePatientUpdates } from "./smile-connect-extras";
+import { SMILE_PUSH_FIELDS } from "./smile-connect-patient-patch";
 import { healthLineOf, healthNoteLine, matchSmileService, smileAppointmentNote, smileCoverage, withBookingNote, withHealthLine, type SmileNoteHealth } from "./smile-connect-note";
 import { humanSlot, localDateKey } from "./time";
 import { confirmationBubbles } from "./whatsapp-style";
@@ -89,6 +93,9 @@ type Row = {
   smile_notes_refresh: boolean;
   smile_professional_id: number | null;
   smile_box_id: number | null;
+  /** El segundo profesional del turno en Smile Connect (turnos con dos profesionales). */
+  smile_second_professional_id: number | null;
+  second_professional: string | null;
   professional: string;
   timezone: string;
   agent_name: string;
@@ -105,6 +112,17 @@ const scIdOf = (external: string | null) => {
   return m ? Number(m[1]) : null;
 };
 const sameInstant = (a: string, b: string) => Date.parse(a) === Date.parse(b);
+/** Los profesionales del turno en Smile Connect: el que atiende y, si hay, el segundo. */
+const smilePros = (r: Pick<Row, "smile_professional_id" | "smile_second_professional_id">) =>
+  [r.smile_professional_id!, ...(r.smile_second_professional_id ? [r.smile_second_professional_id] : [])];
+/**
+ * ¿Se puede tocar por la API un turno de Smile Connect con estos profesionales? Con dos, solo si la
+ * clínica escribe turnos con dos profesionales y Turnia conoce al segundo: así no se pierde ninguno.
+ */
+const prosWritable = (sc: ScAppointment, row: Pick<Row, "smile_second_professional_id">, twoPros: boolean) =>
+  sc.professional_ids.length === 1
+  || (sc.professional_ids.length === 2 && twoPros && Boolean(row.smile_second_professional_id)
+    && sc.professional_ids.includes(row.smile_second_professional_id!));
 
 class Review extends Error {}
 class SlotUnavailable extends Review {}
@@ -224,7 +242,7 @@ function basicPatientBody(body: ScNewPatient): ScNewPatient {
 }
 
 /** Paciente de Smile Connect para este paciente de Turnia: vinculado, buscado por DNI o celular, o nuevo. */
-async function smilePatientId(tx: TransactionSql, client: SmileClient, row: Row, real: boolean): Promise<number | null> {
+async function smilePatientId(tx: TransactionSql, client: SmileClient, row: Row, real: boolean, fillSmile = false): Promise<number | null> {
   const [linked] = await tx<Array<{ external_id: string }>>`
     select external_id from patient_external_ids
     where clinic_id = ${row.clinic_id} and patient_id = ${row.patient_id} and external_id ~ '^sc:[0-9]+$'
@@ -244,6 +262,10 @@ async function smilePatientId(tx: TransactionSql, client: SmileClient, row: Row,
     await tx`
       insert into patient_external_ids (clinic_id, external_id, patient_id) values (${row.clinic_id}, ${`sc:${found.patient_id}`}, ${row.patient_id})
       on conflict (clinic_id, external_id) do nothing`;
+    // Ya estaba en Smile Connect: lo que le falta allá y Turnia sabe (la obra social que le dio a Sofi,
+    // por ejemplo) se completa después, en la cola de datos de pacientes. Sin foto previa, solo completa vacíos.
+    if (fillSmile) await tx`update patients set smile_push_fields = ${SMILE_PUSH_FIELDS as unknown as string[]}, smile_push_attempts = 0,
+      smile_push_retry_at = null, smile_push_error = null where id = ${row.patient_id}`;
     return found.patient_id;
   }
   const body = smileNewPatientBody(p, row.coverage, row.smile_professional_id);
@@ -280,7 +302,7 @@ async function belongsToPatient(tx: TransactionSql, row: Row, sc: ScAppointment)
 }
 
 /** Verificación antes de tocar un turno que ya está en Smile Connect: que siga como Turnia lo conoce. */
-async function precheck(tx: TransactionSql, client: SmileClient, row: Row, scId: number, known: { starts_at: string; ends_at: string }) {
+async function precheck(tx: TransactionSql, client: SmileClient, row: Row, scId: number, known: { starts_at: string; ends_at: string }, twoPros = false) {
   let sc: ScAppointment;
   try {
     sc = await scAppointment(client, scId);
@@ -292,31 +314,38 @@ async function precheck(tx: TransactionSql, client: SmileClient, row: Row, scId:
   if (!sc.cancelled && (!sameInstant(sc.start_date, known.starts_at) || !sameInstant(sc.end_date, known.ends_at))) {
     throw new Review("En Smile Connect ese turno cambió de horario mientras tanto. No se tocó.");
   }
-  if (sc.professional_ids.length > 1) {
+  if (!prosWritable(sc, row, twoPros)) {
     throw new Review("En Smile Connect ese turno tiene dos profesionales: moverlo por la API le sacaría uno. Hacelo a mano.");
   }
   return sc;
 }
 
-/** ¿Sigue libre en Smile Connect? Al mover, el lugar que ocupa hoy el mismo turno cuenta como libre. */
+/**
+ * ¿Sigue libre en Smile Connect, para cada profesional del turno? Al mover, el lugar que ocupa hoy el
+ * mismo turno cuenta como libre. El consultorio es el del profesional que atiende.
+ */
 async function assertFreeInSmile(client: SmileClient, row: Row, own?: ScAppointment) {
   const day = localDateKey(new Date(row.starts_at), row.timezone);
   const duration = (Date.parse(row.ends_at) - Date.parse(row.starts_at)) / 60_000;
-  const slots = await scAvailability(client, day, duration, row.smile_professional_id!, row.smile_box_id ?? undefined);
-  // Unir celdas de 5 min no demuestra que el proveedor acepte ese inicio para un turno de 30 min.
-  if (slots.some((s) => s.professionalId === row.smile_professional_id
-    && sameInstant(s.start, row.starts_at) && sameInstant(s.end, row.ends_at))) return;
-  // La consulta de disponibilidad incluye el propio turno como ocupado. Se conserva la posibilidad
-  // de mover dentro de ese mismo tramo, pero nunca se inventan inicios en otro hueco del día.
-  const overlapsOwn = own && !own.cancelled && own.professional_ids[0] === row.smile_professional_id
-    && Date.parse(row.starts_at) < Date.parse(own.end_date) && Date.parse(row.ends_at) > Date.parse(own.start_date);
-  if (!overlapsOwn) throw new SlotUnavailable("Smile Connect no admite ese horario de inicio para la duración del turno. El turno original se conserva.");
-  if (own && !own.cancelled && own.professional_ids[0] === row.smile_professional_id) {
-    slots.push({ start: own.start_date, end: own.end_date, professionalId: row.smile_professional_id! });
-  }
-  const free = freeRanges(slots).get(row.smile_professional_id!) ?? [];
-  if (!fitsFree(free, Date.parse(row.starts_at), Date.parse(row.ends_at))) {
-    throw new SlotUnavailable("En Smile Connect ese horario ya está ocupado o bloqueado: el turno quedó solo en Turnia. Revisalo con el paciente.");
+  for (const pro of smilePros(row)) {
+    const main = pro === row.smile_professional_id;
+    const slots = await scAvailability(client, day, duration, pro, main ? row.smile_box_id ?? undefined : undefined);
+    // Unir celdas de 5 min no demuestra que el proveedor acepte ese inicio para un turno de 30 min.
+    if (slots.some((s) => s.professionalId === pro && sameInstant(s.start, row.starts_at) && sameInstant(s.end, row.ends_at))) continue;
+    // La consulta de disponibilidad incluye el propio turno como ocupado. Se conserva la posibilidad
+    // de mover dentro de ese mismo tramo, pero nunca se inventan inicios en otro hueco del día.
+    const overlapsOwn = own && !own.cancelled && own.professional_ids.includes(pro)
+      && Date.parse(row.starts_at) < Date.parse(own.end_date) && Date.parse(row.ends_at) > Date.parse(own.start_date);
+    if (!overlapsOwn) {
+      throw new SlotUnavailable(main
+        ? "Smile Connect no admite ese horario de inicio para la duración del turno. El turno original se conserva."
+        : `En Smile Connect ${row.second_professional ?? "el segundo profesional"} no tiene libre ese horario. El turno original se conserva.`);
+    }
+    slots.push({ start: own.start_date, end: own.end_date, professionalId: pro });
+    const free = freeRanges(slots).get(pro) ?? [];
+    if (!fitsFree(free, Date.parse(row.starts_at), Date.parse(row.ends_at))) {
+      throw new SlotUnavailable("En Smile Connect ese horario ya está ocupado o bloqueado: el turno quedó solo en Turnia. Revisalo con el paciente.");
+    }
   }
 }
 
@@ -331,7 +360,7 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
   const real = writesEnabledOnServer() && conn.api_mode !== "sombra";
   const scId = scIdOf(row.external_id);
   const times = (r: Row) => ({
-    professional_id: r.smile_professional_id!,
+    ...scProfessionalFields(smilePros(r)),
     box_id: r.smile_box_id!,
     start_date: new Date(r.starts_at).toISOString(),
     end_date: new Date(r.ends_at).toISOString(),
@@ -347,7 +376,7 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
   if (row.status === "cancelado" || row.status === "reprogramado") {
     if (!scId) return { status: "nada" };
     if (conn.api_mode === "crear") throw new Review(`Cancelalo a mano en Smile Connect: ${describe(row)}.`);
-    const before = await precheck(tx, client, row, scId, row);
+    const before = await precheck(tx, client, row, scId, row, conn.api_two_professionals);
     if (before.cancelled) return { status: "ok" };
     if (!real) {
       await logChange(tx, row, "cancelar", "sombra", { request: { appointment_id: scId }, before });
@@ -364,8 +393,11 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
   if (!row.smile_professional_id || !row.smile_box_id) {
     throw new Review(`${row.professional} no está vinculado con un profesional y un consultorio de Smile Connect. Cargá el turno a mano: ${describe(row)}.`);
   }
-  if (row.second_professional_id) {
-    throw new Review(`El turno tiene dos profesionales y Smile Connect acepta uno por la API. Cargalo a mano: ${describe(row)}.`);
+  if (row.second_professional_id && !conn.api_two_professionals) {
+    throw new Review(`El turno tiene dos profesionales y la escritura de turnos con dos profesionales está apagada. Cargalo a mano: ${describe(row)}.`);
+  }
+  if (row.second_professional_id && !row.smile_second_professional_id) {
+    throw new Review(`${row.second_professional ?? "El segundo profesional"} no está vinculado con un profesional de Smile Connect. Cargá el turno a mano: ${describe(row)}.`);
   }
 
   if (row.smile_deferred && row.status === "pendiente") {
@@ -383,9 +415,10 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
     if (conn.api_mode === "crear") {
       throw new Review(`Movelo a mano en Smile Connect: ${previous ? `de ${describe({ ...row, starts_at: previous.starts_at })} ` : ""}a ${describe(row)}.`);
     }
-    const before = await precheck(tx, client, row, moving, previous ? { starts_at: previous.starts_at, ends_at: previous.ends_at } : row);
+    const before = await precheck(tx, client, row, moving, previous ? { starts_at: previous.starts_at, ends_at: previous.ends_at } : row, conn.api_two_professionals);
     if (before.cancelled) throw new Review("En Smile Connect ese turno ya estaba cancelado. No se movió: revisalo.");
-    const sameTimes = sameInstant(before.start_date, row.starts_at) && sameInstant(before.end_date, row.ends_at) && before.professional_ids[0] === row.smile_professional_id;
+    const sameTimes = sameInstant(before.start_date, row.starts_at) && sameInstant(before.end_date, row.ends_at)
+      && sameProfessionals(before.professional_ids, smilePros(row));
     if (!sameTimes) {
       await assertFreeInSmile(client, row, before);
       // Mover no reescribe la nota: puede tener lo que sumó recepción.
@@ -406,7 +439,7 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
   }
 
   // Turno nuevo.
-  const patientId = await smilePatientId(tx, client, row, real);
+  const patientId = await smilePatientId(tx, client, row, real, conn.api_patient_updates);
   await assertFreeInSmile(client, row);
   const request = { patient_id: patientId ?? 0, ...times(row), ...(await noteFields(tx, row, conn)) };
   if (!real || !patientId) {
@@ -424,8 +457,8 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
 }
 
 function matchesNewAppointment(appointment: ScAppointment, row: Row, patientId: number) {
-  return appointment.patient_id === patientId && appointment.professional_ids.length === 1
-    && appointment.professional_ids[0] === row.smile_professional_id && appointment.box_id === row.smile_box_id
+  return appointment.patient_id === patientId && sameProfessionals(appointment.professional_ids, smilePros(row))
+    && appointment.box_id === row.smile_box_id
     && sameInstant(appointment.start_date, row.starts_at) && sameInstant(appointment.end_date, row.ends_at);
 }
 
@@ -438,7 +471,7 @@ async function liveAppointmentsNear(client: SmileClient, row: Row) {
 
 async function processDeferredBooking(tx: TransactionSql, client: SmileClient, conn: SmileApiConnection, row: Row, knownId: number | null) {
   if (Date.parse(row.starts_at) <= Date.now()) throw new Review("El horario pedido ya pasó.");
-  const patientId = await smilePatientId(tx, client, row, true);
+  const patientId = await smilePatientId(tx, client, row, true, conn.api_patient_updates);
   if (!patientId) throw new Review("No pude identificar al paciente en Smile Connect.");
   let id = knownId;
   let createdByTurnia = false;
@@ -461,7 +494,7 @@ async function processDeferredBooking(tx: TransactionSql, client: SmileClient, c
     }
     if (!id) {
       const request = {
-        patient_id: patientId, professional_id: row.smile_professional_id!, box_id: row.smile_box_id!,
+        patient_id: patientId, ...scProfessionalFields(smilePros(row)), box_id: row.smile_box_id!,
         start_date: new Date(row.starts_at).toISOString(), end_date: new Date(row.ends_at).toISOString(), ...(await noteFields(tx, row, conn)),
       };
       const { result, sent, recovered } = await createInSmile(client, request, `turnia-turno-${row.id}`, async () => {
@@ -497,7 +530,7 @@ async function verifyNewAppointment(tx: TransactionSql, client: SmileClient, row
   if (!own || !matchesNewAppointment(own, row, patientId)) {
     throw new Review("Hay un alta en Smile Connect que recepción tiene que comprobar antes de confirmar.");
   }
-  const overlap = appointments.some((a) => a.appointment_id !== id && a.professional_ids.includes(own.professional_ids[0])
+  const overlap = appointments.some((a) => a.appointment_id !== id && a.professional_ids.some((p) => own.professional_ids.includes(p))
     && Date.parse(a.start_date) < end && Date.parse(a.end_date) > start);
   if (!overlap) return;
   if (!canUndo) throw new Review("El turno recuperado se superpone con otro. Recepción tiene que revisar la agenda.");
@@ -532,10 +565,12 @@ async function pendingRow(tx: TransactionSql, id: string, skipLocked = false, no
            a.title, a.external_id, a.external_status, a.replaced_by, a.smile_attempts,
            a.smile_deferred, a.smile_reply_phone, a.smile_management, coalesce(a.title, t.name) as type_name, t.instructions,
            t.name as base_type_name, pt.coverage as patient_coverage, pt.coverage_plan, pt.member_number, a.smile_notes_refresh,
-           p.smile_professional_id, p.smile_box_id, p.full_name as professional, c.timezone, c.agent_name, c.address
+           p.smile_professional_id, p.smile_box_id, p.full_name as professional, c.timezone, c.agent_name, c.address,
+           p2.smile_professional_id as smile_second_professional_id, p2.full_name as second_professional
     from appointments a
       join appointment_types t on t.id = a.appointment_type_id
       join professionals p on p.id = a.professional_id
+      left join professionals p2 on p2.id = a.second_professional_id
       join clinics c on c.id = a.clinic_id
       left join patients pt on pt.id = a.patient_id
     where a.id = ${id} and ${notesRefresh ? tx`(a.smile_notes_refresh or a.smile_booking_notes_pending) and a.smile_sync = 'ok'` : tx`a.smile_sync in ('pendiente', 'error')`}
@@ -555,7 +590,7 @@ export async function confirmNewSmileAppointment(tx: TransactionSql, clinicId: s
     }
     const [{ n }] = await tx<Array<{ n: number }>>`
       select count(*)::int as n from smile_connect_changes
-      where clinic_id = ${clinicId} and status = 'hecho' and created_at > now() - interval '1 hour'`;
+      where clinic_id = ${clinicId} and status = 'hecho' and action not in ('confirmar', 'editar_paciente') and created_at > now() - interval '1 hour'`;
     if (n >= MAX_WRITES_PER_HOUR) {
       const reason = "Se frenó la escritura en Smile Connect por el límite de cambios por hora.";
       await tx`update smile_connect_connections set api_writes_paused = ${reason} where clinic_id = ${clinicId}`;
@@ -648,17 +683,20 @@ async function finishManagementNotice(tx: TransactionSql, row: Row, request: Smi
 
 const cancelledInSmile = (a: ScAppointment) => a.cancelled || a.attendance === "Canceled with Notice";
 
-async function processSmileManagement(tx: TransactionSql, client: SmileClient, row: Row, request: SmileManagement): Promise<ManagedEffect> {
+async function processSmileManagement(tx: TransactionSql, client: SmileClient, row: Row, request: SmileManagement, twoPros = false): Promise<ManagedEffect> {
   const id = scIdOf(row.external_id);
   if (!id || !ACTIVE.includes(row.status) || Date.parse(row.ends_at) <= Date.now()) {
     throw new Review("El turno original ya no está vigente o perdió su vínculo con Smile Connect.");
   }
+  if (row.second_professional_id && (!twoPros || !row.smile_second_professional_id)) {
+    throw new Review("El turno tiene dos profesionales: recepción coordina el cambio en Smile Connect.");
+  }
   const [before] = await tx<Appointment[]>`select * from appointments where id = ${row.id}`;
   const remote = await scAppointment(client, id);
-  if (!(await belongsToPatient(tx, row, remote)) || remote.professional_ids.length !== 1) {
+  if (!(await belongsToPatient(tx, row, remote)) || !prosWritable(remote, row, twoPros)) {
     throw new Review("Smile Connect cambió el paciente o los profesionales del turno. Recepción debe revisarlo.");
   }
-  const stillOriginal = remote.professional_ids[0] === row.smile_professional_id
+  const stillOriginal = sameProfessionals(remote.professional_ids, smilePros(row))
     && sameInstant(remote.start_date, row.starts_at) && sameInstant(remote.end_date, row.ends_at);
 
   if (request.operation === "cancelar") {
@@ -687,13 +725,16 @@ async function processSmileManagement(tx: TransactionSql, client: SmileClient, r
   if (!professional?.smile_professional_id || !professional.smile_box_id || Date.parse(request.startsAt) <= Date.now()) {
     throw new Review("El nuevo horario o su profesional ya no está disponible para reprogramar.");
   }
-  for (const professionalId of [...new Set([row.professional_id, request.professionalId])].sort()) {
+  // El segundo profesional sigue en el turno: también tiene que estar libre.
+  const targetPros = [request.professionalId, ...(row.second_professional_id ? [row.second_professional_id] : [])];
+  if (row.second_professional_id === request.professionalId) throw new Review("El segundo profesional del turno no puede ser también el que atiende.");
+  for (const professionalId of [...new Set([row.professional_id, ...targetPros])].sort()) {
     await tx`select pg_advisory_xact_lock(hashtextextended(${professionalId}::text, 0))`;
   }
   const [overlap] = await tx`
     select 1 from appointments where clinic_id = ${row.clinic_id} and id <> ${row.id} and status = any(${ACTIVE}::text[])
       and starts_at < ${request.endsAt} and ends_at > ${request.startsAt}
-      and (patient_id = ${row.patient_id} or professional_id = ${request.professionalId} or second_professional_id = ${request.professionalId}) limit 1`;
+      and (patient_id = ${row.patient_id} or professional_id = any(${targetPros}::uuid[]) or second_professional_id = any(${targetPros}::uuid[])) limit 1`;
   const target = { ...row, starts_at: request.startsAt, ends_at: request.endsAt, professional: professional.full_name,
     smile_professional_id: professional.smile_professional_id, smile_box_id: professional.smile_box_id,
   };
@@ -701,7 +742,7 @@ async function processSmileManagement(tx: TransactionSql, client: SmileClient, r
     if (stillOriginal) throw new SlotUnavailable("Otro turno ocupó el horario pedido.");
     throw new Review("El horario pedido se superpone en Turnia y Smile Connect ya muestra un cambio. Recepción debe revisarlo.");
   }
-  const payload = { professional_id: professional.smile_professional_id, box_id: professional.smile_box_id, start_date: request.startsAt, end_date: request.endsAt };
+  const payload = { ...scProfessionalFields(smilePros(target)), box_id: professional.smile_box_id, start_date: request.startsAt, end_date: request.endsAt };
   if (!matchesNewAppointment(remote, target, remote.patient_id)) {
     if (!stillOriginal) throw new Review("Smile Connect muestra un cambio distinto del pedido. Recepción debe revisarlo.");
     await assertFreeInSmile(client, target, remote);
@@ -713,8 +754,7 @@ async function processSmileManagement(tx: TransactionSql, client: SmileClient, r
       if (e instanceof SmileApiError && e.status === 409 && e.code === "slot_unavailable") {
         const latest = await scAppointment(client, id);
         if (!cancelledInSmile(latest) && latest.patient_id === remote.patient_id
-          && latest.box_id === remote.box_id && latest.professional_ids.length === 1
-          && latest.professional_ids[0] === remote.professional_ids[0]
+          && latest.box_id === remote.box_id && sameProfessionals(latest.professional_ids, remote.professional_ids)
           && sameInstant(latest.start_date, remote.start_date) && sameInstant(latest.end_date, remote.end_date)) {
           throw new SlotUnavailable(smileErrorText(e));
         }
@@ -727,10 +767,10 @@ async function processSmileManagement(tx: TransactionSql, client: SmileClient, r
     update appointments set status = 'reprogramado', cancelled_at = now(), cancelled_via = ${request.via},
       external_id = null, smile_management = null, smile_sync = 'ok', smile_error = null where id = ${row.id}`;
   const [after] = await tx<Appointment[]>`
-    insert into appointments (clinic_id, patient_id, appointment_type_id, professional_id, starts_at, ends_at, status,
+    insert into appointments (clinic_id, patient_id, appointment_type_id, professional_id, second_professional_id, starts_at, ends_at, status,
       source, notes, title, coverage, external_id, external_status, smile_sync, smile_reply_phone,
       consultation_reason, consultation_categories, patient_first_visit, smile_booking_notes, smile_booking_notes_pending)
-    values (${row.clinic_id}, ${row.patient_id}, ${row.appointment_type_id}, ${request.professionalId}, ${request.startsAt}, ${request.endsAt},
+    values (${row.clinic_id}, ${row.patient_id}, ${row.appointment_type_id}, ${request.professionalId}, ${row.second_professional_id}, ${request.startsAt}, ${request.endsAt},
       'confirmado', ${request.replyPhone ? request.via : row.source}, ${row.notes}, ${row.title}, ${request.coverage},
       ${row.external_id}, ${row.external_status}, 'ok', ${request.replyPhone},
       ${row.consultation_reason}, ${row.consultation_categories}, ${row.patient_first_visit},
@@ -772,7 +812,7 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
       ${appointmentId ? sql`and id = ${appointmentId} and (smile_deferred or smile_management is not null)` : sql``}
       ${conn.api_writes_paused ? sql`and ((smile_deferred and status = 'pendiente') or smile_management is not null)` : sql``}
     order by ((smile_deferred and status = 'pendiente') or smile_management is not null) desc, created_at limit 20`;
-  const result: { ok: number; sombra: number; revisar: number; error: number; frenado?: string } = { ok: 0, sombra: 0, revisar: 0, error: 0 };
+  const result: { ok: number; sombra: number; revisar: number; error: number; frenado?: string; confirmaciones?: number; pacientes_actualizados?: number } = { ok: 0, sombra: 0, revisar: 0, error: 0 };
   let pauseReason = conn.api_writes_paused;
   for (const { id } of pending) {
     const outcome = await retryTransaction(() => sql.begin(async (tx): Promise<Outcome | RateLimited | null> => {
@@ -786,7 +826,7 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
       if (!pauseReason) {
         const [{ n }] = await tx<Array<{ n: number }>>`
           select count(*)::int as n from smile_connect_changes
-          where clinic_id = ${clinicId} and status = 'hecho' and created_at > now() - interval '1 hour'`;
+          where clinic_id = ${clinicId} and status = 'hecho' and action not in ('confirmar', 'editar_paciente') and created_at > now() - interval '1 hour'`;
         if (n >= MAX_WRITES_PER_HOUR) {
           pauseReason = `Se frenó la escritura en Smile Connect: hubo ${n} cambios en la última hora. Revisá el registro y reanudala.`;
           await tx`update smile_connect_connections set api_writes_paused = ${pauseReason} where clinic_id = ${clinicId}`;
@@ -805,7 +845,7 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
         const client = clientFor(current, undefined, tx, { forWrites: true });
         if (management) {
           if (!writesEnabledOnServer() || current.api_mode !== "completa") throw new Review("La gestión en Smile Connect está deshabilitada.");
-          return { status: "ok", managed: await processSmileManagement(tx, client, row, management) } as Outcome;
+          return { status: "ok", managed: await processSmileManagement(tx, client, row, management, current.api_two_professionals) } as Outcome;
         }
         const out = await processRow(tx, current, client, row);
         if (deferred) {
@@ -895,6 +935,16 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
     // La confirmación al paciente sale antes del trabajo opcional sobre notas.
     await sendPendingNotices(clinicId);
     await refreshBookingNotes(clinicId);
+    // Colas aparte (diciembre de 2026): marcar las confirmaciones de los pacientes y pasar los datos que
+    // cambiaron en Turnia. Si fallan, no frenan lo demás.
+    try {
+      const confirmaciones = await pushSmileConfirmations(clinicId);
+      const pacientes = await pushSmilePatientUpdates(clinicId);
+      if (confirmaciones.hechas || confirmaciones.prueba || confirmaciones.revisar) result.confirmaciones = confirmaciones.hechas + confirmaciones.prueba;
+      if (pacientes.hechas || pacientes.prueba || pacientes.revisar) result.pacientes_actualizados = pacientes.hechas + pacientes.prueba;
+    } catch (e) {
+      console.error("Smile Connect: confirmaciones o datos de pacientes", e instanceof Error ? e.message : e);
+    }
     const waiting = await refreshHealthNotes(clinicId, result);
     if (waiting) return { ...result, reintentar_en: waiting.retryAt };
   }
@@ -946,7 +996,7 @@ async function refreshBookingNotes(clinicId: string) {
         catch (e) { throw new Review(e instanceof Error ? e.message : 'La nota necesita revisión.'); }
         if (notes === (sc.notes ?? '')) { await done(); return; }
         const [{ n }] = await tx<Array<{ n: number }>>`select count(*)::int as n from smile_connect_changes
-          where clinic_id = ${clinicId} and status = 'hecho' and created_at > now() - interval '1 hour'`;
+          where clinic_id = ${clinicId} and status = 'hecho' and action not in ('confirmar', 'editar_paciente') and created_at > now() - interval '1 hour'`;
         if (n >= MAX_WRITES_PER_HOUR) return;
         // La API exige los horarios incluso al editar una nota. No reenviar una foto vieja:
         // comprobar otra vez justo antes, y verificar la escritura después. No hay CAS en SC.
@@ -1017,7 +1067,7 @@ async function refreshHealthNotes(
       if (conn.api_retry_at && Date.parse(conn.api_retry_at) > Date.now()) return { status: "espera", retryAt: conn.api_retry_at };
       const [{ n }] = await tx<Array<{ n: number }>>`
         select count(*)::int as n from smile_connect_changes
-        where clinic_id = ${clinicId} and status = 'hecho' and created_at > now() - interval '1 hour'`;
+        where clinic_id = ${clinicId} and status = 'hecho' and action not in ('confirmar', 'editar_paciente') and created_at > now() - interval '1 hour'`;
       if (n >= MAX_WRITES_PER_HOUR) return null;
       await tx`select set_config('turnia.smile_quiet', 'on', true)`;
       const row = await pendingRow(tx, id, true, true);
