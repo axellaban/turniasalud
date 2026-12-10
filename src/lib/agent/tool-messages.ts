@@ -6,13 +6,35 @@ export const URGENT_NO_SLOTS =
   "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy y decile cuándo lo contactan, sin decirle la prioridad ni la palabra «tarea». Decí solo lo que buscaste («para hoy y mañana no tengo lugar»). Si no contó señales de alarma, no le nombres la guardia, el 107, la fiebre ni la hinchazón.";
 
 /**
- * cancelar_turno y reprogramar_turno con menos aviso que el del consultorio: lo gestiona recepción. Sin las
- * horas del plazo: Sofi las repetía («faltan menos de 24 horas…») y el plazo es para elegir, no para contarlo.
+ * cancelar_turno y reprogramar_turno con menos aviso que el del consultorio. Sin las horas del plazo: Sofi las
+ * repetía («faltan menos de 24 horas…») y el plazo es para elegir, no para contarlo.
+ *
+ * Decisión de Axel (10/12/2026): con poco aviso no se gestiona por este medio. Antes Sofi dejaba una tarea
+ * («recepción le escribe») y el pedido quedaba en el limbo, porque nadie en recepción mira esas tareas a
+ * tiempo para un turno del mismo día. Ahora le dice al paciente que se comunique con recepción y le pasa el
+ * teléfono. Solo si el consultorio no cargó ningún teléfono queda la tarea (las constantes de abajo).
  */
 export const CANCEL_NEEDS_RECEPTION =
   "Este turno lo gestiona recepción: creá una tarea derivacion_humana con el pedido y decile al paciente que conserva su turno hasta que recepción se lo confirme, sin explicarle el plazo de aviso.";
 export const RESCHEDULE_NEEDS_RECEPTION =
   "Este cambio lo coordina recepción: creá una tarea derivacion_humana con el pedido y decile al paciente que conserva su turno hasta que recepción se lo confirme, sin explicarle el plazo de aviso.";
+
+/** El teléfono que se le pasa al paciente: el de derivaciones o, si no hay, el del consultorio. Puro. */
+export function receptionPhone(clinic: { handoff_phone?: string | null; phone?: string | null }): string | null {
+  return clinic.handoff_phone?.trim() || clinic.phone?.trim() || null;
+}
+
+/** Lo que responde cancelar_turno con menos aviso que el del consultorio. Puro. */
+export function cancelNeedsReception(phone: string | null): string {
+  if (!phone) return CANCEL_NEEDS_RECEPTION;
+  return `No se puede cancelar este turno por este medio. Decile al paciente, en pocas palabras, que la cancelación de este turno no se puede hacer por acá y que se comunique con recepción al ${phone} para gestionarla; hasta que lo hable con recepción, el turno sigue a su nombre. No crees tarea, no le digas que recepción le va a escribir y no le expliques el plazo de aviso.`;
+}
+
+/** Lo que responde reprogramar_turno (y consultar_disponibilidad con turno_id) con menos aviso. Puro. */
+export function rescheduleNeedsReception(phone: string | null): string {
+  if (!phone) return RESCHEDULE_NEEDS_RECEPTION;
+  return `No se puede cambiar este turno por este medio. Decile al paciente, en pocas palabras, que el cambio de este turno no se puede hacer por acá y que se comunique con recepción al ${phone} para gestionarlo; hasta que lo hable con recepción, conserva su turno. No crees tarea, no le digas que recepción le va a escribir y no le expliques el plazo de aviso.`;
+}
 
 /**
  * crear_tarea con tipo «urgencia» o prioridad «urgente»: Sofi repetía lo que decía la herramienta («ya dejé el

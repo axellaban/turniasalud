@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysKey, localDateKey, weekdayOfKey } from "@/lib/time";
-import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION } from "@/lib/agent/tool-messages";
+import { CANCEL_NEEDS_RECEPTION, cancelNeedsReception, rescheduleNeedsReception } from "@/lib/agent/tool-messages";
 import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup";
 
 // Reglas de turnos del panel que hacen cumplir las herramientas de Sofi (PLAN_PROTOCOLOS.md):
@@ -342,17 +342,25 @@ describe.runIf(url)("reglas de turnos del panel en las herramientas de Sofi", ()
   });
 
   it("aviso mínimo: con menos aviso, Sofi no cancela ni mueve y el turno sigue", async () => {
-    await sql`update clinics set cancel_notice_hours = 48, reschedule_notice_hours = 48 where id = ${clinicId}`;
+    await sql`update clinics set cancel_notice_hours = 48, reschedule_notice_hours = 48, handoff_phone = '+54 223 555-0100' where id = ${clinicId}`;
     try {
       const soon = await tool("consultar_disponibilidad", { tipo_turno_id: consulta, desde: day(1), hasta: day(1) });
       const booked = await tool("reservar_turno", { tipo_turno_id: consulta, profesional_id: soon.turnos[0].profesional_id, inicio: soon.turnos[0].inicio });
+      // Con poco aviso no se gestiona por este medio: Sofi le pasa el teléfono de recepción, sin tarea
+      // (10/12/2026: la tarea quedaba en el limbo y el paciente esperaba una respuesta que no llegaba).
+      const cancel = await tool("cancelar_turno", { turno_id: booked.turno_id });
+      expect(cancel).toMatchObject({ ok: false, error: cancelNeedsReception("+54 223 555-0100") });
+      expect(cancel.error).toMatch(/no se puede.*por acá.*\+54 223 555-0100/);
+      expect(cancel.error).toMatch(/No crees tarea/);
+      // Sin el plazo: Sofi lo repetía al paciente («faltan menos de 48 horas…»).
+      expect(String(cancel.error).replace("+54 223 555-0100", "")).not.toMatch(/\d|horas/);
+      expect(await tool("consultar_disponibilidad", { turno_id: booked.turno_id, desde: day(5), hasta: day(5) }))
+        .toMatchObject({ ok: false, error: rescheduleNeedsReception("+54 223 555-0100") });
+      // Sin ningún teléfono cargado, queda la tarea para recepción (como antes).
+      await sql`update clinics set handoff_phone = null, phone = null where id = ${clinicId}`;
       expect(await tool("cancelar_turno", { turno_id: booked.turno_id }))
         .toMatchObject({ ok: false, error: CANCEL_NEEDS_RECEPTION });
-      // Sin el plazo: Sofi lo repetía al paciente («faltan menos de 48 horas…»).
       expect(CANCEL_NEEDS_RECEPTION).toMatch(/derivacion_humana.*conserva su turno/);
-      expect(CANCEL_NEEDS_RECEPTION).not.toMatch(/\d|horas/);
-      expect(await tool("consultar_disponibilidad", { turno_id: booked.turno_id, desde: day(5), hasta: day(5) }))
-        .toMatchObject({ ok: false, error: RESCHEDULE_NEEDS_RECEPTION });
       expect((await sql`select status from appointments where id = ${booked.turno_id!}`)[0].status).toBe("confirmado");
       // El consultorio sí lo cancela desde el panel.
       expect((await service.cancelClinicAppointment(clinicId, booked.turno_id!)).ok).toBe(true);
@@ -361,10 +369,10 @@ describe.runIf(url)("reglas de turnos del panel en las herramientas de Sofi", ()
       const far = await tool("reservar_turno", { tipo_turno_id: consulta, profesional_id: later.turnos[0].profesional_id, inicio: later.turnos[0].inicio });
       expect(await tool("cancelar_turno", { turno_id: far.turno_id })).toMatchObject({ ok: true });
       const text = clinicLib.clinicInfoText(await clinic());
-      expect(text).toContain("Para mover un turno hacen falta al menos 48 horas de aviso.");
-      expect(text).toContain("Para cancelar un turno hacen falta al menos 48 horas de aviso: con menos, la cancelación la gestiona recepción.");
+      expect(text).toContain("Para mover un turno hacen falta al menos 48 horas de aviso: con menos, no se puede por este medio y el paciente lo gestiona comunicándose con recepción.");
+      expect(text).toContain("Para cancelar un turno hacen falta al menos 48 horas de aviso: con menos, no se puede por este medio y el paciente lo gestiona comunicándose con recepción.");
     } finally {
-      await sql`update clinics set cancel_notice_hours = null, reschedule_notice_hours = null where id = ${clinicId}`;
+      await sql`update clinics set cancel_notice_hours = null, reschedule_notice_hours = null, handoff_phone = null where id = ${clinicId}`;
       await clearAppointments();
     }
   });

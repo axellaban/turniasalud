@@ -179,15 +179,16 @@ export function rescheduleRulesText(
   ].filter(Boolean);
   const lines = [
     reception.length && `Recepción mueve ${reception.join(" y ")}.`,
-    clinic.reschedule_notice_hours && `Para mover un turno hacen falta al menos ${hoursText(clinic.reschedule_notice_hours)} de aviso.`,
+    clinic.reschedule_notice_hours &&
+      `Para mover un turno hacen falta al menos ${hoursText(clinic.reschedule_notice_hours)} de aviso: con menos, no se puede por este medio y el paciente lo gestiona comunicándose con recepción.`,
     clinic.cancel_notice_hours &&
-      `Para cancelar un turno hacen falta al menos ${hoursText(clinic.cancel_notice_hours)} de aviso: con menos, la cancelación la gestiona recepción.`,
+      `Para cancelar un turno hacen falta al menos ${hoursText(clinic.cancel_notice_hours)} de aviso: con menos, no se puede por este medio y el paciente lo gestiona comunicándose con recepción.`,
   ].filter(Boolean);
   if (!lines.length) return null;
   return [
     "Mover y cancelar turnos:",
     ...lines.map((l) => `- ${l}`),
-    "- Si la herramienta indica que lo coordina recepción, creá una tarea de derivacion_humana y aclarale al paciente que conserva el turno original.",
+    "- Si la herramienta indica que lo coordina recepción, creá una tarea de derivacion_humana y aclarale al paciente que conserva el turno original. Si te dice que no se puede por este medio, hacé lo que indica: pasale el teléfono de recepción, sin tarea.",
   ].join("\n");
 }
 

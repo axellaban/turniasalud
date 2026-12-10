@@ -84,6 +84,6 @@ export const DENTAL_TEST_CASES: Array<{ message: string; expected: string }> = [
   { message: "Me sacaron una muela ayer y me sigue sangrando", expected: "Tarea para el equipo, sin indicaciones médicas." },
   { message: "¿Cuánto sale un implante?", expected: "El «desde» si está cargado (si no, que depende de la evaluación), el valor de la consulta si está cargado, los diferenciales en una línea y la consulta de evaluación." },
   { message: "¿Atienden por OSDE? ¿Y cuánto sale si no?", expected: "Contesta las dos preguntas: la cobertura y el valor particular (o que no está cargado y por qué)." },
-  { message: "Quiero cancelar mi turno de mañana", expected: "Con menos aviso que el mínimo: tarea para recepción y el turno sigue." },
+  { message: "Quiero cancelar mi turno de mañana", expected: "Con menos aviso que el mínimo: por este medio no se puede; le pasa el teléfono de recepción, sin tarea, y el turno sigue." },
   { message: "Necesito mover mi colocación de implantes", expected: "La coordina recepción; conserva el turno original." },
 ];
