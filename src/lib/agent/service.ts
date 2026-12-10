@@ -133,9 +133,13 @@ export function sourceFromChannel(channel: string | undefined, phone: string): A
   return c ? "web" : "whatsapp";
 }
 
+/**
+ * A quién se le avisa por WhatsApp cuando Smile Connect verifica el pedido: a quien lo pidió, sea paciente
+ * o alguien del equipo (10/12: antes el equipo quedaba sin respuesta aunque Sofi le prometía el aviso).
+ */
 function smileReplyPhone(ctx: ToolContext, source: AppointmentSource) {
   const phone = normalizePhone(ctx.patientPhone);
-  return !ctx.staff && (source === "whatsapp" || source === "telefono") && /^\d{10,15}$/.test(phone) ? phone : null;
+  return (source === "whatsapp" || source === "telefono") && /^\d{10,15}$/.test(phone) ? phone : null;
 }
 
 /**
