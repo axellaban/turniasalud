@@ -25,6 +25,7 @@ import {
   sameProfessionals,
   SmileApiError,
   smileErrorText,
+  smileRetryAt,
   smilePhone,
   splitName,
   type ScAppointment,
@@ -867,8 +868,7 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
           if (e instanceof SmileBudgetError) {
             retryAt.setUTCHours(24, 0, 0, 0);
           } else {
-            const seconds = Math.max(1, e.retryAfter ?? SMILE_RATE_LIMIT_WAIT_SECONDS);
-            retryAt.setTime(retryAt.getTime() + seconds * 1_000);
+            retryAt.setTime(smileRetryAt(e.retryAfter, SMILE_RATE_LIMIT_WAIT_SECONDS).getTime());
           }
           const until = retryAt.toISOString();
           await tx`update smile_connect_connections set api_retry_at = ${until} where clinic_id = ${clinicId}`;
@@ -1017,7 +1017,7 @@ async function refreshBookingNotes(clinicId: string) {
         if (e instanceof SmileBudgetError || (e instanceof SmileApiError && e.status === 429)) {
           const retryAt = new Date();
           if (e instanceof SmileBudgetError) retryAt.setUTCHours(24, 0, 0, 0);
-          else retryAt.setTime(retryAt.getTime() + Math.max(1, e.retryAfter ?? SMILE_RATE_LIMIT_WAIT_SECONDS) * 1000);
+          else retryAt.setTime(smileRetryAt(e.retryAfter, SMILE_RATE_LIMIT_WAIT_SECONDS).getTime());
           await tx`update smile_connect_connections set api_retry_at = ${retryAt} where clinic_id = ${clinicId}`;
           return;
         }
@@ -1125,7 +1125,7 @@ async function refreshHealthNotes(
         if ((e instanceof SmileApiError && e.status === 429) || e instanceof SmileBudgetError) {
           const retryAt = new Date();
           if (e instanceof SmileBudgetError) retryAt.setUTCHours(24, 0, 0, 0);
-          else retryAt.setTime(retryAt.getTime() + Math.max(1, e.retryAfter ?? SMILE_RATE_LIMIT_WAIT_SECONDS) * 1_000);
+          else retryAt.setTime(smileRetryAt(e.retryAfter, SMILE_RATE_LIMIT_WAIT_SECONDS).getTime());
           const until = retryAt.toISOString();
           await tx`update smile_connect_connections set api_retry_at = ${until} where clinic_id = ${clinicId}`;
           return { status: "espera", retryAt: until };

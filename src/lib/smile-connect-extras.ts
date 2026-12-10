@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { json, pgErrorCode, sql, type TransactionSql } from "./db";
-import { scAppointment, scConfirmAppointment, scPatient, scUpdatePatient, SmileApiError, smileErrorText, type ScPatient } from "./smile-connect-api";
+import { scAppointment, scConfirmAppointment, scPatient, scUpdatePatient, SmileApiError, smileErrorText, smileRetryAt, type ScPatient } from "./smile-connect-api";
 import { clientFor, getSmileApiConnection, SmileBudgetError, WRITE_MODES, writesEnabledOnServer, type SmileApiConnection } from "./smile-connect-link";
 import { smilePatientPatch, smileSeenOf, type SmileSeen, type TurniaPatientData } from "./smile-connect-patient-patch";
 
@@ -65,7 +65,7 @@ async function doneThisHour(tx: TransactionSql, clinicId: string, action: "confi
 async function mustWait(tx: TransactionSql, clinicId: string, e: unknown): Promise<boolean> {
   if (e instanceof SmileBudgetError) return true;
   if (!(e instanceof SmileApiError) || e.status !== 429) return false;
-  const until = new Date(Date.now() + Math.max(1, e.retryAfter ?? RATE_LIMIT_WAIT_SECONDS) * 1000).toISOString();
+  const until = smileRetryAt(e.retryAfter, RATE_LIMIT_WAIT_SECONDS).toISOString();
   await tx`update smile_connect_connections set api_retry_at = ${until} where clinic_id = ${clinicId}`;
   return true;
 }
