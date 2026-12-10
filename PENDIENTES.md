@@ -10,6 +10,7 @@ Smile Connect avisó que terminó la integración. La clave nueva, cargada en pr
 - [ ] **De Smile Connect solo falta `updated_since` o webhooks.** Turnia lo usa sola en cuanto aparezca.
 - Detalle, reglas y pruebas: `SMILE_CONNECT_API.md` → «Lo que sumó Smile Connect en diciembre de 2026».
 - [x] **Cupo de lecturas agotado el 9/12 a las 16:25:** el cupo de 10.000 es por clínica y lo comparte con «App Caja Consultorio» (app de la secretaria que hizo Mininni; ya la ajustó). Smile cambió el conteo a filas devueltas. Turnia pausó a Sofi 24 horas por un «Retry-After: 86400»: ahora nunca espera más allá de las 21:00 (00:00 UTC). Ver `SMILE_CONNECT_API.md` → «Límites».
+- [x] **Respuesta al paciente aunque Smile Connect esté en pausa (10/12, pedido de Axel):** si la espera pasa de 15 minutos, el paciente con un pedido pendiente recibe que se recibió, que está demorado y que se le confirma por WhatsApp; recepción recibe una tarea. Ver `SMILE_CONNECT_API.md` → «Límites».
 - [ ] **Prueba de «Marcar confirmado»:** turno de prueba de Axel en Smile, viernes 15/1 a las 11:00 con el Dr. Mininni. Responder «confirmo», ver que en Smile figure confirmado y después cancelarlo.
 
 ## Incidente del whatsapp de demos 5483 — 07/12/2026

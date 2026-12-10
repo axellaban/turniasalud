@@ -80,6 +80,7 @@ Según la documentación, no cobra nada ni manda mensajes.
 - 90 pedidos por minuto y 20 escrituras por minuto;
 - 10.000 registros sensibles (turnos y pacientes) por día y **por clínica, compartidos entre todas sus claves**. Se reinicia a las 00:00 UTC (21:00 en la Argentina). Hasta el 9/12/2026 contaba el tamaño de página pedido aunque volviera vacía; desde el 10/12, solo las filas que devuelve;
 - **9/12/2026:** el cupo se agotó a las 16:25 entre Turnia y otra app del consultorio («App Caja Consultorio», de la secretaria, que gastó la mitad; Mininni ya la ajustó). Smile respondió «Retry-After: 86400» y Turnia pausó las escrituras de Sofi 24 horas. Desde el 10/12, Turnia nunca espera más allá del reinicio del cupo (`smileRetryAt`), y la migración `2026-12-10-smile-espera-24h` borró esa pausa;
+- **Si Smile Connect pide esperar, el paciente igual tiene respuesta (10/12):** durante la pausa salen los WhatsApp que ya estaban listos. Si la espera es de más de 15 minutos, cada paciente con un pedido pendiente (turno nuevo, cambio o cancelación) recibe «Recibimos tu pedido… la agenda está demorada… te confirmamos por este WhatsApp», una vez cada 12 horas por turno, y recepción recibe una tarea por cada turno nuevo, que se cierra sola si se confirma (`noticeDelayedRequests`);
 - las claves vencen a los 30 días, salvo que se creen sin vencimiento.
 
 ## Qué se le pidió a Smile Connect (lo gestionó Mininni): hecho
