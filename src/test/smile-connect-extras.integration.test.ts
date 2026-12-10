@@ -402,4 +402,39 @@ describe.runIf(url)("Smile Connect: confirmaciones, datos de pacientes y dos pro
       });
     });
   });
+
+  describe("Smile Connect pide esperar", () => {
+    it("el paciente con un pedido pendiente recibe un aviso de demora, una sola vez, y recepción una tarea", async () => {
+      const [{ id }] = await sql`
+        insert into appointments (clinic_id, patient_id, professional_id, appointment_type_id, starts_at, ends_at, status, source,
+          smile_deferred, smile_sync, smile_reply_phone)
+        values (${clinicId}, ${juana}, ${mariano}, ${consult}, ${at(9, "10:00")}, ${at(9, "10:30")}, 'pendiente', 'whatsapp',
+          true, 'pendiente', '5491100007001') returning id`;
+      const notices = () => sql`select body from clinic_notices where appointment_id = ${id} and kind = 'smile_paciente'`;
+      const tasks = () => sql`select id from tasks where clinic_id = ${clinicId} and details like ${`Pedido ${id} %`}`;
+      try {
+        // Una espera corta (un 429 por minuto) no le escribe al paciente.
+        await sql`update smile_connect_connections set api_retry_at = now() + interval '5 minutes' where clinic_id = ${clinicId}`;
+        expect(await push.pushPendingSmile(clinicId)).toHaveProperty("reintentar_en");
+        expect(await notices()).toHaveLength(0);
+
+        // El 9/12: «Retry-After: 86400» con el cupo agotado.
+        await sql`update smile_connect_connections set api_retry_at = now() + interval '7 hours' where clinic_id = ${clinicId}`;
+        fake.calls.length = 0;
+        await push.pushPendingSmile(clinicId);
+        await push.pushPendingSmile(clinicId);
+        const sent = await notices();
+        expect(sent).toHaveLength(1);
+        expect(sent[0].body).toContain("Recibimos tu pedido de turno para el");
+        expect(sent[0].body).toContain("te confirmamos por este WhatsApp");
+        expect(await tasks()).toHaveLength(1);
+        expect(fake.calls).toEqual([]);
+        expect((await sql`select status, smile_sync from appointments where id = ${id}`)[0]).toEqual({ status: "pendiente", smile_sync: "pendiente" });
+      } finally {
+        await sql`update smile_connect_connections set api_retry_at = null where clinic_id = ${clinicId}`;
+        await sql`delete from clinic_notices where appointment_id = ${id}`;
+        await sql`delete from appointments where id = ${id}`;
+      }
+    });
+  });
 });

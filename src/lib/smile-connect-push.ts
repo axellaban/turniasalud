@@ -804,7 +804,10 @@ async function managedConfirmationEffects({ before, after, request }: ManagedEff
 export async function pushPendingSmile(clinicId: string, appointmentId?: string): Promise<Record<string, number | string>> {
   const conn = await getSmileApiConnection(clinicId);
   if (!conn?.api_key_encrypted || !WRITE_MODES.includes(conn.api_mode)) return { omitido: "La escritura está apagada." };
-  if (conn.api_retry_at && Date.parse(conn.api_retry_at) > Date.now()) return { reintentar_en: conn.api_retry_at };
+  if (conn.api_retry_at && Date.parse(conn.api_retry_at) > Date.now()) {
+    if (!appointmentId) await whilePaused(clinicId, conn.api_retry_at);
+    return { reintentar_en: conn.api_retry_at };
+  }
   const pending = await sql<Array<{ id: string }>>`
     select id from appointments
     where clinic_id = ${clinicId} and smile_sync in ('pendiente', 'error')
@@ -919,7 +922,10 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
       }
     }));
     if (!outcome) continue;
-    if (outcome.status === "espera") return { ...result, reintentar_en: outcome.retryAt };
+    if (outcome.status === "espera") {
+      if (!appointmentId) await whilePaused(clinicId, outcome.retryAt);
+      return { ...result, reintentar_en: outcome.retryAt };
+    }
     if (outcome.confirmed) await deferredConfirmationEffects(outcome.confirmed).catch((e) =>
       console.error("Avisar sobre el turno confirmado en Smile Connect", e));
     if (outcome.managed) await managedConfirmationEffects(outcome.managed).catch((e) =>
@@ -949,6 +955,66 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
     if (waiting) return { ...result, reintentar_en: waiting.retryAt };
   }
   return result;
+}
+
+/** Una pausa de Smile Connect más larga que esto le avisa al paciente que su pedido está demorado. */
+const DELAY_NOTICE_AFTER_MS = 15 * 60_000;
+
+/**
+ * Smile Connect pidió esperar (429 o cupo diario agotado). Los mensajes ya listos salen igual (no usan
+ * Smile Connect) y, si la espera es larga, cada paciente con un pedido pendiente recibe una respuesta:
+ * que se recibió, que está demorado y que se le confirma por WhatsApp. Nunca queda sin contestar.
+ */
+async function whilePaused(clinicId: string, retryAt: string) {
+  try {
+    if (Date.parse(retryAt) - Date.now() > DELAY_NOTICE_AFTER_MS) await noticeDelayedRequests(clinicId);
+    await sendPendingNotices(clinicId);
+  } catch (e) {
+    console.error("Smile Connect en pausa: avisar a los pacientes", e instanceof Error ? e.message : e);
+  }
+}
+
+export async function noticeDelayedRequests(clinicId: string): Promise<number> {
+  return sql.begin(async (tx) => {
+    const rows = await tx<Array<{ id: string; patient_id: string; starts_at: string; smile_reply_phone: string | null;
+      smile_deferred: boolean; smile_management: SmileManagement | null; professional: string; timezone: string }>>`
+      select a.id, a.patient_id, a.starts_at, a.smile_reply_phone, a.smile_deferred, a.smile_management,
+        p.full_name as professional, c.timezone
+      from appointments a join professionals p on p.id = a.professional_id join clinics c on c.id = a.clinic_id
+      where a.clinic_id = ${clinicId} and a.smile_sync in ('pendiente', 'error') and a.starts_at > now()
+        and ((a.smile_deferred and a.status = 'pendiente') or a.smile_management is not null)
+        and (a.smile_delay_notice_at is null or a.smile_delay_notice_at < now() - interval '12 hours')
+      order by a.created_at limit 20
+      for update of a skip locked`;
+    let sent = 0;
+    for (const row of rows) {
+      const when = humanSlot(new Date(row.starts_at), row.timezone);
+      const request = row.smile_management;
+      const phone = request ? request.replyPhone : row.smile_reply_phone;
+      const what = !request
+        ? `Recibimos tu pedido de turno para el ${when} con ${row.professional}.`
+        : request.operation === "cancelar"
+          ? `Recibimos tu pedido para cancelar el turno del ${when} con ${row.professional}.`
+          : `Recibimos tu pedido para pasar el turno del ${when} al ${humanSlot(new Date(request.startsAt), row.timezone)}.`;
+      await tx`update appointments set smile_delay_notice_at = now() where id = ${row.id}`;
+      if (!request) {
+        // Se cierra sola si el turno se confirma (finishDeferredBooking).
+        await tx`
+          insert into tasks (clinic_id, patient_id, type, title, details)
+          select ${clinicId}, ${row.patient_id}, 'derivacion_humana', 'Revisar turno en Smile Connect',
+            ${`Pedido ${row.id} para ${when} con ${row.professional}. Smile Connect está demorado: Turnia lo sigue intentando y al paciente ya se le avisó.`}
+          where not exists (select 1 from tasks where clinic_id = ${clinicId} and title = 'Revisar turno en Smile Connect'
+            and status in ('abierta', 'en_curso') and details like ${`Pedido ${row.id} %`})`;
+      }
+      if (!phone) continue;
+      await tx`
+        insert into clinic_notices (clinic_id, phone, kind, appointment_id, body)
+        values (${clinicId}, ${phone}, 'smile_paciente', ${row.id},
+          ${`${what} La agenda del consultorio está demorada y todavía no lo pudimos confirmar. Recepción ya lo tiene y te confirmamos por este WhatsApp en cuanto quede.\n\nNo hace falta que vuelvas a escribir.`})`;
+      sent++;
+    }
+    return sent;
+  });
 }
 
 /**

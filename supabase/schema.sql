@@ -2847,3 +2847,7 @@ end $$;
 drop trigger if exists patients_smile_mark on patients;
 create trigger patients_smile_mark before update on patients
   for each row execute function turnia_smile_patient_mark();
+
+-- 10/12/2026 · Si Smile Connect pide esperar más de 15 minutos, el paciente con un pedido pendiente recibe un
+-- aviso de que está demorado (una vez cada 12 horas por turno). Ver smile-connect-push.ts → noticeDelayedRequests.
+alter table appointments add column if not exists smile_delay_notice_at timestamptz;
