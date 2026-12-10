@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { busyFromFree, fitsFree, freeRanges, smileBirthDay, smileClient, smileErrorText, SmileApiError, smileEmail, smileIdNumber, smilePhone, smileSex, smileText, splitName } from "./smile-connect-api";
+import { busyFromFree, fitsFree, freeRanges, smileBirthDay, smileClient, smileErrorText, SmileApiError, smileEmail, smileIdNumber, smilePhone, smileSex, smileText, splitName, smileRetryAt } from "./smile-connect-api";
 
 // Conversiones puras de la API de Smile Connect: celdas libres → tramos, lo ocupado, nombres y teléfonos.
 
@@ -100,5 +100,16 @@ describe("ficha completa de un paciente nuevo en Smile Connect", () => {
     expect(smileText("  Av.   Colón 1234 ", 200)).toBe("Av. Colón 1234");
     expect(smileText("x".repeat(300), 200)).toHaveLength(200);
     expect(smileText("   ", 200)).toBeUndefined();
+  });
+});
+
+describe("espera después de un 429 de Smile Connect", () => {
+  const now = new Date("2026-12-09T19:32:00Z"); // 16:32 en la Argentina
+  it("respeta una espera corta", () => {
+    expect(smileRetryAt(30, 60, now).toISOString()).toBe("2026-12-09T19:32:30.000Z");
+    expect(smileRetryAt(null, 60, now).toISOString()).toBe("2026-12-09T19:33:00.000Z");
+  });
+  it("nunca espera más allá del reinicio del cupo (00:00 UTC, 21:00 en la Argentina)", () => {
+    expect(smileRetryAt(86_400, 60, now).toISOString()).toBe("2026-12-10T00:01:00.000Z");
   });
 });

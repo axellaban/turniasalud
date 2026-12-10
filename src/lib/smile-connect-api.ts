@@ -431,3 +431,13 @@ export function busyFromFree(free: Array<[number, number]>, from: number, to: nu
 export function fitsFree(free: Array<[number, number]>, start: number, end: number): boolean {
   return busyFromFree(free, start, end).length === 0;
 }
+
+/**
+ * Hasta cuándo esperar después de un 429 de Smile Connect. Su cupo diario se reinicia a las 00:00 UTC
+ * (21:00 en la Argentina): nunca se espera más allá, aunque pida más (el 9/12 mandó 24 horas).
+ */
+export function smileRetryAt(retryAfter: number | null, fallbackSeconds: number, now = new Date()): Date {
+  const wanted = now.getTime() + Math.max(1, retryAfter ?? fallbackSeconds) * 1_000;
+  const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 1);
+  return new Date(Math.min(wanted, reset));
+}
