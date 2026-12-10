@@ -8,7 +8,7 @@ import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, 
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "./past-date";
-import { URGENT_NO_SLOTS, cancelNeedsReception, receptionPhone, rescheduleNeedsReception, taskCreatedMessage } from "./tool-messages";
+import { cancelNeedsReception, receptionOnly, receptionPhone, rescheduleNeedsReception, taskCreatedMessage, urgentNoSlots } from "./tool-messages";
 import {
   TASK_ALREADY_EXISTS, TASK_NO_CHANGES, TASK_NOT_FOUND, TASK_PICK_ONE, TASK_RESOLVED, TASK_UPDATED, TASK_VOIDED,
   VOID_ALREADY, VOID_DONE, VOID_NOT_FOUND, mergeTaskDetails, persistedTask, taskRequestKey,
@@ -535,7 +535,7 @@ export async function checkAvailability(
   const visit = next ? [type, next] : [type];
   // Lo que pide una prestación antes (por ejemplo, la consulta de implantes antes de la colocación).
   const patient = move ? move.patient : await currentPatient(ctx);
-  if (!move && !asClinic) await assertPrerequisites(catalog, patient, visit);
+  if (!move && !asClinic) await assertPrerequisites(catalog, patient, visit, receptionPhone(clinic));
 
   const selectedPro = input.profesional_id || move?.appt.professional_id;
   const otherPro = move?.appt.second_professional_id;
@@ -766,16 +766,16 @@ export async function checkAvailability(
           // Pidió un profesional (o «una mujer»): se respeta y se pregunta antes de ofrecer a otro (criterio de Axel).
           ? `${until} y no hay turnos con lo que pidió (${prefsText}). Decíselo con la fecha («${until} y no encontré…») y preguntale si le sirve con otro profesional antes de ofrecérselo.`
           // Solo un horario: si hubiera otro horario libre, habría venido en turnos_cercanos. No hay nada.
-          : `${until} y no hay turnos libres, ni ${prefsText} ni en otro horario. Decíselo con la fecha («${until} y no encontré lugar»), ofrecé anotarlo en la lista de espera y creá una tarea de derivacion_humana para que recepción lo coordine.`
+          : `${until} y no hay turnos libres, ni ${prefsText} ni en otro horario. Decíselo con la fecha («${until} y no encontré lugar»), ofrecé anotarlo en la lista de espera (sin tarea: la lista de espera le avisa cuando se libere un lugar).`
         : move
         ? `No hay horarios para mover esa visita entre ${fromKey} y ${toKey}. Ofrecé buscar otras fechas. El turno original sigue reservado.`
         : urgent && span === 1
-          ? URGENT_NO_SLOTS
+          ? urgentNoSlots(receptionPhone(clinic))
           : next
           ? `No hay horarios entre ${fromKey} y ${toKey} en los que entren ${type.name} y ${next.name} seguidas. Ofrecé buscar más adelante o dos turnos por separado.`
           : explicitEnd
           ? `No hay turnos libres entre el ${dayMonth(fromKey)} y el ${dayMonth(toKey)}. Decíselo con las fechas, buscá más adelante y reservale el primero que le sirva; la lista de espera es para adelantar ese turno.`
-          : `${until} y no hay turnos libres. Decíselo con la fecha («${until} y no encontré lugar»), ofrecé anotarlo en la lista de espera sin turno y creá una tarea de derivacion_humana para que recepción lo coordine.`),
+          : `${until} y no hay turnos libres. Decíselo con la fecha («${until} y no encontré lugar»), ofrecé anotarlo en la lista de espera sin turno (sin tarea: la lista de espera le avisa cuando se libere un lugar).`),
     };
   }
   const turnos = slots.map((s) => ({
@@ -845,7 +845,7 @@ export async function checkAvailability(
  * Para una prestación que pide otra antes (la colocación de implantes, la consulta de implantes):
  * el paciente tiene que haber tenido esa otra o tenerla reservada, o pedirla en la misma visita.
  */
-async function assertPrerequisites(catalog: Catalog, patient: Patient | null, visit: AppointmentType[]): Promise<void> {
+async function assertPrerequisites(catalog: Catalog, patient: Patient | null, visit: AppointmentType[], phone: string | null): Promise<void> {
   for (const t of visit) {
     if (!t.requires_type_id || visit.some((v) => v.id === t.requires_type_id)) continue;
     const required =
@@ -861,7 +861,9 @@ async function assertPrerequisites(catalog: Catalog, patient: Patient | null, vi
     if (had?.yes) continue;
     const offer = required.active && !required.panel_only
       ? `Ofrecé primero ese turno (id=${required.id}).`
-      : "Eso lo coordina el consultorio: creá una tarea de derivacion_humana.";
+      : phone
+        ? `Eso lo coordina el consultorio: decile que se comunique con recepción al ${phone}, sin crear tarea ni decirle que le van a escribir.`
+        : "Eso lo coordina el consultorio: creá una tarea de derivacion_humana.";
     throw new ToolError(`Para «${t.name}» el paciente tiene que haber tenido antes «${required.name}». ${offer} El tratamiento lo indica el profesional en esa consulta.`);
   }
 }
@@ -1335,7 +1337,7 @@ export async function bookAppointment(ctx: ToolContext, input: BookInput, opts: 
     .filter((t): t is AppointmentType => Boolean(t));
   if (!byPanel) {
     for (const p of parts) assertAgentCanBook(p.type);
-    await assertPrerequisites(catalog, patient, visit);
+    await assertPrerequisites(catalog, patient, visit, receptionPhone(clinic));
   }
   // Una persona no puede estar en dos turnos a la vez.
   for (const p of parts) {
@@ -1955,12 +1957,13 @@ async function loadReschedule(ctx: ToolContext, clinic: Clinic, id: string) {
   const parts = follower ? [appt, follower] : [appt];
   const types = await sql<Array<Pick<AppointmentType, "id" | "name" | "panel_only" | "agent_can_reschedule">>>`
     select id, name, panel_only, agent_can_reschedule from appointment_types where id = any(${parts.map((a) => a.appointment_type_id)}::uuid[])`;
-  const refer = "Creá una tarea de derivacion_humana para que recepción coordine el cambio. El turno original sigue reservado.";
+  const phone = receptionPhone(clinic);
+  const fallback = "Creá una tarea de derivacion_humana para que recepción coordine el cambio. El turno original sigue reservado.";
   const type = types.find((t) => t.id === appt.appointment_type_id);
   if (type && !agentCanMove(type, clinic)) {
     // Lo que da solo el consultorio se explica como siempre.
     if (type.panel_only && !clinic.move_panel_only) assertAgentCanBook(type);
-    throw new ToolError(`El cambio de «${type.name}» lo coordina recepción. ${refer}`);
+    throw new ToolError(receptionOnly(`El cambio de «${type.name}» lo coordina recepción.`, phone, fallback));
   }
   // Reglas del consultorio (Panel → Configuración → Turnos y urgencias).
   const terms = parseTerms(clinic.reception_only_terms);
@@ -1970,16 +1973,16 @@ async function loadReschedule(ctx: ToolContext, clinic: Clinic, id: string) {
       // Las notas cuentan en los turnos que cargó el consultorio (a mano o desde Smile Connect).
       const labels = [name, a.title, a.source === "smile_connect" || a.source === "panel" ? a.notes : null];
       const term = labels.map((label) => receptionOnlyTerm(label, terms)).find(Boolean);
-      if (term) throw new ToolError(`El cambio de un turno de ${term} lo coordina recepción. ${refer}`);
+      if (term) throw new ToolError(receptionOnly(`El cambio de un turno de ${term} lo coordina recepción.`, phone, fallback));
     }
   }
   const max = clinic.reschedule_max_minutes;
   if (max && Date.parse((follower ?? appt).ends_at) - Date.parse(appt.starts_at) > max * 60_000) {
-    throw new ToolError(`El cambio de una visita de más de ${durationPhrase(max)} lo coordina recepción. ${refer}`);
+    throw new ToolError(receptionOnly(`El cambio de una visita de más de ${durationPhrase(max)} lo coordina recepción.`, phone, fallback));
   }
   const notice = clinic.reschedule_notice_hours;
   if (notice && Date.parse(appt.starts_at) - Date.now() < notice * 3600_000) {
-    throw new ToolError(rescheduleNeedsReception(receptionPhone(clinic)));
+    throw new ToolError(rescheduleNeedsReception(phone));
   }
   return { patient, appt, follower };
 }
@@ -2091,7 +2094,7 @@ export async function createTask(
     ok: true,
     tarea_id: task.id,
     estado: "creada",
-    mensaje: taskCreatedMessage({ tipo: input.tipo, prioridad: task.priority, openNow }),
+    mensaje: taskCreatedMessage({ tipo: input.tipo, prioridad: task.priority, openNow, phone: receptionPhone(clinic) }),
   };
 }
 

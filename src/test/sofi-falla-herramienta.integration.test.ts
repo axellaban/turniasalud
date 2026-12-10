@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { TOOL_TECHNICAL_ERROR } from "@/lib/agent/tool-messages";
+import { TOOL_TECHNICAL_ERROR, technicalErrorMessage } from "@/lib/agent/tool-messages";
 import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup";
 
 // Mejora del laboratorio 3a2a9a9d (Guerra–Mininni): cuando una herramienta falla por un problema técnico, el error
@@ -7,6 +7,11 @@ import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup"
 // equipo…»). Ahora le pide ofrecer que recepción le escriba y crear el pedido con el sí del paciente.
 
 vi.mock("@/lib/n8n", () => ({ notifyN8n: vi.fn(async () => true) }));
+const axel = vi.hoisted(() => ({ texts: [] as string[] }));
+vi.mock("@/lib/chat-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat-guard")>()),
+  notifyAxel: vi.fn(async (text: string) => { axel.texts.push(text); return true; }),
+}));
 const broken = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/agent/service", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/agent/service")>();
@@ -78,6 +83,31 @@ describe.runIf(url)("una herramienta que falla por un problema técnico (mejora 
     expect(TOOL_TECHNICAL_ERROR).toContain("ofrecé que recepción le escriba por este WhatsApp");
     expect(TOOL_TECHNICAL_ERROR).toContain("con su sí, creá una tarea de derivacion_humana");
     expect(TOOL_TECHNICAL_ERROR).not.toContain("Disculpate y creá");
+  });
+
+  it("con teléfono cargado: al paciente le pasa el teléfono y a Axel le llega un aviso por charla y herramienta (10/12/2026)", async () => {
+    await sql`update clinics set handoff_phone = '223 555-0100' where id = ${clinicId}`;
+    // La prueba de arriba ya avisó por estas herramientas en esta charla.
+    await sql`delete from channel_events where key like 'admin:tecnico:%'`;
+    await new Promise((r) => setTimeout(r, 50));
+    axel.texts.length = 0;
+    broken.on = true;
+    try {
+      for (let i = 0; i < 2; i++) {
+        const r = await tool("ver_turnos_paciente", {});
+        expect(r.status).toBe(500);
+        expect(r.body).toEqual({ ok: false, error: technicalErrorMessage("223 555-0100") });
+      }
+    } finally {
+      broken.on = false;
+      await sql`update clinics set handoff_phone = null where id = ${clinicId}`;
+    }
+    expect(technicalErrorMessage("223 555-0100")).toMatch(/comunique con el consultorio al 223 555-0100.*No crees tarea/);
+    await vi.waitFor(() => expect(axel.texts).toHaveLength(1));
+    expect(axel.texts[0]).toMatch(/problema técnico[^]*Consultorio de prueba[^]*ver_turnos_paciente[^]*connection terminated/);
+    // El mismo error en la misma charla no vuelve a avisar.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(axel.texts).toHaveLength(1);
   });
 
   it("sin la falla, la misma herramienta responde normal", async () => {

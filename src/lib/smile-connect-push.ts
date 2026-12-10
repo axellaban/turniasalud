@@ -1,5 +1,7 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { after } from "next/server";
+import { adminAlertText, alertAdminLater } from "./admin-alert";
 import { syncPendingCalendar } from "./calendar/sync";
 import { queueAppointmentNotice, sendPendingNotices } from "./clinic-notices";
 import { json, pgErrorCode, retryTransaction, sql, type TransactionSql } from "./db";
@@ -545,9 +547,17 @@ async function verifyNewAppointment(tx: TransactionSql, client: SmileClient, row
 
 /** Aviso al consultorio (si cargó celulares) cuando algo quedó para hacer a mano. */
 async function noticeReview(tx: TransactionSql, row: Row, message: string) {
+  const [p] = await tx<Array<{ full_name: string | null; phone: string | null }>>`select full_name, phone from patients where id = ${row.patient_id}`;
+  // También a Axel (admin, 0022), con o sin celulares del consultorio: decisión del 10/12/2026.
+  const [clinic] = await tx<Array<{ name: string }>>`select name from clinics where id = ${row.clinic_id}`;
+  alertAdminLater(`smile-revisar:${row.id}:${createHash("sha256").update(message).digest("hex").slice(0, 16)}`, adminAlertText("Pedido de Smile Connect para revisar", [
+    `Clínica: ${clinic?.name ?? row.clinic_id}`,
+    `Turno: ${describe(row)}`,
+    `Paciente: ${[p?.full_name ?? "sin nombre", p?.phone ? displayPhone(p.phone) : null].filter(Boolean).join(" · ")}`,
+    `Qué pasó: ${message.slice(0, 400)}`,
+  ]));
   const phones = await tx<Array<{ phone: string }>>`select phone from clinic_notice_phones where clinic_id = ${row.clinic_id}`;
   if (!phones.length) return;
-  const [p] = await tx<Array<{ full_name: string | null; phone: string | null }>>`select full_name, phone from patients where id = ${row.patient_id}`;
   const body = [
     "⚠️ *Revisar en Smile Connect*",
     message,
@@ -1012,6 +1022,15 @@ export async function noticeDelayedRequests(clinicId: string): Promise<number> {
         values (${clinicId}, ${phone}, 'smile_paciente', ${row.id},
           ${`${what} La agenda del consultorio está demorada y todavía no lo pudimos confirmar. Recepción ya lo tiene y te confirmamos por este WhatsApp en cuanto quede.\n\nNo hace falta que vuelvas a escribir.`})`;
       sent++;
+    }
+    if (rows.length) {
+      const [clinic] = await tx<Array<{ name: string }>>`select name from clinics where id = ${clinicId}`;
+      const ids = rows.map((r) => r.id).sort().join(",");
+      alertAdminLater(`smile-demora:${clinicId}:${createHash("sha256").update(ids).digest("hex").slice(0, 16)}`, adminAlertText("Smile Connect demorado: pedidos de pacientes esperando", [
+        `Clínica: ${clinic?.name ?? clinicId}`,
+        `Pedidos: ${rows.length}. Turnia los sigue intentando y a los pacientes ya se les avisó que están demorados.`,
+        ...rows.slice(0, 5).map((r) => `- ${humanSlot(new Date(r.starts_at), r.timezone)} con ${r.professional}${r.smile_management ? ` (${r.smile_management.operation})` : ""}`),
+      ]));
     }
     return sent;
   });

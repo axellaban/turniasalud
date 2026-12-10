@@ -188,7 +188,7 @@ export function rescheduleRulesText(
   return [
     "Mover y cancelar turnos:",
     ...lines.map((l) => `- ${l}`),
-    "- Si la herramienta indica que lo coordina recepción, creá una tarea de derivacion_humana y aclarale al paciente que conserva el turno original. Si te dice que no se puede por este medio, hacé lo que indica: pasale el teléfono de recepción, sin tarea.",
+    "- Si la herramienta indica que lo coordina recepción, hacé lo que indica: si te da el teléfono de recepción, pasáselo al paciente sin crear tarea; si no, creá una tarea de derivacion_humana. Aclarale que conserva el turno original.",
   ].join("\n");
 }
 
