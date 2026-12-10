@@ -926,6 +926,31 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
       }
     });
 
+    it("si pide alguien del equipo por WhatsApp, también le llega la confirmación cuando se verifica", async () => {
+      const staffPhone = "5491100006188";
+      let bookedId: string | null = null;
+      await sql`insert into clinic_staff_phones (clinic_id, phone, name) values (${gm}, ${staffPhone}, 'Recepción de prueba')`;
+      try {
+        fake.whatsapps.length = 0;
+        const booking = await tool("reservar_turno", {
+          clinic_id: gm, profesional_id: gmPro, tipo_turno_id: gmConsult, inicio: at(27, "10:00"), nombre_completo: "Juana Ficticia",
+        }, staffPhone);
+        expect(booking).toMatchObject({ ok: false, pendiente_confirmacion: true });
+        bookedId = booking.turno_id!;
+        expect((await sql`select smile_reply_phone from appointments where id = ${booking.turno_id!}`)[0].smile_reply_phone).toBe(staffPhone);
+        expect(await push.pushPendingSmile(gm, booking.turno_id)).toMatchObject({ ok: 1 });
+        await send();
+        expect(fake.whatsapps.map((w) => w.chatId)).toContain(`${staffPhone}@c.us`);
+      } finally {
+        await sql`delete from clinic_staff_phones where clinic_id = ${gm} and phone = ${staffPhone}`;
+        await sql`update clinic_notices set status = 'vencido' where clinic_id = ${gm} and status in ('pendiente', 'error')`;
+        // Que esta alta no cuente para el freno de cambios por hora de las pruebas siguientes.
+        await sql`delete from smile_connect_changes where appointment_id = ${bookedId}`;
+        await sql`update smile_connect_connections set api_writes_paused = null where clinic_id = ${gm}`;
+        fake.whatsapps.length = 0;
+      }
+    });
+
     it("recupera un alta cuya respuesta se perdió y envía una sola confirmación", async () => {
       fake.calls.length = 0;
       const [a, b] = await Promise.all([book(20), book(20)]);
