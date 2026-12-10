@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyServerRules, rememberAppointments, simWorldOf, slotStart, type SimMemory, type SimWorld } from "./server-rules";
 import { pastAppointmentDate } from "../agent/past-date";
-import { TOOL_TECHNICAL_ERROR } from "../agent/tool-messages";
+import { TOOL_TECHNICAL_ERROR, cancelNeedsReception, rescheduleNeedsReception } from "../agent/tool-messages";
 
 // Martes 1/12/2026 a las 9 (Buenos Aires).
 const NOW = Date.parse("2026-12-01T09:00:00-03:00");
@@ -64,6 +64,12 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
     expect(applyServerRules("cancelar_turno", { turno_id: "t2" }, ok, world, memory)).toBe(ok);
     // Sin plazo cargado, cancela como en producción.
     expect(applyServerRules("cancelar_turno", { turno_id: "t1" }, ok, { ...world, cancelNoticeHours: null }, memory)).toBe(ok);
+    // Con el teléfono de recepción, el mismo texto que en producción: que llame, sin tarea.
+    const withPhone = { ...world, receptionPhone: "223 555-0100" };
+    expect(applyServerRules("cancelar_turno", { turno_id: "t1" }, ok, withPhone, memory))
+      .toMatchObject({ ok: false, error: cancelNeedsReception("223 555-0100") });
+    expect(applyServerRules("reprogramar_turno", { turno_id: "t1" }, ok, withPhone, memory))
+      .toMatchObject({ ok: false, error: rescheduleNeedsReception("223 555-0100") });
   });
 
   it("entiende el «cuando» de una respuesta fija con el año más cercano", () => {

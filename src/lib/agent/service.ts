@@ -8,7 +8,7 @@ import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, 
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "./past-date";
-import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_NO_SLOTS, taskCreatedMessage } from "./tool-messages";
+import { URGENT_NO_SLOTS, cancelNeedsReception, receptionPhone, rescheduleNeedsReception, taskCreatedMessage } from "./tool-messages";
 import {
   TASK_ALREADY_EXISTS, TASK_NO_CHANGES, TASK_NOT_FOUND, TASK_PICK_ONE, TASK_RESOLVED, TASK_UPDATED, TASK_VOIDED,
   VOID_ALREADY, VOID_DONE, VOID_NOT_FOUND, mergeTaskDetails, persistedTask, taskRequestKey,
@@ -1672,7 +1672,7 @@ export async function cancelAppointment(ctx: ToolContext, input: { turno_id: str
   assertNotOver(appt);
   const notice = clinic.cancel_notice_hours;
   if (notice && !ctx.staff && Date.parse(appt.starts_at) - Date.now() < notice * 3600_000) {
-    throw new ToolError(CANCEL_NEEDS_RECEPTION);
+    throw new ToolError(cancelNeedsReception(receptionPhone(clinic)));
   }
   const via = sourceFromChannel(ctx.channel, ctx.patientPhone);
   if (await usesSmileManagement(clinic.id)) {
@@ -1979,7 +1979,7 @@ async function loadReschedule(ctx: ToolContext, clinic: Clinic, id: string) {
   }
   const notice = clinic.reschedule_notice_hours;
   if (notice && Date.parse(appt.starts_at) - Date.now() < notice * 3600_000) {
-    throw new ToolError(RESCHEDULE_NEEDS_RECEPTION);
+    throw new ToolError(rescheduleNeedsReception(receptionPhone(clinic)));
   }
   return { patient, appt, follower };
 }

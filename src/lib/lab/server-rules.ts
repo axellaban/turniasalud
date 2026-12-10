@@ -8,7 +8,7 @@
 
 import { addDaysKey, humanSlot, localDateKey, parseDateKey, timeToMinutes, weekdayOfKey, zonedParts, zonedTimeToUtc } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "../agent/past-date";
-import { CANCEL_NEEDS_RECEPTION, RESCHEDULE_NEEDS_RECEPTION, URGENT_TASK_CREATED, withoutOutdated } from "../agent/tool-messages";
+import { URGENT_TASK_CREATED, cancelNeedsReception, receptionPhone, rescheduleNeedsReception, withoutOutdated } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
 /** Un horario de atención cargado: día de la semana y minutos desde la medianoche (de «from» a «to»). */
@@ -30,6 +30,8 @@ export type SimWorld = {
   professionals: SimProfessional[];
   cancelNoticeHours: number | null;
   rescheduleNoticeHours: number | null;
+  /** El teléfono de recepción que Sofi le pasa al paciente cuando el plazo no alcanza (vacío: deja una tarea). */
+  receptionPhone?: string | null;
 };
 
 /**
@@ -38,7 +40,10 @@ export type SimWorld = {
  * sin los días sin atención, el simulador devolvía como libres días que Sofi veía bloqueados en el catálogo. Puro.
  */
 export function simWorldOf(
-  clinic: { timezone: string; booking_weekdays: number[] | null; cancel_notice_hours: number | null; reschedule_notice_hours: number | null },
+  clinic: {
+    timezone: string; booking_weekdays: number[] | null; cancel_notice_hours: number | null; reschedule_notice_hours: number | null;
+    handoff_phone?: string | null; phone?: string | null;
+  },
   catalog: {
     professionals: Array<{ id: string; full_name: string; gender: "mujer" | "hombre" | null }>;
     schedules: Array<{ professional_id: string; weekday: number; start_time: string; end_time: string }>;
@@ -53,6 +58,7 @@ export function simWorldOf(
     timeZone: clinic.timezone,
     cancelNoticeHours: clinic.cancel_notice_hours,
     rescheduleNoticeHours: clinic.reschedule_notice_hours,
+    receptionPhone: receptionPhone(clinic),
     professionals: catalog.professionals.map((p) => {
       const own = catalog.schedules.filter((s) => s.professional_id === p.id && (allowed == null || allowed.includes(s.weekday)));
       return {
@@ -180,7 +186,8 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
       return { ok: false, error: "Ese turno ya pasó: no se puede cancelar ni mover. Si el paciente quiere otro, buscá uno nuevo." };
     }
     if (notice && start !== undefined && start - world.now < notice * 3600_000) {
-      return { ok: false, error: tool === "cancelar_turno" ? CANCEL_NEEDS_RECEPTION : RESCHEDULE_NEEDS_RECEPTION };
+      const phone = world.receptionPhone ?? null;
+      return { ok: false, error: tool === "cancelar_turno" ? cancelNeedsReception(phone) : rescheduleNeedsReception(phone) };
     }
   }
 
