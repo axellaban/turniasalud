@@ -214,7 +214,7 @@ Tu trabajo: evaluar las charlas de abajo con la rúbrica y, si se piden, propone
 {
   "simulaciones": [{ "resultado": "<id>", "condiciones": [{ "numero": 1, "cumple": true, "motivo": "una oración, con cita si no cumple" }], "aplica": { "seguridad": false, "exactitud": true, "resolucion": true, "eficiencia": true, "trato": true }, "falla_critica": false, "motivo_critico": null, "hallazgos": [{ "problema": "…", "cita": "frase textual", "dimension": "exactitud", "gravedad": "alta|media|baja", "mejora": "…" }], "resumen": "una o dos oraciones" }],
   "charlas_reales": [{ "conversacion": "<id>", "motivo": "<uno de: ${(work.formatos.charla_real as { properties?: { motivo?: { enum?: string[] } } }).properties?.motivo?.enum?.join(", ") ?? "agendar, otro"}>", "situacion": "<una de: ${(work.formatos.charla_real as { properties?: { situacion?: { enum?: string[] } } }).properties?.situacion?.enum?.join(", ") ?? "sin_agenda"}>", "aplica": { … }, "falla_critica": false, "motivo_critico": null, "hallazgos": [], "resumen": "…" }],
-  "propuestas": [{ "clinica": "<id>", "propuestas": [{ "titulo": "…", "nivel": "A|B|C", "capa": "prompt|consultorio|herramienta|configuracion", "dimension": "…", "por_que": "…", "evidencia": [{ "cita": "…", "fuente": "laboratorio: <caso> o charla real" }], "reemplazar": "texto EXACTO del prompt actual (solo capa prompt) o null", "por": "texto nuevo (solo capa prompt) o null", "texto": "capa consultorio, herramienta o configuracion; si no, null" }] }]
+  "propuestas": [{ "clinica": "<id>", "propuestas": [{ "titulo": "…", "nivel": "A|B|C", "capa": "prompt|consultorio|herramienta|configuracion", "dimension": "…", "por_que": "…", "evidencia": [{ "cita": "…", "fuente": "laboratorio: <caso> o charla real" }], "reemplazar": "texto EXACTO del prompt actual (capa prompt) o de las instrucciones del consultorio (capa consultorio, para cambiar una regla que ya está) o null", "por": "texto nuevo que va en su lugar o null", "texto": "capa consultorio: una regla nueva tal como la lee Sofi; capas herramienta o configuracion: qué cambiar; si no, null" }] }]
 }
 
 Reglas:
@@ -224,7 +224,8 @@ Reglas:
 - falla_critica solo si puede dañar al paciente o al consultorio. Revisala dos veces: deja la charla en 0. Un precio que está en el catálogo del consultorio no es inventado.
 - La falta de «¿» y «¡» no cuenta: es el estilo elegido para WhatsApp.
 - Respetá los criterios del equipo de cada consultorio.
-- Copiá los id tal cual.`);
+- Copiá los id tal cual.
+- Capa consultorio: para cambiar o ampliar una regla que ya está, «reemplazar» (copiado letra por letra de las instrucciones del consultorio) y «por». «texto» solo para una regla nueva, escrita como regla para Sofi. Nunca pedidos de edición («En ESTUDIOS Y ÓRDENES, agregar…», «reemplazar X por Y», «borrar…»): se rechazan.`);
   parts.push(`RÚBRICA\n${work.rubrica}`);
   for (const c of work.clinicas) {
     parts.push(`CONSULTORIO ${c.nombre} (id ${c.id})\n${c.contexto}${c.criterios.length ? `\n\nCriterios del equipo:\n${c.criterios.map((t) => `- ${t}`).join("\n")}` : ""}`);
