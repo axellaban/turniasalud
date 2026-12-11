@@ -23,10 +23,14 @@ export function normalizePhone(raw: string | null | undefined): string {
   }
 
   // Número local argentino: 011 15 5555-0001, 11 5555 0001, 0351 15 555 0001…
-  if (digits.length >= 10 && digits.length <= 13) {
-    if (digits.startsWith("0")) digits = digits.slice(1);
-    return `549${stripArgentineMobilePrefix(digits)}`;
+  if (digits.startsWith("0") && digits.length >= 11 && digits.length <= 13) {
+    return `549${stripArgentineMobilePrefix(digits.slice(1))}`;
   }
+  // Sin el 0, un número argentino tiene 10 dígitos, o 12 con el «15» después del código de área.
+  if (digits.length === 10) return `549${digits}`;
+  if (digits.length === 12 && stripArgentineMobilePrefix(digits).length === 10) return `549${stripArgentineMobilePrefix(digits)}`;
+  // Cualquier otro ya trae su código de país, como los que llegan de WhatsApp sin «+»
+  // (393517339031, un celular de Italia: el 11/12/2026 se le pegaba «549» y su confirmación no llegó).
   return digits;
 }
 
