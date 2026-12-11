@@ -8,7 +8,7 @@ import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, 
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "./past-date";
-import { cancelNeedsReception, receptionOnly, receptionPhone, rescheduleNeedsReception, taskCreatedMessage, urgentNoSlots } from "./tool-messages";
+import { cancelNeedsReception, goesByPhone, receptionOnly, receptionPhone, rescheduleNeedsReception, taskCreatedMessage, taskNotCreated, urgentNoSlots } from "./tool-messages";
 import {
   TASK_ALREADY_EXISTS, TASK_NO_CHANGES, TASK_NOT_FOUND, TASK_PICK_ONE, TASK_RESOLVED, TASK_UPDATED, TASK_VOIDED,
   VOID_ALREADY, VOID_DONE, VOID_NOT_FOUND, mergeTaskDetails, persistedTask, taskRequestKey,
@@ -2026,6 +2026,18 @@ export async function rescheduleClinicAppointment(
 // ---------------------------------------------------------------------------
 // ¿Escribe un tester? Vive en testers.ts para que la conversación también se marque como prueba.
 export { isTesterPhone } from "../testers";
+
+/**
+ * crear_tarea de Sofi. Urgencias y «hablar con una persona» de un paciente, con teléfono cargado: no se anotan
+ * (quedaban en el limbo, decisión de Axel del 10 y 11/12/2026) y Sofi le pasa el teléfono. El equipo sí anota.
+ */
+export async function requestTask(ctx: ToolContext, input: { tipo: TaskType; prioridad?: TaskPriority; titulo: string; detalle?: string }) {
+  if (!ctx.staff && goesByPhone(input)) {
+    const phone = receptionPhone(await getClinic(ctx.clinicId));
+    if (phone) return { ok: false, sin_tarea: true, error: taskNotCreated(input, phone) };
+  }
+  return createTask(ctx, input);
+}
 
 export async function createTask(
   ctx: ToolContext,

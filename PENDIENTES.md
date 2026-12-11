@@ -18,6 +18,7 @@ Smile Connect avisó que terminó la integración. La clave nueva, cargada en pr
   - **A Axel por WhatsApp (0022, `notifyAxel`):** los problemas técnicos de las herramientas de Sofi (uno por charla y herramienta) y los pedidos de Smile Connect para revisar o demorados. Código: `src/lib/admin-alert.ts`. Al paciente, en esos casos, también el teléfono del consultorio.
   - **Sin turnos libres:** solo la lista de espera, sin tarea.
   - **Sin cambios:** obra social que nadie atiende, consulta clínica, recetas y administrativo siguen con su tarea («lo contactan»). Si Axel quiere, se pasan al teléfono también.
+- [x] **Urgencias y «hablar con una persona» nunca como tarea (11/12, prueba de Axel):** `crear_tarea` (vía `requestTask`) no anota una urgencia, algo urgente ni una derivación de un paciente si la clínica tiene teléfono: le devuelve a Sofi que pase el teléfono. El módulo odontológico ya no dice «tarea urgente y cuándo lo contactan». En la información de la clínica va un solo «teléfono para resolver por teléfono» (el de derivaciones o, si no hay, el del consultorio); el fijo, solo si lo piden. El Laboratorio simula y puntúa igual.
 - [ ] **Prueba de «Marcar confirmado»:** turno de prueba de Axel en Smile, viernes 15/1 a las 11:00 con el Dr. Mininni. Responder «confirmo», ver que en Smile figure confirmado y después cancelarlo.
 
 ## Incidente del whatsapp de demos 5483 — 07/12/2026

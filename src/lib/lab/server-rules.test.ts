@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyServerRules, rememberAppointments, simWorldOf, slotStart, type SimMemory, type SimWorld } from "./server-rules";
 import { pastAppointmentDate } from "../agent/past-date";
-import { TOOL_TECHNICAL_ERROR, cancelNeedsReception, rescheduleNeedsReception } from "../agent/tool-messages";
+import { TOOL_TECHNICAL_ERROR, cancelNeedsReception, rescheduleNeedsReception, taskNotCreated, urgentNoSlots } from "../agent/tool-messages";
 
 // Martes 1/12/2026 a las 9 (Buenos Aires).
 const NOW = Date.parse("2026-12-01T09:00:00-03:00");
@@ -70,6 +70,16 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
       .toMatchObject({ ok: false, error: cancelNeedsReception("223 555-0100") });
     expect(applyServerRules("reprogramar_turno", { turno_id: "t1" }, ok, withPhone, memory))
       .toMatchObject({ ok: false, error: rescheduleNeedsReception("223 555-0100") });
+  });
+
+  it("con teléfono de la clínica, una urgencia no queda como tarea: igual que en producción (11/12/2026)", () => {
+    const withPhone = { ...world, receptionPhone: "223 555-0100" };
+    const created = { ok: true, tarea_id: "t", mensaje: "Tarea creada para el equipo." };
+    expect(applyServerRules("crear_tarea", { tipo: "urgencia", prioridad: "urgente" }, created, withPhone, new Map()))
+      .toEqual({ ok: false, sin_tarea: true, error: taskNotCreated({ tipo: "urgencia", prioridad: "urgente" }, "223 555-0100") });
+    expect(applyServerRules("crear_tarea", { tipo: "receta" }, created, withPhone, new Map())).toBe(created);
+    const full = { ok: true, turnos: [], mensaje: "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia»." };
+    expect(applyServerRules("consultar_disponibilidad", {}, full, withPhone, new Map())).toMatchObject({ mensaje: urgentNoSlots("223 555-0100") });
   });
 
   it("entiende el «cuando» de una respuesta fija con el año más cercano", () => {

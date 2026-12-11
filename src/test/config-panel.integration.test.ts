@@ -93,8 +93,15 @@ describe.runIf(url)("Configuración del consultorio", () => {
     expect(clinicInfoText({ ...clinic, hours_text: "Lunes a miércoles de 9 a 17:30" }, undefined, { schedules })).not.toContain("según la agenda");
     // El mismo teléfono para el paciente y para derivar: una sola línea.
     const phones = clinicInfoText({ ...clinic, phone: "223 555-0000", handoff_phone: "2235550000" });
-    expect(phones).toContain("Teléfono: 223 555-0000 (es también el de recepción para derivaciones)");
-    expect(phones).not.toContain("Teléfono de recepción para derivaciones");
+    expect(phones.match(/223 ?555-?0000/g)).toHaveLength(1);
+    expect(phones).toContain("Teléfono para resolver por teléfono (el único que le pasás al paciente");
+    // Dos distintos (prueba de Axel del 11/12/2026): Sofi daba uno para cancelar y otro para hablar con una persona.
+    // Uno solo para pasarle al paciente; el fijo, solo si lo pide.
+    const two = clinicInfoText({ ...clinic, phone: "(011) 4804-1151", handoff_phone: "+54 9 11 2403-7668" });
+    expect(two).toContain("Teléfono para resolver por teléfono (el único que le pasás al paciente para cancelar o mover con poco aviso, urgencias, hablar con una persona o lo que no se puede por este medio, aunque otro texto nombre otro número): +54 9 11 2403-7668");
+    expect(two).toContain("Teléfono fijo del consultorio (solo si lo pide): (011) 4804-1151");
+    // Sin el de derivaciones, el del consultorio es el que se pasa.
+    expect(clinicInfoText({ ...clinic, phone: "(011) 4804-1151", handoff_phone: null })).toContain("Teléfono para resolver por teléfono (el único que le pasás al paciente para cancelar o mover con poco aviso, urgencias, hablar con una persona o lo que no se puede por este medio, aunque otro texto nombre otro número): (011) 4804-1151");
   });
   it("regla: con Smile Connect como fuente, lo que se maneja allá aparece con candado en todas las pestañas", async () => {
     const render = async (path: string) => renderToStaticMarkup((await (await import(`@/app/panel/(app)/configuracion/${path}page`)).default()) as React.ReactElement);

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysKey, localDateKey, weekdayOfKey } from "@/lib/time";
-import { CANCEL_NEEDS_RECEPTION, cancelNeedsReception, rescheduleNeedsReception } from "@/lib/agent/tool-messages";
+import { CANCEL_NEEDS_RECEPTION, cancelNeedsReception, rescheduleNeedsReception, taskNotCreated } from "@/lib/agent/tool-messages";
 import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup";
 
 // Reglas de turnos del panel que hacen cumplir las herramientas de Sofi (PLAN_PROTOCOLOS.md):
@@ -338,6 +338,33 @@ describe.runIf(url)("reglas de turnos del panel en las herramientas de Sofi", ()
     } finally {
       await sql`update appointment_types set requires_type_id = null where id = ${colocacion}`;
       await clearAppointments();
+    }
+  });
+
+  it("una urgencia o «hablar con una persona» no queda como tarea: Sofi pasa el teléfono (11/12/2026)", async () => {
+    const staffPhone = "5491100006191";
+    await sql`update clinics set handoff_phone = '+54 9 11 2403-0000' where id = ${clinicId}`;
+    await sql`insert into clinic_staff_phones (clinic_id, phone, name) values (${clinicId}, ${staffPhone}, 'Recepción')`;
+    const count = async () => (await sql`select count(*)::int as n from tasks where clinic_id = ${clinicId}`)[0].n as number;
+    try {
+      const before = await count();
+      const urgent = await tool("crear_tarea", { tipo: "urgencia", prioridad: "urgente", titulo: "Dolor fuerte", detalle: "Le late la muela" });
+      expect(urgent).toMatchObject({ ok: false, sin_tarea: true, error: taskNotCreated({ tipo: "urgencia", prioridad: "urgente" }, "+54 9 11 2403-0000") });
+      expect(String(urgent.error)).toMatch(/No se anota[^]*\+54 9 11 2403-0000[^]*llame ya/);
+      expect(await tool("crear_tarea", { tipo: "consulta_clinica", prioridad: "urgente", titulo: "Sangra después de la extracción" }))
+        .toMatchObject({ ok: false, sin_tarea: true });
+      expect(await tool("crear_tarea", { tipo: "derivacion_humana", titulo: "Quiere hablar con una persona" }))
+        .toMatchObject({ ok: false, sin_tarea: true });
+      expect(await count()).toBe(before);
+      // Lo demás se sigue anotando, y el equipo anota lo que quiera.
+      expect(await tool("crear_tarea", { tipo: "receta", titulo: "Renovar receta" })).toMatchObject({ ok: true });
+      expect(await tool("crear_tarea", { tipo: "urgencia", prioridad: "urgente", titulo: "Llamar a Juana" }, staffPhone)).toMatchObject({ ok: true });
+      // Sin ningún teléfono cargado, la urgencia queda como tarea (como antes).
+      await sql`update clinics set handoff_phone = null, phone = null where id = ${clinicId}`;
+      expect(await tool("crear_tarea", { tipo: "urgencia", prioridad: "urgente", titulo: "Dolor" })).toMatchObject({ ok: true });
+    } finally {
+      await sql`update clinics set handoff_phone = null where id = ${clinicId}`;
+      await sql`delete from clinic_staff_phones where clinic_id = ${clinicId} and phone = ${staffPhone}`;
     }
   });
 
