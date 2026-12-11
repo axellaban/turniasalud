@@ -148,8 +148,14 @@ export async function saveProposalDrafts(clinic: Clinic, drafts: ProposalDraft[]
   const created: Array<{ id: string; layer: ProposalLayer; valid: boolean }> = [];
   for (const d of drafts) {
     if (known.has(d.titulo.trim().toLowerCase())) continue;
-    const change = d.capa === "prompt" ? { old_str: d.reemplazar ?? "", new_str: d.por ?? "" } : { text: d.texto ?? "" };
-    const problem = d.capa === "prompt" ? patchProblem(prompt.prompt, change as { old_str: string; new_str: string }) : (d.texto ? null : "Falta el texto del cambio.");
+    const { change, problem } = d.capa === "prompt"
+      ? (() => {
+        const change = { old_str: d.reemplazar ?? "", new_str: d.por ?? "" };
+        return { change, problem: patchProblem(prompt.prompt, change) };
+      })()
+      : d.capa === "consultorio"
+      ? clinicChange(clinic.agent_context ?? "", d)
+      : { change: { text: d.texto ?? "" }, problem: d.texto ? null : "Falta el texto del cambio." };
     const [row] = await sql<Array<{ id: string }>>`
       insert into lab_proposals ${sql({
         clinic_id: clinic.id,
@@ -461,6 +467,43 @@ async function publishSofi(): Promise<void> {
 
 const asLine = (text: string) => (text.trim().startsWith("-") ? text.trim() : `- ${text.trim()}`);
 
+/**
+ * ¿El texto de una regla del consultorio es en realidad un pedido de edición («En ESTUDIOS Y ÓRDENES, agregar…»,
+ * «reemplazar X por Y», «Borrar…»)? Antes se sumaba tal cual al final de las instrucciones y Sofi lo leía como una
+ * regla (Guerra–Mininni, 11/12/2026: siete pedidos así al final de FORMATO). Esos cambios van con «reemplazar»
+ * y «por». Puro.
+ */
+export function editInstructionProblem(text: string): string | null {
+  const t = text.trim().replace(/^-\s*/, "");
+  // Los pedidos usan el infinitivo («agregar», «reemplazar»); las reglas para Sofi, el voseo («pasale», «agregá»).
+  const verbs = "(agregar|sumar|añadir|reemplazar|cambiar|borrar|sacar|quitar|pasar|mover|eliminar)\\b";
+  const section = new RegExp(`^en (la sección |el apartado |la parte )?[«"“]?[^,:.]{2,60}[»"”]?\\s*[,:]\\s*(después de [^,]+,\\s*)?${verbs}`, "i");
+  const order = /^(reemplazar|agregar|añadir|borrar|eliminar|quitar)\b/i;
+  return section.test(t) || order.test(t)
+    ? "El texto es un pedido de edición («En …, agregar», «reemplazar…»), no una regla: para cambiar una parte de las instrucciones, usá «reemplazar» con el fragmento exacto y «por» con el nuevo."
+    : null;
+}
+
+/** Por qué un reemplazo no se puede aplicar a las instrucciones del consultorio, o null si se puede. Puro. */
+export function instructionsPatchProblem(instructions: string, change: { old_str?: string; new_str?: string }): string | null {
+  if (!change.old_str || !change.new_str) return "El cambio está incompleto.";
+  if (change.old_str === change.new_str) return "El cambio no cambia nada.";
+  const first = instructions.indexOf(change.old_str);
+  if (first < 0) return "El texto a reemplazar ya no está en las instrucciones del consultorio (cambió desde que se propuso).";
+  if (instructions.indexOf(change.old_str, first + 1) >= 0) return "El texto a reemplazar aparece más de una vez en las instrucciones del consultorio.";
+  return null;
+}
+
+/** El cambio de una regla del consultorio: reemplazo de un fragmento o una regla nueva al final, y su problema. Puro. */
+export function clinicChange(instructions: string, d: { reemplazar?: string | null; por?: string | null; texto?: string | null }) {
+  if (d.reemplazar?.trim()) {
+    const change = { old_str: d.reemplazar, new_str: d.por ?? "" };
+    return { change, problem: instructionsPatchProblem(instructions, change) };
+  }
+  const text = d.texto?.trim() ?? "";
+  return { change: { text }, problem: text ? editInstructionProblem(text) : "Falta el texto del cambio." };
+}
+
 export async function approveProposal(id: string, actor: string, opts: { clinicConfirmed?: boolean } = {}): Promise<string> {
   const p = await getProposal(id);
   if (!p) throw new Error("No encontré la mejora.");
@@ -481,13 +524,30 @@ export async function approveProposal(id: string, actor: string, opts: { clinicC
   if (p.layer === "consultorio") {
     if (!p.clinic_id) throw new Error("La mejora no tiene consultorio.");
     if (!opts.clinicConfirmed) throw new Error("Es una regla del consultorio: confirmá que el consultorio la aprobó.");
+    const replace = Boolean(p.change.old_str);
     const text = (p.change.text ?? "").trim();
-    if (!text) throw new Error("La mejora no tiene el texto a sumar.");
+    if (!replace) {
+      if (!text) throw new Error("La mejora no tiene el texto a sumar.");
+      const problem = editInstructionProblem(text);
+      if (problem) throw new Error(problem);
+    }
     await sql.begin(async (tx) => {
-      await tx`
-        update clinics set agent_context = case when coalesce(agent_context, '') = '' then ${asLine(text)} else agent_context || E'\n' || ${asLine(text)} end,
-          context_revision = context_revision + 1, updated_at = now()
-        where id = ${p.clinic_id}`;
+      if (replace) {
+        // Reemplaza el fragmento en su lugar (no al final), si sigue estando una sola vez.
+        const [row] = await tx<Array<{ agent_context: string | null }>>`select agent_context from clinics where id = ${p.clinic_id} for update`;
+        const current = row?.agent_context ?? "";
+        const problem = instructionsPatchProblem(current, p.change);
+        if (problem) throw new Error(problem);
+        await tx`
+          update clinics set agent_context = ${current.replace(p.change.old_str!, () => p.change.new_str!)},
+            context_revision = context_revision + 1, updated_at = now()
+          where id = ${p.clinic_id}`;
+      } else {
+        await tx`
+          update clinics set agent_context = case when coalesce(agent_context, '') = '' then ${asLine(text)} else agent_context || E'\n' || ${asLine(text)} end,
+            context_revision = context_revision + 1, updated_at = now()
+          where id = ${p.clinic_id}`;
+      }
       await tx`insert into clinic_changes (clinic_id, actor, area) values (${p.clinic_id}, ${actor}, 'Laboratorio de Sofi: instrucciones')`;
       await tx`update lab_proposals set status = 'aplicada', decided_by = ${actor}, decided_at = now(), applied_at = now(), apply_error = null where id = ${id}`;
     });
@@ -526,6 +586,19 @@ export async function revertProposal(id: string, actor: string): Promise<string>
     await sql`update lab_proposals set status = 'rechazada', decision_reason = 'Se quitó de Sofi.', decided_by = ${actor}, decided_at = now() where id = ${id}`;
     await publishSofi();
     return "Listo: Sofi volvió a la versión sin ese cambio.";
+  }
+  if (p.layer === "consultorio" && p.status === "aplicada" && p.clinic_id && p.change.old_str) {
+    // Un reemplazo vuelve atrás si el texto nuevo sigue estando una sola vez.
+    const [row] = await sql<Array<{ agent_context: string | null }>>`select agent_context from clinics where id = ${p.clinic_id}`;
+    const current = row?.agent_context ?? "";
+    const problem = instructionsPatchProblem(current, { old_str: p.change.new_str, new_str: p.change.old_str });
+    if (problem) throw new Error(`No se puede volver atrás: ${problem.replace("El texto a reemplazar", "El texto de la mejora")}`);
+    await sql`
+      update clinics set agent_context = ${current.replace(p.change.new_str!, () => p.change.old_str!)},
+        context_revision = context_revision + 1, updated_at = now()
+      where id = ${p.clinic_id}`;
+    await sql`update lab_proposals set status = 'rechazada', decision_reason = 'Se quitó de las instrucciones.', decided_by = ${actor}, decided_at = now() where id = ${id}`;
+    return "Listo: las instrucciones del consultorio volvieron al texto anterior.";
   }
   if (p.layer === "consultorio" && p.status === "aplicada" && p.clinic_id) {
     const line = asLine(p.change.text ?? "");

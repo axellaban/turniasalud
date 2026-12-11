@@ -135,7 +135,7 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
 
               <section>
                 <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-brand-900/65">Qué cambia</p>
-                {current.layer === "prompt" ? (
+                {current.layer === "prompt" || current.change.old_str ? (
                   <div className="overflow-x-auto rounded-xl border border-brand-900/10 font-mono text-xs leading-relaxed">
                     <p className="whitespace-pre-wrap bg-red-50 px-3 py-2 text-red-900">− {current.change.old_str}</p>
                     <p className="whitespace-pre-wrap bg-emerald/10 px-3 py-2 text-emerald-700">+ {current.change.new_str}</p>
@@ -143,7 +143,7 @@ export default async function ProposalsPage({ searchParams }: PageProps<"/panel/
                 ) : (
                   <p className="whitespace-pre-wrap rounded-xl bg-[#f6f7fb] px-3 py-2 text-sm">{current.change.text}</p>
                 )}
-                {current.layer === "consultorio" && <p className="mt-1.5 text-xs text-brand-900/65">Se suma al final de las instrucciones de {clinic.name} (Configuración). Tiene efecto en la próxima charla.</p>}
+                {current.layer === "consultorio" && <p className="mt-1.5 text-xs text-brand-900/65">{current.change.old_str ? "Reemplaza ese texto, en su lugar," : "Se suma al final"} de las instrucciones de {clinic.name} (Configuración). Tiene efecto en la próxima charla.</p>}
                 {(current.layer === "herramienta" || current.layer === "configuracion") && current.status === "pendiente" && (
                   <p className="mt-1.5 text-xs text-brand-900/65">Toca código o configuración: aprobarla no la pone en Sofi. Queda en «Falta programar», con el pedido listo para Claude Code.</p>
                 )}

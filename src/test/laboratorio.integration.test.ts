@@ -338,6 +338,32 @@ describe.runIf(url)("Laboratorio de Sofi", () => {
     expect(back.agent_context).toBe("- Regla vieja.");
   });
 
+  it("una regla del consultorio que cambia otra se reemplaza en su lugar; un pedido de edición no se pega (11/12/2026)", async () => {
+    const { getClinic } = await import("@/lib/clinic");
+    await sql`update clinics set agent_context = ${"ESTUDIOS\n- Radiografías de menos de un año.\n\nFORMATO\n- En negrita el turno."} where id = ${clinic.id}`;
+    const current = await getClinic(clinic.id);
+    const base = { nivel: "C" as const, capa: "consultorio" as const, dimension: "exactitud" as const, por_que: "x", evidencia: [] };
+    await proposals.saveProposalDrafts(current, [
+      { ...base, titulo: "Radiografías de 6 meses", reemplazar: "Radiografías de menos de un año.", por: "Radiografías de los últimos 6 meses.", texto: null },
+      { ...base, titulo: "Pedido de edición", reemplazar: null, por: null, texto: "En ESTUDIOS Y ÓRDENES, agregar: «Si el pedido es solo una receta, creá la tarea»." },
+    ], "test");
+    const rows = await sql<Array<{ id: string; title: string; apply_error: string | null }>>`
+      select id, title, apply_error from lab_proposals where title in ('Radiografías de 6 meses', 'Pedido de edición')`;
+    const replace = rows.find((r) => r.title === "Radiografías de 6 meses")!;
+    const order = rows.find((r) => r.title === "Pedido de edición")!;
+    expect(replace.apply_error).toBeNull();
+    expect(order.apply_error).toMatch(/pedido de edición/);
+    await expect(proposals.approveProposal(order.id, "test", { clinicConfirmed: true })).rejects.toThrow(/pedido de edición/);
+
+    await proposals.approveProposal(replace.id, "test", { clinicConfirmed: true });
+    const after = (await sql`select agent_context from clinics where id = ${clinic.id}`)[0].agent_context;
+    expect(after).toBe("ESTUDIOS\n- Radiografías de los últimos 6 meses.\n\nFORMATO\n- En negrita el turno.");
+    await proposals.revertProposal(replace.id, "test");
+    expect((await sql`select agent_context from clinics where id = ${clinic.id}`)[0].agent_context)
+      .toBe("ESTUDIOS\n- Radiografías de menos de un año.\n\nFORMATO\n- En negrita el turno.");
+    await sql`update clinics set agent_context = '- Regla vieja.' where id = ${clinic.id}`;
+  });
+
   it("una mejora de código aprobada queda «Falta programar» hasta que se marca como programada", async () => {
     const [p] = await sql<Array<{ id: string }>>`
       insert into lab_proposals (clinic_id, level, layer, title, why, change) values (${clinic.id}, 'B', 'herramienta', 'Validar fechas', 'x', ${sql.json({ text: "Validar en el servidor." })}) returning id`;

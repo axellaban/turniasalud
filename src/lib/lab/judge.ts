@@ -247,9 +247,9 @@ export const Proposal = z.object({
   dimension: z.enum(DIMENSIONS as [Dimension, ...Dimension[]]),
   por_que: z.string().describe("El problema y cuántas veces pasó, en dos oraciones"),
   evidencia: z.array(z.object({ cita: z.string(), fuente: z.string().describe("«laboratorio: <caso>» o «charla real»") })),
-  reemplazar: z.string().nullable().describe("Solo capa prompt: texto EXACTO y textual del prompt actual a reemplazar (una o dos oraciones que aparezcan una sola vez)"),
-  por: z.string().nullable().describe("Solo capa prompt: el texto nuevo que va en su lugar (el viejo corregido o ampliado)"),
-  texto: z.string().nullable().describe("Capa consultorio: la línea a sumar a las instrucciones del consultorio. Capas herramienta o configuracion: qué hay que cambiar, para quien lo implemente"),
+  reemplazar: z.string().nullable().describe("Capa prompt: texto EXACTO y textual del prompt actual a reemplazar. Capa consultorio, para cambiar o ampliar una regla que ya existe: texto EXACTO de las instrucciones del consultorio. En los dos casos, una o dos oraciones que aparezcan una sola vez"),
+  por: z.string().nullable().describe("Con «reemplazar»: el texto nuevo que va en su lugar (el viejo corregido o ampliado)"),
+  texto: z.string().nullable().describe("Capa consultorio, solo para una regla nueva: la regla tal como la lee Sofi, que se suma al final (nunca «En X, agregar…», «reemplazar…» ni «borrar…»: eso va con «reemplazar» y «por»). Capas herramienta o configuracion: qué hay que cambiar, para quien lo implemente"),
 });
 const Proposals = z.object({ propuestas: z.array(Proposal) });
 export type ProposalDraft = z.infer<typeof Proposal>;
@@ -273,6 +273,7 @@ Ahora tu trabajo es otro: proponer mejoras concretas para Sofi a partir de los p
 - Hasta 4 propuestas, las de más impacto primero. Una propuesta por causa; no propongas lo que ya está pendiente ni lo que el equipo rechazó.
 - Corregí la causa en la capa correcta: si es una regla de un solo consultorio, va en «consultorio»; si el problema es lo que devuelve una herramienta (por ejemplo, busca pocos días), es «herramienta», aunque también propongas un ajuste de prompt.
 - Para la capa prompt, «reemplazar» tiene que ser un fragmento copiado letra por letra del prompt actual, que aparezca una sola vez; «por» es ese fragmento corregido. Cambios chicos y precisos: no reescribas secciones enteras.
+- Para la capa consultorio: si cambia o amplía una regla que ya está en las instrucciones del consultorio, usá «reemplazar» (copiado letra por letra de esas instrucciones) y «por». Si es una regla nueva, «texto» con la regla tal como la va a leer Sofi. Nunca escribas pedidos de edición («En ESTUDIOS, agregar…», «reemplazar X por Y», «borrar…»): se rechazan.
 - Nada de propuestas que contradigan los criterios del equipo.${criteriaText(input.criteria)}`,
     `Consultorio: ${input.clinicName}
 
