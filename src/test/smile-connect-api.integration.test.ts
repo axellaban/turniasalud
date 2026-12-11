@@ -87,8 +87,8 @@ const fake = {
   dropCreate500: false,
   failOptionalCreate: false,
   failNotePatch: false,
-  // Como el Smile Connect real (11/12/2026): un PATCH en el mismo horario choca con el propio turno.
-  selfConflictPatch: false,
+  // El consultorio bloqueó el día del turno en Smile Connect: cualquier cambio da 409 (caso real del 11/12/2026).
+  blockedDayPatch: false,
   /** Un 500 al crear un turno con prestación (la nota sola sí entra). */
   fail500WithService: false,
   dropMoveReply: false,
@@ -231,6 +231,8 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}):
     fake.beforeCreate?.();
     if (fake.failOptionalCreate && ('notes' in body || 'service_id' in body)) return err(500, 'internal_error');
     if (fake.fail500WithService && 'service_id' in body) return err(500, 'internal_error');
+    // Como el Smile Connect real (11/12/2026): una nota de más de 200 caracteres da 500.
+    if (typeof body.notes === 'string' && body.notes.length > 200) return err(500, 'internal_error');
     if (fake.createStatus !== 201) return err(fake.createStatus, "alta_simulada");
     if (!fake.patients.has(body.patient_id)) return err(400, "invalid_request");
     if (fake.rejectService && "service_id" in body) return err(422, "invalid_service");
@@ -250,7 +252,8 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}):
     if (!a) return err(404, "not_found");
     if (method === "GET") return ok({ data: a });
     if (fake.failNotePatch && 'notes' in body) return err(500, 'internal_error');
-    if (fake.selfConflictPatch && body.start_date === a.start_date) return err(409, "slot_unavailable");
+    if (typeof body.notes === 'string' && body.notes.length > 200) return err(500, 'internal_error');
+    if (fake.blockedDayPatch && body.start_date === a.start_date) return err(409, "slot_unavailable");
     if (fake.rejectMoveSlot) {
       fake.beforeMoveReject?.();
       return err(409, "slot_unavailable");
@@ -734,6 +737,8 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         const remote = fake.appointments.get(Number(appt.external_id.slice(3)))!;
         remote.notes = `${remote.notes}\nTraer la radiografía`;
         const created = remote.notes;
+        // Smile Connect acepta 200 caracteres: la línea de la ficha entra acortada con «…».
+        const fit = (line: string) => { const room = 200 - created.length - 1; return line.length <= room ? line : `${line.slice(0, room - 1)}…`; };
 
         // Responde en partes: primero lo importante.
         fake.calls.length = 0;
@@ -743,16 +748,17 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         const incomplete = "Ficha de salud (incompleta): Alergias a drogas o medicamentos; Toma anticoagulantes; Otros: toma levotiroxina";
         expect(writes()).toEqual([expect.objectContaining({ method: "PATCH", path: `/appointments/${remote.appointment_id}` })]);
         expect(writes()[0].body).toMatchObject({ start_date: remote.start_date, end_date: remote.end_date, professional_id: 334, box_id: 189, service_id: 13 });
-        expect(remote.notes).toBe(`${created}\n${incomplete}`);
+        expect(remote.notes).toBe(`${created}\n${fit(incomplete)}`);
+        expect(remote.notes!.length).toBeLessThanOrEqual(200);
         expect((await sql`select smile_notes_refresh from appointments where id = ${appt.id}`)[0].smile_notes_refresh).toBe(false);
 
         // La completa: se reemplaza la línea que había escrito Turnia, no se agrega otra.
         fake.calls.length = 0;
         await tool("guardar_ficha_salud", { resto_no: true, calle: "Calle Falsa", numero: "123", localidad: "Mar del Plata" }, phone);
         expect(await push.pushPendingSmile(clinicId)).toMatchObject({ ok: 1 });
-        expect(remote.notes).toBe(`${created}\nFicha de salud: Alergias a drogas o medicamentos; Toma anticoagulantes; Otros: toma levotiroxina`);
+        expect(remote.notes).toBe(`${created}\n${fit("Ficha de salud: Alergias a drogas o medicamentos; Toma anticoagulantes; Otros: toma levotiroxina")}`);
         const [change] = await sql`select before from smile_connect_changes where action = 'notas' and status = 'hecho' order by created_at desc limit 1`;
-        expect(change.before).toMatchObject({ appointment_id: remote.appointment_id, notes: `${created}\n${incomplete}` });
+        expect(change.before).toMatchObject({ appointment_id: remote.appointment_id, notes: `${created}\n${fit(incomplete)}` });
 
         // Sin cambios en la ficha, no vuelve a escribir.
         fake.calls.length = 0;
@@ -1055,9 +1061,9 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         expect(record.result).toMatchObject({ campos_omitidos: ['notes'], error_complementarios: expect.stringContaining('500') });
         const [queued] = await sql`select smile_booking_notes_pending, smile_booking_notes from appointments where id = ${booking.turno_id!}`;
         expect(queued).toMatchObject({ smile_booking_notes_pending: true, smile_booking_notes: expect.any(String) });
-        // Sin la nota en Smile Connect, el 0022 recibe el texto para pegarlo (una vez por turno).
+        // Al crear no se avisa: la cola de notas la completa sola.
         for (const fn of mocks.after.splice(0)) await fn();
-        expect(mocks.axel.some((m: string) => m.includes('Cargar la nota del turno') && m.includes(queued.smile_booking_notes))).toBe(true);
+        expect(mocks.axel.some((m: string) => m.includes('Cargar la nota del turno'))).toBe(false);
         const postsBefore = writes().filter(w => w.path === '/appointments').length;
         const alertsBefore = mocks.axel.length;
         fake.failNotePatch = true;
@@ -1152,7 +1158,7 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         // Los turnos de los tests anteriores también entraron a la cola: acá se miran solo estos dos.
         await sql`update appointments set smile_booking_notes_pending = false
           where clinic_id = ${gm} and id <> all(${[sin.turno_id!, con.turno_id!]}::uuid[])`;
-        fake.selfConflictPatch = true;
+        fake.blockedDayPatch = true;
         fake.calls.length = 0;
         const alertsBefore = mocks.axel.length;
         await push.pushPendingSmile(gm);
@@ -1169,44 +1175,49 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         await send();
         await sql`update smile_connect_changes set created_at = now() - interval '2 hours' where clinic_id = ${gm}`;
       } finally {
-        fake.selfConflictPatch = false;
+        fake.blockedDayPatch = false;
         fake.notes = false;
         await link.saveSmileApiKey(gm, KEY);
         await link.setSmileMode(gm, 'crear');
       }
     });
 
-    it("si la nota no entra al crear y Smile Connect no deja editarla, avisa al 0022 una vez y no reintenta", async () => {
+    it("si la nota no entra al crear y el día quedó bloqueado en Smile Connect, avisa al 0022 una vez y no reintenta", async () => {
       fake.notes = true;
       await link.saveSmileApiKey(gm, KEY);
       await link.setSmileMode(gm, 'completa');
       try {
         const booking = await book(82);
         fake.failOptionalCreate = true;
-        fake.selfConflictPatch = true;
+        fake.blockedDayPatch = true;
         const alertsBefore = mocks.axel.length;
+        const noteAlerts = () => mocks.axel.slice(alertsBefore).filter((m: string) => m.includes('Cargar la nota del turno'));
         expect(await push.pushPendingSmile(gm, booking.turno_id)).toMatchObject({ ok: 1 });
         const [queued] = await sql`select smile_booking_notes_pending, smile_booking_notes from appointments where id = ${booking.turno_id!}`;
         expect(queued.smile_booking_notes_pending).toBe(true);
         for (const fn of mocks.after.splice(0)) await fn();
-        expect(mocks.axel.slice(alertsBefore).filter((m: string) => m.includes('Cargar la nota del turno'))).toHaveLength(1);
-        const alert = mocks.axel.slice(alertsBefore).find((m: string) => m.includes('Cargar la nota del turno'))!;
-        expect(alert).toContain('Pegá esto en Notas');
-        expect(alert).toContain(queued.smile_booking_notes);
+        // Al crear no avisa: primero prueba la cola.
+        expect(noteAlerts()).toHaveLength(0);
         await push.pushPendingSmile(gm);
+        for (const fn of mocks.after.splice(0)) await fn();
         const [after] = await sql`select smile_booking_notes_pending, smile_booking_notes_attempts, smile_booking_notes_error
           from appointments where id = ${booking.turno_id!}`;
         expect(after).toMatchObject({ smile_booking_notes_pending: true, smile_booking_notes_attempts: 5 });
-        expect(after.smile_booking_notes_error).toMatch(/cargarla a mano/);
+        expect(after.smile_booking_notes_error).toMatch(/bloqueado/);
+        expect(noteAlerts()).toHaveLength(1);
+        expect(noteAlerts()[0]).toContain('Pegá esto en Notas');
+        expect(noteAlerts()[0]).toContain(queued.smile_booking_notes);
         // El mismo turno no vuelve a avisar.
+        await sql`update appointments set smile_booking_notes_attempts = 0, smile_booking_notes_retry_at = null where id = ${booking.turno_id!}`;
+        await push.pushPendingSmile(gm);
         for (const fn of mocks.after.splice(0)) await fn();
-        expect(mocks.axel.slice(alertsBefore).filter((m: string) => m.includes('Cargar la nota del turno'))).toHaveLength(1);
+        expect(noteAlerts()).toHaveLength(1);
         await send();
         // Que este test no gaste el freno de cambios por hora de los que siguen.
         await sql`update smile_connect_changes set created_at = now() - interval '2 hours' where clinic_id = ${gm}`;
       } finally {
         fake.failOptionalCreate = false;
-        fake.selfConflictPatch = false;
+        fake.blockedDayPatch = false;
         fake.notes = false;
         await link.saveSmileApiKey(gm, KEY);
         await link.setSmileMode(gm, 'crear');

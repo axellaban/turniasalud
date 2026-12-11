@@ -22,12 +22,23 @@ const base: SmileNoteInput = {
 
 describe("nota del turno en Smile Connect", () => {
   it("lleva prestación, obra social con plan y afiliado, motivo y ficha de salud, en líneas", () => {
-    expect(smileAppointmentNote(base)).toBe([
+    const short: SmileNoteInput = { ...base, health: { data: { respuestas: { anticoagulantes: "si" } }, completed: true } };
+    expect(smileAppointmentNote(short)).toBe([
       "Consulta de implantes · Lo dio Sofi (Turnia)",
       "Obra social: OSDE · Plan: 310 · Afiliado: 61234567801",
       "Motivo: se me movió un implante de abajo",
-      "Ficha de salud: Alergias a drogas o medicamentos; Toma anticoagulantes; Otros: hipotiroidismo",
+      "Ficha de salud: Toma anticoagulantes",
     ].join("\n"));
+  });
+
+  it("Smile Connect acepta 200 caracteres: acorta el origen, la obra social y, al final, la ficha con «…»", () => {
+    expect(smileAppointmentNote(base)).toBe([
+      "Consulta de implantes · Sofi (Turnia)",
+      "Obra social: OSDE 310 · Afiliado: 61234567801",
+      "Motivo: se me movió un implante de abajo",
+      "Ficha de salud: Alergias a drogas o medicamentos; Toma anticoagulantes; Ot…",
+    ].join("\n"));
+    expect(smileAppointmentNote(base).length).toBeLessThanOrEqual(SMILE_NOTES_MAX);
   });
 
   it("dice lo que falta de la obra social, para que recepción lo pida", () => {
@@ -59,11 +70,24 @@ describe("nota del turno en Smile Connect", () => {
     expect(note).toBe("Consulta de implantes · Lo cargó el consultorio en Turnia\nObra social: OSDE · Plan: 310 · Afiliado: 61234567801");
   });
 
-  it("no pasa los 2000 caracteres: acorta el motivo y deja enteras la obra social y la ficha", () => {
+  it("nunca pasa los 200 caracteres: el motivo largo se acorta y la obra social va entera", () => {
+    expect(SMILE_NOTES_MAX).toBe(200);
     const note = smileAppointmentNote({ ...base, motivo: "x".repeat(5000) });
     expect(note.length).toBeLessThanOrEqual(SMILE_NOTES_MAX);
-    expect(note).toContain("Obra social: OSDE · Plan: 310");
-    expect(note.endsWith("Otros: hipotiroidismo")).toBe(true);
+    expect(note).toContain("Obra social: OSDE 310 · Afiliado: 61234567801");
+    expect(note).toMatch(/Motivo: x{59}…/);
+    // El caso real del 11/12/2026: con 220 caracteres Smile Connect daba 500.
+    const carla = smileAppointmentNote({
+      prestacion: "Consulta de primera vez / diagnóstico", source: "whatsapp", agentName: "Sofia", coverage: "OSDE",
+      patient: { coverage: "OSDE", coverage_plan: "310", member_number: "61001592201" },
+      motivo: "Primera vez. Prefiere profesional mujer y horario después de las 17. Sin enfermedades referidas.", health: null,
+    });
+    expect(carla.length).toBeLessThanOrEqual(SMILE_NOTES_MAX);
+    expect(carla).toContain("Motivo: Primera vez. Prefiere profesional mujer y horario después de las 17.");
+    for (let n = 0; n < 400; n += 37) {
+      expect(smileAppointmentNote({ ...base, prestacion: "P".repeat(n), motivo: "m".repeat(n), patient: { ...base.patient!, member_number: "9".repeat(n % 60) } }).length)
+        .toBeLessThanOrEqual(SMILE_NOTES_MAX);
+    }
   });
 });
 
