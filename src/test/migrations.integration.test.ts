@@ -33,6 +33,25 @@ describe.runIf(base)("migraciones sobre una agenda ya sincronizada", () => {
     expect((await db`select source from appointments where id = ${appointment.id}`)[0].source).toBe("smile_connect");
   }, 60000);
 
+  it("reaplica el esquema con los cambios «confirmar» y «editar_paciente» de Smile Connect (deploy cortado el 10/12/2026)", async () => {
+    // El esquema corre entero en cada deploy: un check que se vuelve a cargar con una lista más corta más arriba
+    // rechazaba estos registros de producción y cortaba el build antes de llegar a la lista completa.
+    await db`insert into smile_connect_changes (clinic_id, action, status)
+      values ('00000000-0000-4000-8000-000000000001', 'confirmar', 'hecho'), ('00000000-0000-4000-8000-000000000001', 'editar_paciente', 'hecho')`;
+    await db.begin((tx) => tx.unsafe(readFileSync("supabase/schema.sql", "utf8")));
+    expect(await db`select action from smile_connect_changes where action in ('confirmar', 'editar_paciente') order by action`)
+      .toEqual([{ action: "confirmar" }, { action: "editar_paciente" }]);
+  }, 60000);
+
+  it("un check que se carga más de una vez en el esquema tiene siempre la misma lista", () => {
+    const schema = readFileSync("supabase/schema.sql", "utf8");
+    const byName = new Map<string, Set<string>>();
+    for (const m of schema.matchAll(/add constraint (\w+)\s+(check\s*\([^;]*);/g)) {
+      byName.set(m[1], (byName.get(m[1]) ?? new Set()).add(m[2].replace(/\s+/g, " ")));
+    }
+    for (const [name, versions] of byName) expect([...versions], name).toHaveLength(1);
+  });
+
   it("las reglas de Guerra–Mininni pasan a su ficha una sola vez y después manda el panel", async () => {
     const mininni = "67c3954a-8df8-46c2-a604-f818832bee36";
     const schema = readFileSync("supabase/schema.sql", "utf8");

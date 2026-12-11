@@ -1747,8 +1747,10 @@ create table if not exists smile_connect_changes (
   created_at timestamptz not null default now()
 );
 alter table smile_connect_changes drop constraint if exists smile_connect_changes_action_check;
+-- Con la lista completa (también la de más abajo): el esquema corre entero en cada deploy y este check se
+-- vuelve a validar. Con la lista vieja, los registros «confirmar» de producción cortaban el deploy (10/12/2026).
 alter table smile_connect_changes add constraint smile_connect_changes_action_check
-  check (action in ('crear_paciente', 'crear', 'mover', 'cancelar', 'notas'));
+  check (action in ('crear_paciente', 'crear', 'mover', 'cancelar', 'notas', 'confirmar', 'editar_paciente'));
 alter table smile_connect_changes drop constraint if exists smile_connect_changes_status_check;
 alter table smile_connect_changes add constraint smile_connect_changes_status_check
   check (status in ('hecho', 'sombra', 'error', 'revisar'));
