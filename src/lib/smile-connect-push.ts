@@ -37,7 +37,7 @@ import {
 import { clientFor, findSmilePatient, getSmileApiConnection, isLiveSmileMode, SmileBudgetError, SmilePatientReview, writesEnabledOnServer, WRITE_MODES, type SmileApiConnection } from "./smile-connect-link";
 import { pushSmileConfirmations, pushSmilePatientUpdates } from "./smile-connect-extras";
 import { SMILE_PUSH_FIELDS } from "./smile-connect-patient-patch";
-import { healthLineOf, healthNoteLine, matchSmileService, smileAppointmentNote, smileCoverage, withBookingNote, withHealthLine, type SmileNoteHealth } from "./smile-connect-note";
+import { healthLineOf, healthNoteLine, matchSmileService, SMILE_NOTES_MAX, smileAppointmentNote, smileCoverage, withBookingNote, withHealthLine, type SmileNoteHealth } from "./smile-connect-note";
 import { humanSlot, localDateKey } from "./time";
 import { confirmationBubbles } from "./whatsapp-style";
 import type { Appointment, Patient, SmileManagement } from "./types";
@@ -187,11 +187,11 @@ export function lacksBookingNote(current: string | null | undefined, note: strin
 /**
  * Un turno nuevo nunca queda sin su nota en Smile Connect sin que nadie se entere (pedido de Axel,
  * 11/12/2026). Se mira la nota que tiene el turno al releerlo (o, sin relectura, si se mandó). Si le
- * falta, queda en la cola de notas y se avisa en el momento al 0022 con el texto listo para pegar:
- * la API de Smile Connect no deja editar la nota de un turno ya creado (responde 409, el horario
- * ocupado por el mismo turno), así que casi siempre hay que cargarla a mano.
+ * falta, queda en la cola de notas, que la completa sola; si no puede, avisa al 0022 con el texto listo
+ * para pegar. Smile Connect responde 500 con una nota de más de 200 caracteres (SMILE_NOTES_MAX) y 409 si el turno
+ * cae en un día que el consultorio bloqueó: en esos casos la nota no entra sola y hay que cargarla a mano.
  */
-async function ensureBookingNote(tx: TransactionSql, row: Row, smileId: number, check: { inSmile: string | null } | { sent: string | undefined }) {
+async function ensureBookingNote(tx: TransactionSql, row: Row, check: { inSmile: string | null } | { sent: string | undefined }) {
   const note = await bookingNote(tx, row);
   if (!note.trim()) return;
   const missing = "inSmile" in check ? lacksBookingNote(check.inSmile, note) : !check.sent;
@@ -199,7 +199,7 @@ async function ensureBookingNote(tx: TransactionSql, row: Row, smileId: number, 
   await tx`update appointments set smile_booking_notes = ${note}, smile_booking_notes_pending = true,
     smile_booking_notes_attempts = 0, smile_booking_notes_error = null, smile_booking_notes_retry_at = null
     where id = ${row.id}`;
-  await alertMissingNote(tx, row, smileId, note, "Smile Connect creó el turno sin la nota.");
+  // La cola de notas la completa sola (la API acepta editarla); si no puede, avisa al 0022.
 }
 
 /** Al 0022: la nota que le falta a un turno de Smile Connect, lista para pegar. Una vez por turno. */
@@ -515,7 +515,7 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
   await tx`update appointments set external_id = ${`sc:${result.appointment_id}`} where id = ${row.id}`;
   await logChange(tx, row, "crear", "hecho", { request: sent, result });
   const own = verifyCreation ? await verifyNewAppointment(tx, client, row, result.appointment_id, patientId) : null;
-  await ensureBookingNote(tx, row, result.appointment_id, own ? { inSmile: own.notes ?? null } : { sent: sent.notes });
+  await ensureBookingNote(tx, row, own ? { inSmile: own.notes ?? null } : { sent: sent.notes });
   return { status: "ok" };
 }
 
@@ -578,7 +578,7 @@ async function processDeferredBooking(tx: TransactionSql, client: SmileClient, c
   }
   const own = await verifyNewAppointment(tx, client, row, id, patientId, createdByTurnia);
   if (!knownId && !createdByTurnia) await tx`update appointments set external_id = ${`sc:${id}`} where id = ${row.id}`;
-  await ensureBookingNote(tx, row, id, { inSmile: own.notes ?? null });
+  await ensureBookingNote(tx, row, { inSmile: own.notes ?? null });
 }
 
 async function verifyNewAppointment(tx: TransactionSql, client: SmileClient, row: Row, id: number, patientId: number, canUndo = true) {
@@ -1124,7 +1124,7 @@ async function refreshBookingNotes(clinicId: string) {
         smile_booking_notes_error = null, smile_booking_notes_retry_at = null where id = ${id}`;
       const scId = scIdOf(row.external_id);
       // Los turnos anteriores a guardar la nota (11/12/2026) la arman ahora, con los datos del turno.
-      if (!row.smile_booking_notes) {
+      if (!row.smile_booking_notes || row.smile_booking_notes.length > SMILE_NOTES_MAX) {
         row.smile_booking_notes = (await bookingNote(tx, row)).trim() || null;
         await tx`update appointments set smile_booking_notes = ${row.smile_booking_notes} where id = ${id}`;
       }
@@ -1172,12 +1172,12 @@ async function refreshBookingNotes(clinicId: string) {
           await tx`update smile_connect_connections set api_retry_at = ${retryAt} where clinic_id = ${clinicId}`;
           return;
         }
-        // Smile Connect no deja editar la nota de un turno en su mismo horario (responde 409, ocupado por
-        // el mismo turno): no tiene sentido reintentar, hay que cargarla a mano.
+        // 409: Smile Connect ya no acepta cambios en ese horario (por ejemplo, el consultorio bloqueó el día):
+        // reintentar no sirve. Hay que revisar el turno y cargar la nota a mano.
         const noEdit = e instanceof SmileApiError && e.status === 409;
         const attempts = e instanceof Review || noEdit ? MAX_ATTEMPTS : row.smile_booking_notes_attempts + 1;
         const message = (e instanceof Review ? e.message
-          : noEdit ? 'Smile Connect no deja editar la nota de este turno: hay que cargarla a mano.' : smileErrorText(e)).slice(0, 600);
+          : noEdit ? 'Smile Connect no acepta cambios en el horario de este turno (¿el día está bloqueado?). Revisá el turno y cargá la nota a mano.' : smileErrorText(e)).slice(0, 600);
         await tx`update appointments set smile_booking_notes_attempts = ${attempts}, smile_booking_notes_error = ${message},
           smile_booking_notes_retry_at = ${new Date(Date.now() + Math.min(60, 5 * 2 ** (attempts - 1)) * 60000)} where id = ${id}`;
         if (attempts >= MAX_ATTEMPTS) {

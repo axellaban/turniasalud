@@ -7,7 +7,9 @@ import { positiveAnswers, type HealthFormData } from "./health-form";
 // mano. Este archivo no toca la base.
 
 /** Lo que acepta Smile Connect en las notas de un turno. */
-export const SMILE_NOTES_MAX = 2000;
+// El OpenAPI dice 2000, pero Smile Connect responde 500 (internal_error) con más de 200 caracteres, al
+// crear y al editar un turno (probado el 11/12/2026 sobre un turno real: 200 entra, 201 no).
+export const SMILE_NOTES_MAX = 200;
 
 export type SmileNotePatient = { coverage: string | null; coverage_plan: string | null; member_number: string | null };
 export type SmileNoteHealth = { data: HealthFormData; completed: boolean };
@@ -81,17 +83,43 @@ const isHealthLine = (line: string) => /^Ficha de salud\b/.test(line.trim());
 
 /** La nota completa del turno, en líneas y sin pasar lo que acepta Smile Connect. */
 export function smileAppointmentNote(input: SmileNoteInput): string {
-  const origin = input.source === "panel" ? "Lo cargó el consultorio en Turnia" : `Lo dio ${clean(input.agentName) ?? "Sofi"} (Turnia)`;
-  const head = `${clean(input.prestacion) ?? "Turno"} · ${origin}`;
-  const coverage = coverageNoteLine(input.coverage, input.patient);
-  const health = healthNoteLine(input.health);
-  const fixed = [head, coverage, health].filter(Boolean).join("\n").length;
-  // Si no entra todo, se acorta el motivo: la obra social y la ficha de salud van enteras.
-  const room = SMILE_NOTES_MAX - fixed - "\nMotivo: ".length;
-  let motivo = input.motivo?.trim() || null;
-  if (motivo && motivo.length > room) motivo = room > 20 ? `${motivo.slice(0, room - 1)}…` : null;
-  const note = [head, coverage, motivo && `Motivo: ${motivo}`, health].filter(Boolean).join("\n");
-  return note.slice(0, SMILE_NOTES_MAX);
+  const agent = clean(input.agentName) ?? "Sofi";
+  const prestacion = clean(input.prestacion) ?? "Turno";
+  const motivoText = input.motivo?.trim() || null;
+  const build = (head: string, coverage: string, motivo: string | null, health: string | null) =>
+    [head, coverage, motivo && `Motivo: ${motivo}`, health].filter(Boolean).join("\n");
+  let head = `${prestacion} · ${input.source === "panel" ? "Lo cargó el consultorio en Turnia" : `Lo dio ${agent} (Turnia)`}`;
+  let coverage = coverageNoteLine(input.coverage, input.patient);
+  let health = healthNoteLine(input.health);
+  let motivo = motivoText;
+  // Smile Connect acepta 200 caracteres. Se acorta en este orden: el origen, la obra social (sin
+  // rótulos ni «no lo dio»), el motivo y la ficha de salud. El motivo completo queda en Turnia.
+  if (build(head, coverage, motivo, health).length > SMILE_NOTES_MAX) {
+    head = `${prestacion} · ${input.source === "panel" ? "Turnia" : `${agent} (Turnia)`}`;
+  }
+  if (build(head, coverage, motivo, health).length > SMILE_NOTES_MAX) coverage = shortCoverageLine(coverage);
+  const shorten = (text: string | null, room: number) =>
+    !text || text.length <= room ? text : room > 20 ? `${text.slice(0, room - 1)}…` : null;
+  // Con ficha de salud, el motivo conserva al menos 60 caracteres y la ficha se acorta con el resto.
+  if (motivo && health && build(head, coverage, motivo, health).length > SMILE_NOTES_MAX) {
+    motivo = shorten(motivo, Math.max(60, SMILE_NOTES_MAX - build(head, coverage, null, health).length - "\nMotivo: ".length));
+  }
+  if (health && build(head, coverage, motivo, health).length > SMILE_NOTES_MAX) {
+    health = shorten(health, SMILE_NOTES_MAX - build(head, coverage, motivo, null).length - 1);
+  }
+  if (motivo && build(head, coverage, motivo, health).length > SMILE_NOTES_MAX) {
+    motivo = shorten(motivo, SMILE_NOTES_MAX - build(head, coverage, null, health).length - "\nMotivo: ".length);
+  }
+  const note = build(head, coverage, motivo, health);
+  return note.length <= SMILE_NOTES_MAX ? note : `${note.slice(0, SMILE_NOTES_MAX - 1)}…`;
+}
+
+/** «Obra social: OSDE · Plan: 310 · Afiliado: 123» → «Obra social: OSDE 310 · Afiliado: 123», sin lo que no dio. */
+function shortCoverageLine(line: string): string {
+  const parts = line.replace(/^Obra social: /, "").split(" · ").filter((p) => !/no l[oa] dio$/.test(p));
+  const name = [parts[0], ...parts.filter((p) => p.startsWith("Plan: ")).map((p) => p.slice(6))].join(" ");
+  const rest = parts.slice(1).filter((p) => !p.startsWith("Plan: "));
+  return [`Obra social: ${name}`, ...rest].join(" · ");
 }
 
 /**
@@ -104,10 +132,16 @@ export function withHealthLine(current: string | null, line: string, lastSent: s
   const lines = text ? text.split("\n") : [];
   if (lines.some((l) => l.trim() === line)) return null;
   const previous = lastSent ? lines.findIndex((l) => isHealthLine(l) && l.trim() === lastSent.trim()) : -1;
-  if (previous >= 0) lines[previous] = line;
-  else lines.push(line);
+  const at = previous >= 0 ? previous : lines.length;
+  // Si no entra entera (Smile Connect acepta 200 caracteres), va acortada con «…».
+  const others = lines.filter((_, i) => i !== at).join("\n").length + (lines.length > (previous >= 0 ? 1 : 0) ? 1 : 0);
+  const room = SMILE_NOTES_MAX - others;
+  if (room < 20) return null;
+  const fitted = line.length <= room ? line : `${line.slice(0, room - 1)}…`;
+  if (previous >= 0) lines[previous] = fitted;
+  else lines.push(fitted);
   const next = lines.join("\n");
-  return next.length <= SMILE_NOTES_MAX ? next : null;
+  return next === text || next.length > SMILE_NOTES_MAX ? null : next;
 }
 
 /** La línea de la ficha de salud dentro de una nota que mandó Turnia. */
