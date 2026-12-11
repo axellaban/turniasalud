@@ -6,13 +6,13 @@ import { resetTestDatabase, scratchDatabase, testDatabaseUrl } from "./db-setup"
 // (nunca el real): marcar en el turno que el paciente confirmó, pasar los datos del paciente que cambian
 // en Turnia y los turnos con dos profesionales. Todos los datos son ficticios.
 
-const mocks = vi.hoisted(() => ({ after: [] as Array<() => unknown> }));
+const mocks = vi.hoisted(() => ({ after: [] as Array<() => unknown>, axel: [] as string[] }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); }, notFound: () => { throw new Error("notFound"); } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (fn: () => unknown) => mocks.after.push(fn) }));
 vi.mock("@/lib/n8n", () => ({ notifyN8n: vi.fn(async () => {}) }));
-vi.mock("@/lib/chat-guard", async (original) => ({ ...(await original<typeof import("@/lib/chat-guard")>()), notifyAxel: async () => true }));
+vi.mock("@/lib/chat-guard", async (original) => ({ ...(await original<typeof import("@/lib/chat-guard")>()), notifyAxel: async (text: string) => { mocks.axel.push(text); return true; } }));
 
 const url = testDatabaseUrl();
 const TZ = "America/Argentina/Buenos_Aires";
@@ -421,8 +421,14 @@ describe.runIf(url)("Smile Connect: confirmaciones, datos de pacientes y dos pro
         // El 9/12: «Retry-After: 86400» con el cupo agotado.
         await sql`update smile_connect_connections set api_retry_at = now() + interval '7 hours' where clinic_id = ${clinicId}`;
         fake.calls.length = 0;
+        mocks.after.length = 0;
+        mocks.axel.length = 0;
         await push.pushPendingSmile(clinicId);
         await push.pushPendingSmile(clinicId);
+        await runAfter();
+        // A Axel (admin, 0022) le llega un aviso, uno solo (10/12/2026).
+        expect(mocks.axel).toHaveLength(1);
+        expect(mocks.axel[0]).toMatch(/Smile Connect demorado[^]*Pedidos: 1/);
         const sent = await notices();
         expect(sent).toHaveLength(1);
         expect(sent[0].body).toContain("Recibimos tu pedido de turno para el");

@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { syncCalendarLater } from "@/lib/calendar/sync";
 import { readAppointmentAccess } from "@/lib/agent/appointment-access";
 import { hasValidSecret } from "@/lib/agent/auth";
-import { TOOL_TECHNICAL_ERROR } from "@/lib/agent/tool-messages";
+import { receptionPhone, technicalErrorMessage } from "@/lib/agent/tool-messages";
+import { adminAlertText, alertAdminLater } from "@/lib/admin-alert";
 import { contextSchema, currentToolName, getToolDefinition } from "@/lib/agent/tools";
 import {
   bookAppointment,
@@ -208,12 +209,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
         detalle: e.detail,
       }, { requestKey: `smile:${name}:${createHash("sha256").update(e.detail).digest("hex").slice(0, 24)}` });
       log("pendiente");
+      // A Axel por WhatsApp (decisión del 10/12/2026): la tarea sola quedaba sin que nadie la viera.
+      const clinic = await clinicContact(ctx.data.clinic_id);
+      if (!context.testMode && task.estado === "creada") {
+        alertAdminLater(`smile:${task.tarea_id}`, adminAlertText("Pedido de Smile Connect para revisar", [
+          `Clínica: ${clinic?.name ?? ctx.data.clinic_id}`,
+          `Paciente: +${normalizePhone(ctx.data.patient_phone)} (${ctx.data.canal})`,
+          `Qué pasó: ${e.message}`,
+          `Detalle: ${e.detail}`,
+        ]));
+      }
+      const phone = clinic ? receptionPhone(clinic) : null;
       return NextResponse.json({
         ok: false,
         pendiente_recepcion: true,
         tarea_id: task.tarea_id,
         error: e.message,
-        mensaje: "Recepción ya tiene el pedido. Explicale al paciente qué quedó pendiente.",
+        mensaje: phone
+          ? `El pedido quedó pendiente y el equipo ya lo tiene. Explicale al paciente qué quedó pendiente y que, si lo necesita resolver antes, se comunique con recepción al ${phone}.`
+          : "Recepción ya tiene el pedido. Explicale al paciente qué quedó pendiente.",
       });
     }
     if (CHANGES_AGENDA.has(name) && (result as { ok?: boolean }).ok === false) {
@@ -249,7 +263,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
     }
     log("error");
     console.error(`Error en herramienta ${name}`, e);
-    // Mejora del laboratorio 3a2a9a9d: ofrecer el pedido a recepción y crearlo con el sí del paciente.
-    return NextResponse.json({ ok: false, error: TOOL_TECHNICAL_ERROR }, { status: 500 });
+    // Problema técnico: a Axel por WhatsApp (uno por charla y herramienta) y al paciente, el teléfono del consultorio.
+    // Sin teléfono cargado, lo de antes (mejora del laboratorio 3a2a9a9d): ofrecer el pedido a recepción.
+    const clinic = await clinicContact(ctx.data.clinic_id).catch(() => null);
+    if (!(await isTesterPhone(ctx.data.clinic_id, ctx.data.patient_phone).catch(() => false))) {
+      alertAdminLater(`tecnico:${ctx.data.clinic_id}:${ctx.data.conversation_id ?? normalizePhone(ctx.data.patient_phone)}:${name}`, adminAlertText("Sofi: problema técnico", [
+        `Clínica: ${clinic?.name ?? ctx.data.clinic_id}`,
+        `Herramienta: ${name}`,
+        `Paciente: +${normalizePhone(ctx.data.patient_phone)} (${ctx.data.canal})`,
+        `Error: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`,
+        ctx.data.conversation_id && `Conversación: ${ctx.data.conversation_id}`,
+      ]));
+    }
+    return NextResponse.json({ ok: false, error: technicalErrorMessage(clinic ? receptionPhone(clinic) : null) }, { status: 500 });
   }
+}
+
+/** Nombre y teléfonos de la clínica, para el aviso a Axel y el teléfono que se le pasa al paciente. */
+async function clinicContact(clinicId: string) {
+  const [row] = await sql<Array<{ name: string; phone: string | null; handoff_phone: string | null }>>`
+    select name, phone, handoff_phone from clinics where id = ${clinicId}`;
+  return row ?? null;
 }

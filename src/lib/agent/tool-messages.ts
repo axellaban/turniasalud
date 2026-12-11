@@ -6,6 +6,22 @@ export const URGENT_NO_SLOTS =
   "No hay lugar de urgencia hoy ni mañana. Creá una tarea de tipo «urgencia» con prioridad «urgente» para que el equipo lo contacte hoy y decile cuándo lo contactan, sin decirle la prioridad ni la palabra «tarea». Decí solo lo que buscaste («para hoy y mañana no tengo lugar»). Si no contó señales de alarma, no le nombres la guardia, el 107, la fiebre ni la hinchazón.";
 
 /**
+ * Decisión de Axel (10/12/2026): nada queda «en el limbo» esperando que recepción lea una tarea. Si el
+ * consultorio cargó un teléfono, Sofi se lo pasa al paciente para que lo resuelva llamando: urgencias, cambios
+ * que coordina recepción, pedir hablar con una persona. Solo sin ningún teléfono quedan los textos de antes.
+ */
+export function urgentNoSlots(phone: string | null): string {
+  if (!phone) return URGENT_NO_SLOTS;
+  return `No hay lugar de urgencia hoy ni mañana. Decí solo lo que buscaste («para hoy y mañana no tengo lugar») y pasale el teléfono del consultorio para que llame ya y lo resuelvan: ${phone}. No crees tarea ni le digas que lo van a contactar. Si no contó señales de alarma, no le nombres la guardia, el 107, la fiebre ni la hinchazón.`;
+}
+
+/** Lo que solo coordina recepción (implantes, visitas largas, visitas combinadas…): que llame. Puro. */
+export function receptionOnly(what: string, phone: string | null, fallback: string): string {
+  if (!phone) return `${what} ${fallback}`;
+  return `${what} No se puede gestionar por este medio: decile al paciente que se comunique con recepción al ${phone} para coordinarlo; hasta entonces conserva su turno. No crees tarea ni le digas que recepción le va a escribir.`;
+}
+
+/**
  * cancelar_turno y reprogramar_turno con menos aviso que el del consultorio. Sin las horas del plazo: Sofi las
  * repetía («faltan menos de 24 horas…») y el plazo es para elegir, no para contarlo.
  *
@@ -46,8 +62,12 @@ export const URGENT_TASK_CREATED_CLOSED =
   "Listo. Ahora el consultorio está cerrado: decile al paciente solo que el equipo lo contacta apenas abra (salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea. Si contó señales de alarma, repetí la indicación de guardia o 107.";
 
 /** Lo que responde crear_tarea cuando la tarea quedó creada. Puro. */
-export function taskCreatedMessage(input: { tipo: string; prioridad?: string | null; openNow: boolean }): string {
+export function taskCreatedMessage(input: { tipo: string; prioridad?: string | null; openNow: boolean; phone?: string | null }): string {
   const urgent = input.tipo === "urgencia" || input.prioridad === "urgente";
+  // Urgencias y pedidos de hablar con una persona: con teléfono cargado, que llame (nadie mira la tarea a tiempo).
+  if (input.phone && (urgent || input.tipo === "derivacion_humana")) {
+    return `Quedó anotado. No le digas que lo van a contactar: decile que para resolverlo se comunique con el consultorio al ${input.phone}${input.openNow ? "" : " (ahora está cerrado: apenas abra)"}, sin usar las palabras prioridad, urgente ni tarea.${urgent ? " Si contó señales de alarma, repetí la indicación de guardia o 107." : ""}`;
+  }
   if (urgent) return input.openNow ? URGENT_TASK_CREATED : URGENT_TASK_CREATED_CLOSED;
   return input.openNow
     ? "Tarea creada para el equipo. Avisale al paciente que lo van a contactar a la brevedad."
@@ -81,6 +101,12 @@ export function endCallUnanswered(sofiTextsThisTurn: string[], lastPatientMessag
  */
 export const TOOL_TECHNICAL_ERROR =
   "Hubo un problema técnico. Disculpate una vez, sin detalles, y ofrecé que recepción le escriba por este WhatsApp; con su sí, creá una tarea de derivacion_humana con el pedido.";
+
+/** Problema técnico con el teléfono del consultorio: a Axel ya le llegó el aviso por WhatsApp. Puro. */
+export function technicalErrorMessage(phone: string | null): string {
+  if (!phone) return TOOL_TECHNICAL_ERROR;
+  return `Hubo un problema técnico (ya se avisó al equipo técnico). Disculpate una vez, sin detalles, y decile que para resolverlo ahora se comunique con el consultorio al ${phone}. No crees tarea ni le digas que le van a escribir.`;
+}
 
 /** Textos viejos de las herramientas que ya no se usan, con el que los reemplaza. */
 export const OUTDATED_TOOL_MESSAGES: Array<[RegExp, string]> = [

@@ -8,7 +8,7 @@
 
 import { addDaysKey, humanSlot, localDateKey, parseDateKey, timeToMinutes, weekdayOfKey, zonedParts, zonedTimeToUtc } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "../agent/past-date";
-import { URGENT_TASK_CREATED, cancelNeedsReception, receptionPhone, rescheduleNeedsReception, withoutOutdated } from "../agent/tool-messages";
+import { URGENT_TASK_CREATED, cancelNeedsReception, receptionPhone, rescheduleNeedsReception, taskCreatedMessage, withoutOutdated } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
 
 /** Un horario de atención cargado: día de la semana y minutos desde la medianoche (de «from» a «to»). */
@@ -196,6 +196,10 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
     && (result as Record<string, unknown>).estado !== "ya_existia") {
     const tipo = typeof params.tipo === "string" ? params.tipo : "";
     const prioridad = typeof params.prioridad === "string" ? params.prioridad : null;
+    // Con teléfono de recepción, el mismo texto que el servidor: que llame (decisión de Axel, 10/12/2026).
+    if (world.receptionPhone && (tipo === "urgencia" || prioridad === "urgente" || tipo === "derivacion_humana")) {
+      return { ...(result as Record<string, unknown>), mensaje: taskCreatedMessage({ tipo, prioridad, openNow: true, phone: world.receptionPhone }) };
+    }
     if (tipo === "urgencia" || prioridad === "urgente") return { ...(result as Record<string, unknown>), mensaje: URGENT_TASK_CREATED };
   }
 
