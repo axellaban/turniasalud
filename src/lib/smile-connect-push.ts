@@ -159,7 +159,12 @@ async function noteFields(tx: TransactionSql, row: Row, conn: SmileApiConnection
   const serviceId = matchSmileService(conn.api_services, [row.title, row.base_type_name]);
   const service = serviceId ? { service_id: serviceId } : {};
   if (!conn.api_supports_notes) return service;
-  const notes = smileAppointmentNote({
+  return { notes: await bookingNote(tx, row), ...service };
+}
+
+/** La nota que tiene que quedar en el turno de Smile Connect: la prestación, la cobertura, el motivo y la ficha. */
+async function bookingNote(tx: TransactionSql, row: Row): Promise<string> {
+  return smileAppointmentNote({
     prestacion: row.type_name,
     source: row.source,
     agentName: row.agent_name,
@@ -168,7 +173,48 @@ async function noteFields(tx: TransactionSql, row: Row, conn: SmileApiConnection
     motivo: row.notes,
     health: await latestHealth(tx, row.patient_id),
   });
-  return { notes, ...service };
+}
+
+/** Si a la nota de Smile Connect le falta algo de la nota de Turnia (un motivo que cambió recepción no cuenta). */
+export function lacksBookingNote(current: string | null | undefined, note: string): boolean {
+  try {
+    return withBookingNote(current ?? null, note) !== (current ?? "");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Un turno nuevo nunca queda sin su nota en Smile Connect sin que nadie se entere (pedido de Axel,
+ * 11/12/2026). Se mira la nota que tiene el turno al releerlo (o, sin relectura, si se mandó). Si le
+ * falta, queda en la cola de notas y se avisa en el momento al 0022 con el texto listo para pegar:
+ * la API de Smile Connect no deja editar la nota de un turno ya creado (responde 409, el horario
+ * ocupado por el mismo turno), así que casi siempre hay que cargarla a mano.
+ */
+async function ensureBookingNote(tx: TransactionSql, row: Row, smileId: number, check: { inSmile: string | null } | { sent: string | undefined }) {
+  const note = await bookingNote(tx, row);
+  if (!note.trim()) return;
+  const missing = "inSmile" in check ? lacksBookingNote(check.inSmile, note) : !check.sent;
+  if (!missing) return;
+  await tx`update appointments set smile_booking_notes = ${note}, smile_booking_notes_pending = true,
+    smile_booking_notes_attempts = 0, smile_booking_notes_error = null, smile_booking_notes_retry_at = null
+    where id = ${row.id}`;
+  await alertMissingNote(tx, row, smileId, note, "Smile Connect creó el turno sin la nota.");
+}
+
+/** Al 0022: la nota que le falta a un turno de Smile Connect, lista para pegar. Una vez por turno. */
+async function alertMissingNote(tx: TransactionSql, row: Row, smileId: number | null, note: string, why: string) {
+  const [p] = await tx<Array<{ full_name: string | null; phone: string | null }>>`select full_name, phone from patients where id = ${row.patient_id}`;
+  const [clinic] = await tx<Array<{ name: string }>>`select name from clinics where id = ${row.clinic_id}`;
+  alertAdminLater(`smile-nota:${row.id}`, adminAlertText("Cargar la nota del turno en Smile Connect", [
+    `Clínica: ${clinic?.name ?? row.clinic_id}`,
+    `Turno: ${describe(row)}${smileId ? ` (Smile Connect ${smileId})` : ""}`,
+    `Paciente: ${[p?.full_name ?? "sin nombre", p?.phone ? displayPhone(p.phone) : null].filter(Boolean).join(" · ")}`,
+    `Qué pasó: ${why}`,
+    "",
+    "Pegá esto en Notas:",
+    note,
+  ]));
 }
 
 /**
@@ -186,6 +232,19 @@ async function createInSmile(client: SmileClient, request: Parameters<typeof scC
       && e instanceof SmileApiError && e.status === 500 && e.code === 'internal_error') {
       const id = await reconcile();
       if (id) return { result: { appointment_id: id }, sent: request, recovered: true };
+      // Primero sin la prestación, que es lo que suele fallar: la nota es solo texto y tiene que entrar.
+      if (request.notes != null && request.service_id != null) {
+        const withNote = { ...request };
+        delete withNote.service_id;
+        try {
+          return { result: { ...(await scCreateAppointment(client, withNote, `${key}-con-nota`)), campos_omitidos: ['service_id'],
+            error_complementarios: smileErrorText(e) }, sent: withNote, recovered: false };
+        } catch (again) {
+          if (!(again instanceof SmileApiError && again.status === 500)) throw again;
+          const found = await reconcile();
+          if (found) return { result: { appointment_id: found }, sent: withNote, recovered: true };
+        }
+      }
       const sent = { ...request };
       delete sent.notes;
       delete sent.service_id;
@@ -455,7 +514,8 @@ async function processRow(tx: TransactionSql, conn: SmileApiConnection, client: 
   }
   await tx`update appointments set external_id = ${`sc:${result.appointment_id}`} where id = ${row.id}`;
   await logChange(tx, row, "crear", "hecho", { request: sent, result });
-  if (verifyCreation) await verifyNewAppointment(tx, client, row, result.appointment_id, patientId);
+  const own = verifyCreation ? await verifyNewAppointment(tx, client, row, result.appointment_id, patientId) : null;
+  await ensureBookingNote(tx, row, result.appointment_id, own ? { inSmile: own.notes ?? null } : { sent: sent.notes });
   return { status: "ok" };
 }
 
@@ -513,13 +573,12 @@ async function processDeferredBooking(tx: TransactionSql, client: SmileClient, c
       id = result.appointment_id;
       createdByTurnia = !recovered;
       if (!recovered) await logChange(tx, row, "crear", "hecho", { request: sent, result });
-      await tx`update appointments set external_id = ${`sc:${id}`},
-        smile_booking_notes = ${request.notes && (!sent.notes || recovered) ? request.notes : null},
-        smile_booking_notes_pending = ${Boolean(request.notes && (!sent.notes || recovered))} where id = ${row.id}`;
+      await tx`update appointments set external_id = ${`sc:${id}`} where id = ${row.id}`;
     }
   }
-  await verifyNewAppointment(tx, client, row, id, patientId, createdByTurnia);
+  const own = await verifyNewAppointment(tx, client, row, id, patientId, createdByTurnia);
   if (!knownId && !createdByTurnia) await tx`update appointments set external_id = ${`sc:${id}`} where id = ${row.id}`;
+  await ensureBookingNote(tx, row, id, { inSmile: own.notes ?? null });
 }
 
 async function verifyNewAppointment(tx: TransactionSql, client: SmileClient, row: Row, id: number, patientId: number, canUndo = true) {
@@ -535,7 +594,7 @@ async function verifyNewAppointment(tx: TransactionSql, client: SmileClient, row
   }
   const overlap = appointments.some((a) => a.appointment_id !== id && a.professional_ids.some((p) => own.professional_ids.includes(p))
     && Date.parse(a.start_date) < end && Date.parse(a.end_date) > start);
-  if (!overlap) return;
+  if (!overlap) return own;
   if (!canUndo) throw new Review("El turno recuperado se superpone con otro. Recepción tiene que revisar la agenda.");
   // Si recepción tomó el horario mientras se creaba, se revierte solo el alta que acabamos de verificar.
   const undone = await scCancelAppointment(client, id);
@@ -1046,7 +1105,7 @@ async function refreshBookingNotes(clinicId: string) {
       and smile_booking_notes_attempts < ${MAX_ATTEMPTS} and smile_sync = 'ok' and smile_management is null
       and (smile_booking_notes_retry_at is null or smile_booking_notes_retry_at <= now())
       and source <> 'smile_connect' and external_id ~ '^sc:[0-9]+$' and status = 'confirmado' and starts_at > now()
-    order by created_at limit 3`;
+    order by starts_at limit 3`;
   for (const { id } of pending) {
     await sql.begin(async tx => {
       await tx`select pg_advisory_xact_lock(hashtextextended(${`smile-connect:${clinicId}`}, 0))`;
@@ -1064,6 +1123,11 @@ async function refreshBookingNotes(clinicId: string) {
       const done = () => tx`update appointments set smile_booking_notes_pending = false,
         smile_booking_notes_error = null, smile_booking_notes_retry_at = null where id = ${id}`;
       const scId = scIdOf(row.external_id);
+      // Los turnos anteriores a guardar la nota (11/12/2026) la arman ahora, con los datos del turno.
+      if (!row.smile_booking_notes) {
+        row.smile_booking_notes = (await bookingNote(tx, row)).trim() || null;
+        await tx`update appointments set smile_booking_notes = ${row.smile_booking_notes} where id = ${id}`;
+      }
       if (!scId || !row.smile_booking_notes) { await done(); return; }
       const client = clientFor(conn, undefined, tx, { forWrites: true });
       try {
@@ -1076,6 +1140,8 @@ async function refreshBookingNotes(clinicId: string) {
           || sc.professional_ids[0] !== row.smile_professional_id || sc.box_id !== row.smile_box_id) {
           throw new Review('Los datos del turno cambiaron en Smile Connect. La nota no se tocó.');
         }
+        // Ya la tiene, o recepción escribió su propio motivo: no hay nada que cargar.
+        if (!lacksBookingNote(sc.notes, row.smile_booking_notes)) { await done(); return; }
         let notes: string;
         try { notes = withBookingNote(sc.notes ?? null, row.smile_booking_notes); }
         catch (e) { throw new Review(e instanceof Error ? e.message : 'La nota necesita revisión.'); }
@@ -1106,11 +1172,18 @@ async function refreshBookingNotes(clinicId: string) {
           await tx`update smile_connect_connections set api_retry_at = ${retryAt} where clinic_id = ${clinicId}`;
           return;
         }
-        const attempts = e instanceof Review ? MAX_ATTEMPTS : row.smile_booking_notes_attempts + 1;
-        const message = (e instanceof Review ? e.message : smileErrorText(e)).slice(0, 600);
+        // Smile Connect no deja editar la nota de un turno en su mismo horario (responde 409, ocupado por
+        // el mismo turno): no tiene sentido reintentar, hay que cargarla a mano.
+        const noEdit = e instanceof SmileApiError && e.status === 409;
+        const attempts = e instanceof Review || noEdit ? MAX_ATTEMPTS : row.smile_booking_notes_attempts + 1;
+        const message = (e instanceof Review ? e.message
+          : noEdit ? 'Smile Connect no deja editar la nota de este turno: hay que cargarla a mano.' : smileErrorText(e)).slice(0, 600);
         await tx`update appointments set smile_booking_notes_attempts = ${attempts}, smile_booking_notes_error = ${message},
           smile_booking_notes_retry_at = ${new Date(Date.now() + Math.min(60, 5 * 2 ** (attempts - 1)) * 60000)} where id = ${id}`;
-        if (attempts >= MAX_ATTEMPTS) await logChange(tx, row, 'notas', 'revisar', { error: message });
+        if (attempts >= MAX_ATTEMPTS) {
+          await logChange(tx, row, 'notas', 'revisar', { error: message });
+          await alertMissingNote(tx, row, scId, row.smile_booking_notes, message);
+        }
       }
     });
   }
