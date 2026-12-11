@@ -138,11 +138,14 @@ export function clinicInfoText(clinic: Clinic, openNow?: boolean, opts: { dental
     `Nombre: ${clinic.name}`,
     `Especialidad: ${clinic.specialty}`,
     clinic.website && `Web: ${clinic.website}`,
-    clinic.handoff_phone && !samePhone && `Teléfono de recepción para derivaciones: ${clinic.handoff_phone}`,
+    // Uno solo para todo lo que el paciente resuelve llamando: con dos («derivaciones» y «teléfono»), Sofi daba
+    // uno para cancelar y otro para hablar con una persona (prueba de Axel del 11/12/2026).
+    receptionPhoneOf(clinic) &&
+      `Teléfono para resolver por teléfono (el único que le pasás al paciente para cancelar o mover con poco aviso, urgencias, hablar con una persona o lo que no se puede por este medio, aunque otro texto nombre otro número): ${receptionPhoneOf(clinic)}`,
     openNow !== undefined &&
       `Ahora mismo: ${openNow ? "dentro del horario de atención (hay profesionales atendiendo)" : "fuera del horario de atención"}`,
     clinic.address && `Dirección: ${clinic.address}`,
-    clinic.phone && `Teléfono: ${clinic.phone}${samePhone ? " (es también el de recepción para derivaciones)" : ""}`,
+    clinic.phone && !samePhone && clinic.handoff_phone?.trim() && `Teléfono fijo del consultorio (solo si lo pide): ${clinic.phone}`,
     ...hoursLines,
     clinic.accepted_coverages.length && `Coberturas aceptadas: ${clinic.accepted_coverages.join(", ")}`,
     clinic.faq && `Preguntas frecuentes:\n${clinic.faq}`,
@@ -159,6 +162,11 @@ export function clinicInfoText(clinic: Clinic, openNow?: boolean, opts: { dental
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** El teléfono que Sofi le pasa al paciente: el de derivaciones o, si no hay, el del consultorio. Puro. */
+function receptionPhoneOf(clinic: Pick<Clinic, "handoff_phone" | "phone">): string | null {
+  return clinic.handoff_phone?.trim() || clinic.phone?.trim() || null;
 }
 
 const hoursText = (n: number) => `${n} ${n === 1 ? "hora" : "horas"}`;

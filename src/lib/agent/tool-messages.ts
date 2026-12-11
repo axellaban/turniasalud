@@ -12,7 +12,7 @@ export const URGENT_NO_SLOTS =
  */
 export function urgentNoSlots(phone: string | null): string {
   if (!phone) return URGENT_NO_SLOTS;
-  return `No hay lugar de urgencia hoy ni mañana. Decí solo lo que buscaste («para hoy y mañana no tengo lugar») y pasale el teléfono del consultorio para que llame ya y lo resuelvan: ${phone}. No crees tarea ni le digas que lo van a contactar. Si no contó señales de alarma, no le nombres la guardia, el 107, la fiebre ni la hinchazón.`;
+  return `No hay lugar de urgencia hoy ni mañana. Decí solo lo que buscaste («para hoy y mañana no tengo lugar») y pasale el teléfono del consultorio para que llame ya y lo resuelvan: ${phone} (si la información de la clínica dice que ahora está cerrado, que llame apenas abra). No crees tarea ni le digas que lo van a contactar. Si no contó señales de alarma, no le nombres la guardia, el 107, la fiebre ni la hinchazón.`;
 }
 
 /** Lo que solo coordina recepción (implantes, visitas largas, visitas combinadas…): que llame. Puro. */
@@ -60,6 +60,22 @@ export const URGENT_TASK_CREATED =
   "Listo. Decile al paciente solo cuándo lo contacta el equipo (hoy, salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea.";
 export const URGENT_TASK_CREATED_CLOSED =
   "Listo. Ahora el consultorio está cerrado: decile al paciente solo que el equipo lo contacta apenas abra (salvo que la clínica indique otro plazo), sin usar las palabras prioridad, urgente ni tarea. Si contó señales de alarma, repetí la indicación de guardia o 107.";
+
+/**
+ * crear_tarea de un paciente, urgente o para hablar con una persona, con teléfono cargado: no se anota (decisión de
+ * Axel, 10 y 11/12/2026: una tarea urgente queda en el limbo, nadie la ve a tiempo). Sofi le pasa el teléfono.
+ */
+export function taskNotCreated(input: { tipo: string; prioridad?: string | null }, phone: string): string {
+  const urgent = input.tipo === "urgencia" || input.prioridad === "urgente";
+  return urgent
+    ? `No se anota como pedido: una urgencia no puede esperar a que alguien lo lea. Pasale al paciente el teléfono del consultorio, ${phone}, para que llame ya y lo resuelvan (si la información de la clínica dice que ahora está cerrado, que llame apenas abra). No le digas que lo van a contactar ni que dejaste un pedido. Si contó señales de alarma, primero la guardia o el 107.`
+    : `No se anota como pedido: nadie lo vería a tiempo. Pasale al paciente el teléfono del consultorio, ${phone}, para que hable con una persona. No le digas que lo van a contactar ni que dejaste un pedido.`;
+}
+
+/** ¿Este pedido de un paciente va por teléfono en vez de tarea? Urgencias y hablar con una persona. Puro. */
+export function goesByPhone(input: { tipo: string; prioridad?: string | null }): boolean {
+  return input.tipo === "urgencia" || input.prioridad === "urgente" || input.tipo === "derivacion_humana";
+}
 
 /** Lo que responde crear_tarea cuando la tarea quedó creada. Puro. */
 export function taskCreatedMessage(input: { tipo: string; prioridad?: string | null; openNow: boolean; phone?: string | null }): string {
