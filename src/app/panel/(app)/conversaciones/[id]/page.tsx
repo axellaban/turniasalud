@@ -7,7 +7,7 @@ import { formatDateTime, localDateKey } from "@/lib/time";
 import { PAUSE_HOURS } from "@/lib/chat-guard";
 import { pauseChatNumber, reactivateChatNumber } from "../../../actions";
 import { displayPhone } from "@/lib/phone";
-import { bookingStateLabel, noticeKindLabel, noticeStatusLabel, PATIENT_NOTICE_KINDS } from "@/lib/notice-status";
+import { bookingStateLabel, noticeKindLabel, noticeStatusLabel, PATIENT_NOTICE_KINDS, smileNoteLabel } from "@/lib/notice-status";
 import { Badge, Card, CHANNEL_LABEL, inputClass, intentLabel, Notice, PageHeader, StatusBadge, smallButtonClass } from "@/components/ui";
 import type { Conversation } from "@/lib/types";
 import type { Metadata } from "next";
@@ -47,12 +47,17 @@ export default async function ConversationDetail({ params }: PageProps<"/panel/c
     : [];
   // Los turnos que tiene por delante, para ir directo a la agenda.
   const upcoming = c.patients
-    ? await sql<Array<{ id: string; starts_at: string; type_name: string; professional: string; status: string; smile_sync: string | null; smile_deferred: boolean; smile_error: string | null }>>`
+    ? await sql<Array<{ id: string; starts_at: string; type_name: string; professional: string; status: string; smile_sync: string | null; smile_deferred: boolean; smile_error: string | null;
+        smile_booking_notes_pending: boolean; smile_booking_notes_attempts: number; smile_booking_notes_error: string | null }>>`
         select a.id, a.starts_at, coalesce(a.title, t.name) as type_name, pr.full_name as professional, a.status,
-          a.smile_sync, a.smile_deferred, a.smile_error
+          a.smile_sync, a.smile_deferred, a.smile_error,
+          a.smile_booking_notes_pending, a.smile_booking_notes_attempts, a.smile_booking_notes_error
         from appointments a join appointment_types t on t.id = a.appointment_type_id join professionals pr on pr.id = a.professional_id
         where a.clinic_id = ${clinic.id} and a.patient_id = ${c.patients.id} and a.starts_at >= now() and a.status in ('confirmado', 'pendiente')
         order by a.starts_at limit 5`
+    : [];
+  const [smileApi] = upcoming.some((a) => a.smile_sync === "ok")
+    ? await sql<{ api_supports_notes: boolean }[]>`select api_supports_notes from smile_connect_connections where clinic_id = ${clinic.id}`
     : [];
   // Los avisos que Turnia le manda después por WhatsApp (por ejemplo, la confirmación de un turno que
   // esperaba a Smile Connect). No los escribe Sofi en la charla: la transcripción no los muestra.
@@ -132,10 +137,12 @@ export default async function ConversationDetail({ params }: PageProps<"/panel/c
                     </Link>
                     {(() => {
                       const state = bookingStateLabel(a);
+                      const note = smileNoteLabel(a, smileApi ? smileApi.api_supports_notes : null);
                       return (
                         <>
                           <span className="mt-1 block"><Badge tone={state.tone}>{state.label}</Badge></span>
                           {state.detail && <span className="mt-1 block text-xs text-brand-900/60">{state.detail}</span>}
+                          {note && <span className={`mt-1 block text-xs ${note.tone === "red" ? "text-red-700" : note.tone === "yellow" ? "text-sun-700" : "text-brand-900/60"}`}>{note.label}</span>}
                         </>
                       );
                     })()}

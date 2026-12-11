@@ -61,3 +61,28 @@ export function noticeStatusLabel(status: string): { label: string; tone: Tone; 
       return { label: status, tone: "gray", detail: "" };
   }
 }
+
+export type SmileNoteState = {
+  smile_sync: string | null;
+  smile_booking_notes_pending?: boolean | null;
+  smile_booking_notes_attempts?: number | null;
+  smile_booking_notes_error?: string | null;
+};
+
+/**
+ * Si la nota del turno (prestación, obra social, motivo, ficha) llegó a Smile Connect. Solo para los
+ * turnos ya escritos en Smile Connect. `supportsNotes` es lo que la API aceptaba en la última revisión.
+ */
+export function smileNoteLabel(a: SmileNoteState, supportsNotes: boolean | null): { label: string; tone: Tone } | null {
+  if (a.smile_sync !== "ok" || supportsNotes === null) return null;
+  if (a.smile_booking_notes_pending) {
+    const tries = a.smile_booking_notes_attempts ?? 0;
+    return tries >= 5
+      ? { label: `La nota no entró en Smile Connect después de 5 intentos${a.smile_booking_notes_error ? ` (${a.smile_booking_notes_error})` : ""}. El motivo está en Turnia.`, tone: "red" }
+      : { label: `La nota no entró al crear el turno en Smile Connect; se reintenta sola (${tries} de 5).`, tone: "yellow" };
+  }
+  if (!supportsNotes) {
+    return { label: "La API de Smile Connect no está aceptando notas: el motivo y la obra social quedan solo en Turnia.", tone: "yellow" };
+  }
+  return { label: "Nota enviada a Smile Connect.", tone: "gray" };
+}

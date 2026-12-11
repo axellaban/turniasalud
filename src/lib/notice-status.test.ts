@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingStateLabel, noticeKindLabel, noticeStatusLabel } from "./notice-status";
+import { bookingStateLabel, noticeKindLabel, noticeStatusLabel, smileNoteLabel } from "./notice-status";
 
 describe("estado del turno pedido por Sofi", () => {
   it("un pedido que espera a Smile Connect dice que la confirmación llega por WhatsApp", () => {
@@ -26,5 +26,15 @@ describe("estado de un aviso", () => {
     expect(noticeStatusLabel("vencido").label).toBe("No salió");
     expect(noticeStatusLabel("en_chat").label).toMatch(/chat/);
     expect(noticeKindLabel("smile_confirmado")).toBe("Confirmación del turno");
+  });
+});
+
+describe("nota del turno en Smile Connect", () => {
+  it("dice por qué la nota no está", () => {
+    expect(smileNoteLabel({ smile_sync: "pendiente" }, true)).toBeNull();
+    expect(smileNoteLabel({ smile_sync: "ok" }, false)?.label).toMatch(/no está aceptando notas/);
+    expect(smileNoteLabel({ smile_sync: "ok", smile_booking_notes_pending: true, smile_booking_notes_attempts: 2 }, true)?.label).toMatch(/2 de 5/);
+    expect(smileNoteLabel({ smile_sync: "ok", smile_booking_notes_pending: true, smile_booking_notes_attempts: 5, smile_booking_notes_error: "500" }, true)?.tone).toBe("red");
+    expect(smileNoteLabel({ smile_sync: "ok" }, true)?.label).toBe("Nota enviada a Smile Connect.");
   });
 });
