@@ -1,5 +1,12 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Confirmación perdida y nota vacía en Smile — 11/12/2026
+
+- **Qué pasó:** Giuliana Dadone (WhatsApp de Italia, +39 351 733 9031) sacó turno para el 29/12 a las 11:30 con el Dr. Mininni. La confirmación salió a `549393517339031`, un número que no existe, y en Smile el turno quedó sin nota.
+- **Hecho:** se le mandó la confirmación a mano a su chat (entregada el 11/12, 14:05). `normalizePhone` ya no le pega «549» a un número con código de otro país, y una corrección de datos arregló los guardados (PR #360). La nota en Smile la cargó Axel a mano. Los avisos y el estado del turno en Smile se ven en Panel → Conversaciones (PR #359).
+- **Hecho:** la nota entra al crear el turno aunque falle la prestación. Si igual falta, llega al 0022 con el texto para pegar, y la cola revisa los próximos turnos ya dados (ver SMILE_CONNECT_API.md, «La nota nunca falta sin aviso»).
+- **Pendiente:** pedirle a Smile Connect que `PATCH /appointments/{id}` acepte el mismo horario del turno, para cambiar solo la nota. Hoy responde 409 y la nota de un turno ya creado se carga a mano.
+
 ## Smile Connect: lo que sumó en diciembre (09/12/2026)
 
 Smile Connect avisó que terminó la integración. La clave nueva, cargada en producción por Axel, se verificó con todos los permisos (`events:read`, `patients:update` y `appointments:confirm`).
