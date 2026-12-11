@@ -7,6 +7,7 @@ import { formatDateTime, localDateKey } from "@/lib/time";
 import { PAUSE_HOURS } from "@/lib/chat-guard";
 import { pauseChatNumber, reactivateChatNumber } from "../../../actions";
 import { displayPhone } from "@/lib/phone";
+import { bookingStateLabel, noticeKindLabel, noticeStatusLabel, PATIENT_NOTICE_KINDS } from "@/lib/notice-status";
 import { Badge, Card, CHANNEL_LABEL, inputClass, intentLabel, Notice, PageHeader, StatusBadge, smallButtonClass } from "@/components/ui";
 import type { Conversation } from "@/lib/types";
 import type { Metadata } from "next";
@@ -46,11 +47,22 @@ export default async function ConversationDetail({ params }: PageProps<"/panel/c
     : [];
   // Los turnos que tiene por delante, para ir directo a la agenda.
   const upcoming = c.patients
-    ? await sql<Array<{ id: string; starts_at: string; type_name: string; professional: string; status: string }>>`
-        select a.id, a.starts_at, coalesce(a.title, t.name) as type_name, pr.full_name as professional, a.status
+    ? await sql<Array<{ id: string; starts_at: string; type_name: string; professional: string; status: string; smile_sync: string | null; smile_deferred: boolean; smile_error: string | null }>>`
+        select a.id, a.starts_at, coalesce(a.title, t.name) as type_name, pr.full_name as professional, a.status,
+          a.smile_sync, a.smile_deferred, a.smile_error
         from appointments a join appointment_types t on t.id = a.appointment_type_id join professionals pr on pr.id = a.professional_id
         where a.clinic_id = ${clinic.id} and a.patient_id = ${c.patients.id} and a.starts_at >= now() and a.status in ('confirmado', 'pendiente')
         order by a.starts_at limit 5`
+    : [];
+  // Los avisos que Turnia le manda después por WhatsApp (por ejemplo, la confirmación de un turno que
+  // esperaba a Smile Connect). No los escribe Sofi en la charla: la transcripción no los muestra.
+  const notices = c.patients || chatPhone
+    ? await sql<Array<{ id: string; kind: string; status: string; error: string | null; created_at: string; sent_at: string | null; body: string; starts_at: string | null }>>`
+        select n.id, n.kind, n.status, n.error, n.created_at, n.sent_at, n.body, a.starts_at
+        from clinic_notices n left join appointments a on a.id = n.appointment_id
+        where n.clinic_id = ${clinic.id} and n.kind = any(${[...PATIENT_NOTICE_KINDS]}::text[])
+          and (n.phone = ${chatPhone ?? ""} or a.patient_id = ${c.patients?.id ?? null})
+        order by n.created_at desc limit 10`
     : [];
   const agent = clinic.agent_name || "Sofi";
   const delivery = c.analysis?.delivery as { error?: string } | undefined;
@@ -118,8 +130,45 @@ export default async function ConversationDetail({ params }: PageProps<"/panel/c
                       <span className="font-medium text-brand-950">{formatDateTime(a.starts_at, clinic.timezone)}</span>
                       <span className="block text-brand-900/60">{a.type_name} · {a.professional}</span>
                     </Link>
+                    {(() => {
+                      const state = bookingStateLabel(a);
+                      return (
+                        <>
+                          <span className="mt-1 block"><Badge tone={state.tone}>{state.label}</Badge></span>
+                          {state.detail && <span className="mt-1 block text-xs text-brand-900/60">{state.detail}</span>}
+                        </>
+                      );
+                    })()}
                   </li>
                 ))}
+              </ul>
+            </Card>
+          )}
+          {notices.length > 0 && (
+            <Card>
+              <h2 className="font-semibold text-brand-950">Avisos por WhatsApp</h2>
+              <p className="mt-1 text-xs text-brand-900/60">Los manda Turnia después de la charla, desde el WhatsApp del consultorio. No aparecen en la transcripción.</p>
+              <ul className="mt-3 space-y-3 text-sm">
+                {notices.map((n) => {
+                  const state = noticeStatusLabel(n.status);
+                  return (
+                    <li key={n.id}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-brand-950">{noticeKindLabel(n.kind)}</span>
+                        <Badge tone={state.tone}>{state.label}</Badge>
+                      </div>
+                      <span className="block text-xs text-brand-900/60">
+                        {n.starts_at ? `Turno del ${formatDateTime(n.starts_at, clinic.timezone)} · ` : ""}
+                        {n.sent_at ? `enviado el ${formatDateTime(n.sent_at, clinic.timezone)}` : `creado el ${formatDateTime(n.created_at, clinic.timezone)}`}
+                      </span>
+                      <span className="mt-1 block text-xs text-brand-900/60">{state.detail}{n.error ? ` (${n.error})` : ""}</span>
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer text-brand-700">Ver el mensaje</summary>
+                        <p className="mt-1 whitespace-pre-wrap rounded-lg bg-white px-3 py-2 shadow-sm">{n.body}</p>
+                      </details>
+                    </li>
+                  );
+                })}
               </ul>
             </Card>
           )}
