@@ -2,7 +2,7 @@
 
 ## Base gratuita — migración autorizada, destino pendiente (14/12/2026)
 
-Axel pidió migrar solamente Turnia a una base gratuita. Mindlin queda en Neon. Supabase Free rechazó crear otra base porque los dos lugares de la cuenta están ocupados por `amoblaia` y `supabase-lorito`; el viejo `n8n` está pausado y no cuenta. No se aceptaron cargos ni se modificó otra aplicación. Hace falta confirmar con Axel cuál puede quedar inactiva antes de liberar un lugar. **Producción sigue en Neon, con sus conexiones y datos intactos.**
+Axel pidió migrar solamente Turnia a una base gratuita. Mindlin queda en Neon. Supabase Free rechazó crear otra base porque los dos lugares de la cuenta están ocupados por `amoblaia` y `supabase-lorito`; el viejo `n8n` está pausado y no cuenta. Axel eligió usar otra cuenta propia de Gmail y conservar los proyectos actuales; falta identificar/iniciar esa cuenta y comprobar su cupo antes del alta de la base. No se aceptaron cargos ni se modificó otra aplicación. **Producción sigue en Neon, con sus conexiones y datos intactos.**
 
 Inventario, respaldo privado, alternativas, pruebas y pasos pendientes: [MIGRACION_BASE_GRATUITA_2026-12-14.md](MIGRACION_BASE_GRATUITA_2026-12-14.md). No confundir la autorización para migrar Turnia con permiso para pausar las otras aplicaciones. Axel informó que recuperó la línea con otra IA: no intervenir en WAHA durante esta tarea.
 

@@ -12,6 +12,8 @@ Se intentó crear Supabase Free en la cuenta de Axel desde Vercel. El proveedor 
 
 Antes de pausar otro proyecto, Axel debe confirmar cuál puede quedar inactivo. El registro `TRASPASO_CONFIGURACION.md` ya indica no pausar ni modificar los demás proyectos. Pausar conserva los datos, pero la aplicación dependiente deja de poder consultar esa base. Mientras Turnia ocupe el lugar, no se pueden tener los tres proyectos activos en Free.
 
+**Decisión posterior de Axel:** usar otra cuenta propia de Gmail para Supabase y conservar los proyectos actuales. Se pidió indicar qué Gmail y se dejó abierto el formulario de alta. Verificar el cupo real de esa cuenta y la propiedad antes de provisionar la base; la conexión de Turnia continúa en Neon. Si hace falta crear una cuenta, el registro inicial lo completa Axel: la sección 4.2 de https://supabase.com/aup prohíbe las altas automatizadas sin permiso del proveedor. Una cuenta existente puede iniciar sesión normalmente.
+
 ## Preparación realizada
 
 - Código de producción verificado: `56189336538cce0b88369d3cdf5c2c95e0c0deee`, despliegue `dpl_3YE2RnxM8hpwJ3ecTjA1ZhfNTMGo`. El proyecto usa PostgreSQL por TCP con `postgres`, transacciones y `prepare:false`; contempla Supabase, sin el driver HTTP de Neon.
