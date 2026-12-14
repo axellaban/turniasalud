@@ -11,6 +11,7 @@
 //   SKIP_DB_MIGRATION=1 en Vercel.
 import { readFileSync, readdirSync } from "node:fs";
 import postgres from "postgres";
+import { createHash } from "node:crypto";
 
 const forced = process.argv.includes("--force");
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -38,16 +39,30 @@ const sql = postgres(target.toString(), { max: 1, connect_timeout: 30, prepare: 
 const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
 const dataDir = new URL("../supabase/data/", import.meta.url);
 const dataFiles = readdirSync(dataDir).filter((f) => f.endsWith(".sql")).sort();
+const dataScripts = dataFiles.map(file => ({ file, content: readFileSync(new URL(file, dataDir), "utf8") }));
+const hash = createHash("sha256").update(schema);
+for (const { file, content } of dataScripts) hash.update("\0" + file + "\0" + content);
+const digest = hash.digest("hex");
 
 try {
   const started = Date.now();
-  await sql.begin(async (tx) => {
+  const applied = await sql.begin(async (tx) => {
+    // Un deploy no puede esperar indefinidamente con bloqueos que frenan a producción.
+    await tx`set local lock_timeout = '2s'`;
+    await tx`set local statement_timeout = '90s'`;
+    await tx`set local idle_in_transaction_session_timeout = '30s'`;
     // Dos deploys a la vez no aplican el esquema al mismo tiempo.
     await tx`select pg_advisory_xact_lock(hashtextextended('turnia:schema', 0))`;
+    await tx`create table if not exists turnia_deploy_schema (name text primary key, digest text not null, applied_at timestamptz not null default now())`;
+    const [last] = await tx`select digest from turnia_deploy_schema where name = 'main'`;
+    if (!forced && last?.digest === digest) return false;
     await tx.unsafe(schema);
-    for (const file of dataFiles) await tx.unsafe(readFileSync(new URL(file, dataDir), "utf8"));
+    for (const { content } of dataScripts) await tx.unsafe(content);
+    await tx`insert into turnia_deploy_schema (name, digest) values ('main', ${digest}) on conflict (name) do update set digest = excluded.digest, applied_at = now()`;
+    return true;
   });
-  console.log(`[db] Base actualizada con supabase/schema.sql y ${dataFiles.length} archivo(s) de datos en ${Date.now() - started} ms (${target.hostname}).`);
+  if (!applied) console.log("[db] Sin cambios en el esquema o los datos: no se reaplica DDL.");
+  else console.log(`[db] Base actualizada con supabase/schema.sql y ${dataFiles.length} archivo(s) de datos en ${Date.now() - started} ms (${target.hostname}).`);
 } catch (e) {
   console.error(`[db] No se pudo actualizar la base (${target.hostname}): ${e instanceof Error ? e.message : e}`);
   console.error("[db] El build se corta para no publicar código con la base vieja. Si necesitás publicar igual, cargá SKIP_DB_MIGRATION=1 en Vercel.");
