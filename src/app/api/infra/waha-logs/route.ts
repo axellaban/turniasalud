@@ -13,6 +13,8 @@ const bodySchema = z.object({
     at: z.string().max(40).nullish(),
     level: z.string().max(10).nullish(),
     text: z.string().max(4000),
+    observedAt: z.iso.datetime().optional(),
+    live: z.boolean().optional(),
   })).max(500),
 });
 
