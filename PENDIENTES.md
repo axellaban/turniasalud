@@ -26,7 +26,7 @@
 - Axel confirmó que la línea andaba en el teléfono. Se hizo logout y se re-vinculó con código de emparejamiento («Vincular con número de teléfono»): volvió a `WORKING` a las 13:38, con `messageCapping: NONE`, sin bloqueo temporal y con el webhook de Turnia.
 - No se pudo leer el motivo: los logs del VPS se leen con el token de Easypanel y no hubo permiso para usarlo desde la sesión. Mirar en Panel → Sistema → Radar a qué hora pasó a `FAILED` y si avisó por el 0022.
 - [ ] **Si el radar no avisó la caída a tiempo (más de un día sin Sofi), corregir el aviso.**
-- [ ] Pacientes que escribieron durante la caída y no tuvieron respuesta: se le pasaron a Axel para decidir si Sofi les contesta.
+- [x] Los dos pacientes que escribieron durante la caída (13/12 y 14/12) quedaron sin respuesta. Con el OK de Axel, se le reenviaron sus mensajes a Sofi por el webhook firmado y ella les contestó a las 13:40.
 
 ## Confirmación perdida y nota vacía en Smile — 11/12/2026
 
