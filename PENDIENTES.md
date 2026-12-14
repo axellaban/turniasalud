@@ -18,6 +18,16 @@
 - Validación local: 45 pruebas con proveedores simulados; no pruebas de ElevenLabs ni mensajes a pacientes. Publicación y activación del servicio lector se verifican al terminar este trabajo.
 
 
+## Caída de Sofi en el 3765 (Guerra–Mininni) — 14/12/2026
+
+- La sesión `default` de `n8n/waha` estaba en `FAILED` con la cuenta todavía asociada. El último mensaje de un paciente sin respuesta es del 13/12 09:06, así que la línea estaba caída al menos desde ahí.
+- El contenedor llevaba 17 días sin reiniciarse: la caída fue de la sesión, no del servidor.
+- Un reinicio de la sesión no la recuperó. Con la aprobación de Axel se agregó `WAHA_NOWEB_WA_VERSION=2.3000.1058919562` (la vigente en `web.whatsapp.com/sw.js`) y se redesplegó `n8n/waha`. Tampoco recuperó: no era la versión. La variable queda cargada; revisarla si vuelve a fallar.
+- Axel confirmó que la línea andaba en el teléfono. Se hizo logout y se re-vinculó con código de emparejamiento («Vincular con número de teléfono»): volvió a `WORKING` a las 13:38, con `messageCapping: NONE`, sin bloqueo temporal y con el webhook de Turnia.
+- No se pudo leer el motivo: los logs del VPS se leen con el token de Easypanel y no hubo permiso para usarlo desde la sesión. Mirar en Panel → Sistema → Radar a qué hora pasó a `FAILED` y si avisó por el 0022.
+- [ ] **Si el radar no avisó la caída a tiempo (más de un día sin Sofi), corregir el aviso.**
+- [ ] Pacientes que escribieron durante la caída y no tuvieron respuesta: se le pasaron a Axel para decidir si Sofi les contesta.
+
 ## Confirmación perdida y nota vacía en Smile — 11/12/2026
 
 - **Qué pasó:** Giuliana Dadone (WhatsApp de Italia, +39 351 733 9031) sacó turno para el 29/12 a las 11:30 con el Dr. Mininni. La confirmación salió a `549393517339031`, un número que no existe, y en Smile el turno quedó sin nota.
