@@ -22,3 +22,17 @@ describe("lector del VPS: privacidad y antigüedad del log", () => {
     expect(safe).toContain("ECONNRESET"); expect(safe).toContain("…1234@c.us");
   });
 });
+
+describe("cola del lector durante una ráfaga de logs", () => {
+  it("vacía tandas de hasta 200 y conserva todas las demás para el siguiente envío", async () => {
+    const queue = Array.from({ length: 350 }, (_, n) => ({ text: "log " + n }));
+    const sent: Array<Array<{ text: string }>> = [];
+    const flush = runInNewContext(source.slice(source.indexOf("async function flushOnce("), source.indexOf("function cleanup(")) + "\nflushOnce", {
+      queues: new Map([["service", queue]]), TURNIA: "https://turnia.test", SECRET: "test", AbortSignal,
+      console: { log() {} }, fetch: async (_url: string, init: { body: string }) => { sent.push(JSON.parse(init.body).lines); return { ok: true }; },
+    }) as (service: string) => Promise<void>;
+    await flush("service"); expect(sent[0]).toHaveLength(200); expect(queue).toHaveLength(150);
+    await flush("service"); expect(sent[1]).toHaveLength(150); expect(queue).toHaveLength(0);
+    expect(sent.flat().map(x => x.text)).toEqual(Array.from({ length: 350 }, (_, n) => "log " + n));
+  });
+});

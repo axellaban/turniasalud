@@ -8,6 +8,7 @@ Conservar `EASYPANEL_TOKEN`, `EASYPANEL_HOST`, `WAHA_SERVICES`, `TURNIA_URL` y `
 
 ## Qué hace
 
+- Envía como máximo 200 líneas por solicitud, igual al receptor, y conserva las restantes para el siguiente envío.
 - Escucha los logs por el websocket de Easypanel, filtra ruido, nombres, teléfonos, contenido y credenciales; guarda 30 días en `/data/radar-AAAA-MM-DD.log` y reintenta su envío si Turnia no responde.
 - Consulta cada 30 segundos las sesiones habilitadas que Turnia autoriza en `/api/infra/waha-health`. Solo acepta servicios propios en `WAHA_SERVICES` y en el dominio esperado. La línea personal y el WAHA general quedan fuera de la recuperación.
 - Reporta a Turnia ante cambios o cada cinco minutos si sigue sano: cada chequeo directo no despierta Neon, aunque el latido periódico sí genera actividad. El radar de recursos sigue cada diez minutos.

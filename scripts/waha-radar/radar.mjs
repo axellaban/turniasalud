@@ -126,7 +126,8 @@ async function flush(service, force = false) {
 async function flushOnce(service, force = false) {
   const q = queues.get(service);
   if (q.length === 0 && !force) return;
-  const lines = q.slice(0, 400);
+  // El receptor acepta como máximo 200: no retirar del buffer líneas que no procesará.
+  const lines = q.slice(0, 200);
   try {
     const res = await fetch(`${TURNIA}/api/infra/waha-logs`, {
       method: "POST",
