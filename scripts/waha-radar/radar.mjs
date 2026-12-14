@@ -58,11 +58,11 @@ function redact(text) {
     .replace(/\+?\d[\d\s-]{8,}\d/g, (m) => "…" + m.replace(/\D/g, "").slice(-4));
 }
 
-// WAHA/pino PRETTY imprime el reloj UTC. Un reloj sin fecha no prueba el día: esta comprobación es un filtro adicional al
+// El reloj PRETTY se interpreta en el TZ compartido con las WAHA. Un reloj sin fecha no prueba el día: esta comprobación es un filtro adicional al
 // minuto de cuarentena del websocket. Relojes ausentes o desfasados quedan solo como historial.
-function recentLogClock(clock, now = new Date()) {
+function recentLogClock(clock, now = new Date(), timeZone = process.env.TZ ?? "UTC") {
   if (!clock) return false;
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now);
   const value = type => Number(parts.find(p => p.type === type)?.value);
   const current = value("hour") * 3600 + value("minute") * 60 + value("second");
   const match = /^(\d\d):(\d\d):(\d\d)\.\d{3}$/.exec(clock);
