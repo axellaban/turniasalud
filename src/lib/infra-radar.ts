@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { sql, type TransactionSql as Tx } from "./db";
 import { notifyAxel } from "./chat-guard";
 import { wahaConnections, demoWahaConnection } from "./waha-connections";
+import type { RecoveryState } from "./waha-recovery-policy";
 
 // Radar de WhatsApp (WAHA) y del VPS donde corre. Solo lee: nunca reinicia, vincula ni cambia
 // una instancia. Lo dispara el cron de diez minutos y lo completa el aviso `session.status` que
@@ -380,18 +381,20 @@ export async function recordSessionStatus(input: { line: string; session: string
 
 /** Lo que importa de un log de WAHA para entender una caída. */
 const IMPORTANT = /logged ?out|logout|conflict|replaced|FAILED|SCAN_QR|stream errored|connection (closed|lost|failure)|restart required|bad ?session|unauthorized|ECONN|ETIMEDOUT|heap|out of memory|killed|status (code )?(401|403|408|411|428|440|500|503|515)/i;
-const NOISE = /request completed|POST request was sent with status code: 2\d\d|Sending POST|Closing session|SessionEntry|privKey|rootKey|<Buffer|Mapped \{|non-existent (message|contact)|failed to decrypt poll vote/i;
+const NOISE = /query failed.*on conflict|request completed|POST request was sent with status code: 2\d\d|Sending POST|Closing session|SessionEntry|privKey|rootKey|<Buffer|Mapped \{|non-existent (message|contact)|failed to decrypt poll vote/i;
 
 /** Saca teléfonos y JIDs: un log puede traer el número de un paciente. */
 export function redactLogLine(text: string): string {
   return text
-    .replace(/"(notify|pushName|verifiedName|name|subject)"\s*:\s*"[^"]*"/g, '"$1":"…"')
+    .replace(/"(notify|pushName|verifiedName|name|subject|body|text|caption|conversation)"\s*:\s*"(?:\\.|[^"\\])*"/gi, '"$1":"…"')
+    .replace(/\bBearer\s+[^\s"',}]+/gi, "Bearer [redacted]")
+    .replace(/((?:["']?)(?:authorization|x-api-key|api[_-]?key|access[_-]?token|token|password|secret)(?:["']?)\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s,}&]+)/gi, "$1[redacted]")
     .replace(/\d{6,}(?=@|:\d+@)/g, (m) => "…" + m.slice(-4))
     .replace(/\+?\d[\d\s-]{8,}\d/g, (m) => "…" + m.replace(/\D/g, "").slice(-4))
     .slice(0, 1000);
 }
 
-export type LogLine = { at?: string | null; level?: string | null; text: string };
+export type LogLine = { at?: string | null; level?: string | null; text: string; observedAt?: string; live?: boolean };
 
 /** Lo que manda el lector de logs del VPS. Guarda solo advertencias, errores y cambios de estado. */
 export async function ingestWahaLogs(service: string, lines: LogLine[]) {
@@ -404,7 +407,8 @@ export async function ingestWahaLogs(service: string, lines: LogLine[]) {
     let saved = 0, important = 0;
     for (const l of kept) {
       const key = service + ":" + createHmac("sha256", "radar").update(l.text).digest("hex").slice(0, 32);
-      if (!(await event(tx, "log", service, { at: l.at ?? null, level: l.level ?? null, text: l.text }, key))) continue;
+      // Sin observedAt/live, el lector viejo no permite tomar un log histórico como evidencia actual.
+      if (!(await event(tx, "log", service, { at: l.at ?? null, level: l.level ?? null, text: l.text, observedAt: l.observedAt ?? null, live: l.live === true }, key))) continue;
       saved++;
       if (IMPORTANT.test(l.text)) important++;
     }
@@ -419,14 +423,16 @@ export type RadarOverview = {
   sample: { created_at: string; memory_pct: number | null; disk_pct: number | null; cpu_pct: number | null; instances: Array<{ service: string; reachable: boolean; memoryMb: number | null; sessions: RadarSession[] }> } | null;
   events: Array<{ kind: string; subject: string; detail: Record<string, unknown>; created_at: string }>;
   logsSeenAt: string | null;
+  recovery?: RecoveryState[];
 };
 
 export async function radarOverview(): Promise<RadarOverview> {
-  const [[sample], events, logs] = await Promise.all([
+  const [[sample], events, logs, recovery] = await Promise.all([
     sql<NonNullable<RadarOverview["sample"]>[]>`select created_at, memory_pct::float8 as memory_pct, disk_pct::float8 as disk_pct, cpu_pct::float8 as cpu_pct, instances
       from infra_radar_samples order by created_at desc limit 1`,
     sql<RadarOverview["events"]>`select kind, subject, detail, created_at from infra_radar_events order by created_at desc limit 40`,
     sql<{ at: string }[]>`select max(value->>'at') as at from infra_radar_state where key like 'logs:%'`,
+    sql<{ value: RecoveryState }[]>`select value from infra_radar_state where key like 'waha-recovery:%' order by updated_at desc limit 30`,
   ]);
-  return { configured: Boolean(easypanelConfig()), sample: sample ?? null, events, logsSeenAt: logs[0]?.at ?? null };
+  return { configured: Boolean(easypanelConfig()), sample: sample ?? null, events, logsSeenAt: logs[0]?.at ?? null, recovery: recovery.map(r => r.value) };
 }

@@ -294,6 +294,14 @@ describe.runIf(url)("radar de WAHA y del VPS con Easypanel simulado", () => {
     expect(dump).not.toContain("Otra Persona");
   });
 
+  it("el receptor vuelve a ocultar credenciales y contenido aunque un lector mande un log sin limpiar", async () => {
+    const text = 'ECONNRESET {"Authorization":"Bearer clave-privada","x-api-key":"otra-clave","body":"Contenido del paciente","notify":"Nombre privado"} api_key=clave-query';
+    await radar.ingestWahaLogs("n8n/waha", [{ text, level: "ERROR", live: true, observedAt: new Date().toISOString() }]);
+    const dump = JSON.stringify(await sql`select detail from infra_radar_events where kind = 'log'`);
+    for (const secret of ["clave-privada", "otra-clave", "Contenido del paciente", "Nombre privado", "clave-query"]) expect(dump).not.toContain(secret);
+    expect(dump).toContain("ECONNRESET");
+  });
+
   it("la clave del lector de logs sale del token y se verifica sin compararlo a mano", async () => {
     const secret = createHmac("sha256", TOKEN).update("turnia-waha-radar").digest("hex");
     expect(radar.radarLogSecret()).toBe(secret);

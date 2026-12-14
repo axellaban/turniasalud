@@ -1,5 +1,14 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Diagnóstico y recuperación de WhatsApp (14/12/2026)
+
+- Pedido de Axel: fortalecer WAHA existente, sin migrar. El 5483 volvió a FAILED y se recuperó con un único reinicio de sesión que conservó su identidad/vínculo, sin QR ni cambio de versión. El contenedor llevaba seis días encendido y no informaba message capping. El material observado no prueba la causa exacta de la caída: no atribuirla a Neon ni a un bloqueo de la cuenta.
+- Controlador con evidencia reciente, identidad y restricciones verificadas, dos observaciones y límites persistentes: un intento por incidente, hasta dos por hora, sin concurrencia ni bucles. Causas desconocidas, QR, bloqueo, conflictos y credenciales se revisan manualmente. Nunca toca la línea personal/general ni actualiza imágenes/versiones.
+- Lector del VPS cada 30 s; informa cambios/latido cada cinco minutos. No consulta Neon por cada chequeo. Guarda el historial con datos sensibles filtrados y separa replay de evidencia en vivo. El latido sí mantiene actividad periódica: considerar su impacto al evaluar Neon Free.
+- Detalles y procedimiento en [scripts/waha-radar/README.md](scripts/waha-radar/README.md). Panel → Sistema → Radar → Diagnóstico y recuperación muestra causa observada o incierta, evidencia, versiones, memoria e intentos.
+- Validación local: 45 pruebas con proveedores simulados; no pruebas de ElevenLabs ni mensajes a pacientes. Publicación y activación del servicio lector se verifican al terminar este trabajo.
+
+
 ## Confirmación perdida y nota vacía en Smile — 11/12/2026
 
 - **Qué pasó:** Giuliana Dadone (WhatsApp de Italia, +39 351 733 9031) sacó turno para el 29/12 a las 11:30 con el Dr. Mininni. La confirmación salió a `549393517339031`, un número que no existe, y en Smile el turno quedó sin nota.
@@ -510,7 +519,8 @@ Salió de leer las charlas reales de Guerra–Mininni del 16 al 25/11.
 
 ## Costo de Neon en producción (18/11/2026)
 
-- [ ] **Revisar el consumo de Neon Launch el 25/11.** Se activó el 18/11 para recuperar Turnia después de que se agotó el cupo de Free. En Vercel → Integraciones → Neon → Usage, anotar el gasto real desde el cambio, separando producción de la otra base si el panel lo permite. Con ese dato, decidir si seguimos en Launch o evaluamos un PostgreSQL gratuito administrado (Supabase o Aiven) o en el VPS de Hostinger. Antes de evaluar el VPS, comprobar capacidad, backups externos y restauración.
+- [x] **Revisado el 14/12/2026:** Neon acumula USD 14,37 en diciembre entre Turnia y Mindlin; Turnia usa 81,7 CU-h y 168 MB. Vercel: USD 20 de abono, USD 5,31 de crédito consumido y cero on-demand en este ciclo. Datos, facturas anteriores y alternativas en [COSTOS_INFRA_2026-12-14.md](COSTOS_INFRA_2026-12-14.md). No se migró ni cambió ningún plan. Supabase Free es candidato si se prioriza base sin abono; antes verificar copia, pooler, backups y restauración. Neon Free se agotaría al ritmo actual. El VPS comparte WAHA y n8n y tiene solo 888 MB de RAM libre en esta muestra.
+- [ ] **Decisión de base tras la revisión:** conservar Launch y optimizar tareas que mantienen el compute activo, o preparar migración probada a PostgreSQL administrado gratuito. La revisión original pendiente era: Se activó el 18/11 para recuperar Turnia después de que se agotó el cupo de Free. En Vercel → Integraciones → Neon → Usage, anotar el gasto real desde el cambio, separando producción de la otra base si el panel lo permite. Con ese dato, decidir si seguimos en Launch o evaluamos un PostgreSQL gratuito administrado (Supabase o Aiven) o en el VPS de Hostinger. Antes de evaluar el VPS, comprobar capacidad, backups externos y restauración.
 
 ## Smile Connect por API y avisos por WhatsApp (16/11/2026)
 

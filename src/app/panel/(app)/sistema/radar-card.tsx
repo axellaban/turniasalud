@@ -6,6 +6,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("es-AR", { timeZone: 
 const KIND: Record<string, string> = {
   session: "Sesión", webhook_status: "Aviso de WAHA", restart: "Reinicio", unreachable: "No responde", reachable: "Volvió",
   memory: "RAM alta", disk: "Disco alto", container_memory: "Memoria del contenedor", log: "Log", easypanel_error: "Easypanel",
+  diagnosis: "Diagnóstico", recovery_attempt: "Intento de recuperación", recovery_verified: "Recuperación verificada", recovery_failed: "Requiere revisión",
 };
 
 function describe(e: { kind: string; detail: Record<string, unknown> }) {
@@ -15,6 +16,7 @@ function describe(e: { kind: string; detail: Record<string, unknown> }) {
   if (e.kind === "container_memory") return `${d.mb} de ${d.limit} MB`;
   if (e.kind === "log") return String(d.text ?? "").slice(0, 160);
   if (e.kind === "unreachable" || e.kind === "easypanel_error") return String(d.error ?? "");
+  if (["diagnosis", "recovery_attempt", "recovery_verified", "recovery_failed"].includes(e.kind)) return String(d.reason ?? "");
   return "";
 }
 
@@ -50,6 +52,27 @@ export function RadarCard({ radar }: { radar: RadarOverview | null }) {
           </ul>
         </>
       )}
+      {(radar.recovery?.length ?? 0) > 0 && <div className="mt-4 space-y-3 border-t border-brand-900/10 pt-4">
+        <h3 className="text-sm font-semibold">Diagnóstico y recuperación</h3>
+        <p className="text-xs text-brand-900/65">El VPS comprueba las líneas cada 30 segundos y registra cambios o un latido cada cinco minutos. Un intento por incidente, hasta dos por hora. Nunca borra vínculos ni cambia versiones.</p>
+        {radar.recovery!.map(r => <details key={r.connectionId} className="rounded-xl border border-brand-900/10 p-3 text-xs">
+          <summary className="cursor-pointer font-medium">…{r.phone} · {r.status} · {r.reason}</summary>
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+            <dt>Comprobado</dt><dd>{when(r.checkedAt)}</dd>
+            <dt>Causa</dt><dd>{r.cause.label} ({r.cause.certainty === "observed" ? "evidencia observada" : "sin confirmar"})</dd>
+            {r.firstBadAt && <><dt>Detectado</dt><dd>{when(r.firstBadAt)}</dd></>}
+            <dt>Intentos en una hora</dt><dd>{r.attempts.length} de 2</dd>
+            {r.snapshot && <>
+              <dt>WAHA / motor</dt><dd>{r.snapshot.wahaVersion ?? "sin dato"} / {r.snapshot.engine ?? "sin dato"}</dd>
+              <dt>Cliente configurado</dt><dd>{r.snapshot.configuredWhatsappVersion ?? "incluido en la imagen"}</dd>
+              <dt>Publicado por whatsapp</dt><dd>{r.snapshot.publishedWhatsappVersion ?? "no se pudo consultar"}. Una diferencia no prueba la causa.</dd>
+              <dt>Memoria</dt><dd>{r.snapshot.memoryMb ?? "?"} de {r.snapshot.memoryLimitMb ?? "?"} MB</dd>
+              <dt>Imagen</dt><dd className="break-all">{r.snapshot.image ?? "sin dato"}</dd>
+            </>}
+          </dl>
+          {r.evidence.length > 0 && <details className="mt-2"><summary className="cursor-pointer">Evidencia técnica sin datos de pacientes</summary><ul className="mt-2 space-y-2">{r.evidence.map((l, i) => <li key={i} className="break-words">{l.observedAt ? when(l.observedAt) : "historial"} · {l.text}</li>)}</ul></details>}
+        </details>)}
+      </div>}
       {radar.events.length > 0 && (
         <details className="mt-4 text-xs">
           <summary className="cursor-pointer text-brand-900/70">Últimos eventos ({radar.events.length})</summary>
