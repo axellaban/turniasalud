@@ -40,3 +40,13 @@ Fuentes oficiales consultadas el 14/12/2026:
 - https://aiven.io/pricing/postgresql
 - https://vercel.com/legal/terms
 - Consolas: https://console.neon.tech/app/org-steep-term-73880158/projects y https://vercel.com/labans-projects-c5c64fdc/~/usage
+
+## Separar Mindlin — pedido posterior de Axel (14/12)
+
+- Cuenta de destino indicada: `mindlindevelopers.ia@gmail.com`. La separación incluye propietario y facturación, no solo otra base dentro de la misma instalación compartida.
+- Documentación local de Mindlin (`asistente-audios/docs/estado-paneles.md`) registra que la aplicación se transfirió el 13/11 al equipo Vercel `mindlin-developers-ia`; las variables de la base sobrevivieron la mudanza. La base Neon `shy-cloud-83860819` sigue en la organización compartida de Axel, confirmado hoy.
+- La API actual de Vercel devuelve 403 al intentar leer el proyecto en `mindlin-developers-ia`: falta sesión/autorización de esa cuenta. Se solicitó iniciar sesión en otro perfil/ventana sin compartir credenciales.
+- Neon no permite transferencia de proyecto desde la organización administrada por Vercel a una organización independiente administrada por Neon. La documentación indica crear el destino y copiar los datos, o transferir el proyecto Vercel y su recurso si corresponde. No confundir la app ya transferida con la base que quedó en el origen.
+- La base tiene unos 40 MB y usa PostgreSQL estándar (`pg` en el asistente), de modo que se puede preparar destino PostgreSQL independiente, validar copia, ajustar solo las conexiones de Mindlin y hacer el corte con rollback. No revocar ni borrar la base de origen antes de comprobar todos los consumidores y las escrituras posteriores al corte.
+- No se creó una base vacía ni se cambió `DATABASE_URL` mientras falta acceso al proyecto consumidor. No se habilitaron cargos ni se prometió que Neon Free alcance: Mindlin lleva 53,6 CU-h y su proyección ronda 122 CU-h/mes. Supabase Free es una alternativa por evaluar bajo la cuenta del cliente si se prioriza abono de base cero.
+- Referencia: https://neon.com/docs/guides/vercel-managed-integration (sección de transferencias).
