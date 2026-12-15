@@ -1,5 +1,14 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Ficha de Smile Connect y atención particular — 15/12/2026
+
+- Feedback de Guerra–Mininni: siempre conservar la obra social, el plan y el afiliado informados, aunque no exista convenio y el turno se atienda como particular.
+- Causa comprobada: Turnia guardaba la cobertura y la credencial correctas; el alta en Smile Connect priorizaba la cobertura del turno y mandaba Particular sin afiliado. No fue un rechazo de la API ni un dato que el paciente no hubiera dado.
+- Corrección: el alta toma la cobertura/plan/afiliado de la ficha; la cobertura del turno solo sirve de respaldo si no hay dato en la ficha. La modalidad de atención y sus validaciones se conservan. No requiere publicar otra versión del agente.
+- Pruebas sin costo de modelos ni datos reales: 27 pruebas unitarias y 66 de integración con Smile simulado pasaron, incluida una reserva particular con cobertura sin convenio y afiliado con ceros iniciales. Tipos, lint y build correctos.
+- Ficha afectada: se reabrió únicamente la actualización de cobertura/plan/afiliado por la cola existente, con la evidencia de lo que Turnia había enviado al crearla y los controles que evitan pisar cambios de recepción. Verificar el resultado antes de darla por corregida.
+
+
 ## Base gratuita — migración completada (14/12/2026, noche)
 
 Turnia ya usa **Supabase Free** en la cuenta de Axel `labanarzubi@gmail.com`, proyecto `turniasalud`, São Paulo. Copia final de 90 tablas/23.486 filas verificada por huellas, corte consistente y publicación directa a Supabase. Salud y secciones del panel de Mininni correctas; ningún turno ni mensaje de pacientes se usó como prueba. CI completo en verde, PR #366 integrado. WAHA no se tocó.
