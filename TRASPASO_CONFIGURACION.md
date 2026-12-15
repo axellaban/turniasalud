@@ -1,3 +1,5 @@
+> **15/12/2026 · baja de Neon autorizada y ejecutada:** Turnia y Mindlin ya usan sus Supabase Free independientes y fueron verificadas. Vercel confirmó la eliminación de la instalación Neon y de las dos bases antiguas; las apps siguieron respondiendo correctamente. La instalación queda temporalmente `Deletion Pending` mientras se liquida el consumo previo, según el cierre de facturación de Marketplace. Se conservaron respaldos cifrados; ya no hay copia de recuperación en Neon. Ver [registro del cierre](MIGRACION_BASE_GRATUITA_2026-12-14.md).
+
 # Turnia Salud — traspaso de configuración
 
 > **Actualización 14/12/2026, noche:** Turnia migró a Supabase Free (cuenta `labanarzubi@gmail.com`, São Paulo). Producción usa el pooler transaccional; Neon quedó como origen protegido de recuperación y Mindlin continúa en su Neon. Respaldo cifrado diario/semanal y primera restauración real verificados. Prevalece sobre las referencias históricas a Neon de este archivo. Ver [cierre y recuperación](MIGRACION_BASE_GRATUITA_2026-12-14.md).
