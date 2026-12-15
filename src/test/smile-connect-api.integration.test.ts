@@ -692,6 +692,32 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         expect(patient.body).toMatchObject({ name: "Carla Prueba", surname: "Cobertura", id_number: "30555666", medical_insurance_name: "OSDE", medical_insurance_plan: "310", medical_insurance_number: "61234567801" });
       });
 
+      it("crea la ficha con su obra social aunque el turno sea particular por falta de convenio", async () => {
+        const other = "5491100006089";
+        await tool("registrar_paciente", {
+          nombre_completo: "Lucía Prueba Convenio", dni: "30555989",
+          cobertura: "Cobertura de Prueba", plan: "Plan Demo", numero_afiliado: "0004321",
+        }, other);
+        fake.calls.length = 0;
+        const booked = await tool("reservar_turno", {
+          tipo_turno_id: consult, profesional_id: pro, inicio: at(9, "10:30"), cobertura: "Particular",
+        }, other);
+        expect(booked.ok).toBe(true);
+        await push.pushPendingSmile(clinicId);
+        const created = writes().find(w => w.method === "POST" && w.path === "/patients")!;
+        expect(created.body).toMatchObject({
+          medical_insurance_name: "Cobertura de Prueba",
+          medical_insurance_plan: "Plan Demo", medical_insurance_number: "0004321",
+        });
+        const [saved] = await sql`
+          select p.coverage, p.coverage_plan, p.member_number, a.coverage as appointment_coverage
+          from patients p join appointments a on a.patient_id = p.id where a.id = ${booked.turno_id!}`;
+        expect(saved).toMatchObject({
+          coverage: "Cobertura de Prueba", coverage_plan: "Plan Demo", member_number: "0004321",
+          appointment_coverage: "Particular",
+        });
+      });
+
       it("si Smile Connect rechaza un dato de la ficha completa, crea al paciente con lo básico y el turno sale igual", async () => {
         const other = "5491100006078";
         await tool("registrar_paciente", { nombre_completo: "Rita Prueba Basica", dni: "30555777", cobertura: "OSDE", plan: "210", fecha_nacimiento: "1970-03-04" }, other);

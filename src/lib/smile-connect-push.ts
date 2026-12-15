@@ -274,11 +274,13 @@ type SmilePatientSource = {
 
 /**
  * La ficha nueva de Smile Connect con todo lo que Turnia sabe del paciente: nombre, DNI, mail, celular,
- * nacimiento, sexo, domicilio y la obra social con plan y afiliado (la del turno o, si no, la de la
- * ficha). Lo que Smile Connect no aceptaría se deja afuera: si no, rechaza el alta y el turno no se escribe.
+ * nacimiento, sexo, domicilio y la obra social con plan y afiliado de la ficha. La cobertura del turno
+ * es una condición de atención: puede ser Particular aunque el paciente tenga otra obra social.
+ * Solo se usa como respaldo si todavía no hay cobertura registrada en la ficha.
+ * Lo que Smile Connect no aceptaría se deja afuera: si no, rechaza el alta y el turno no se escribe.
  */
 export function smileNewPatientBody(p: SmilePatientSource | undefined, turnCoverage: string | null, professionalId: number | null): ScNewPatient {
-  const coverage = smileCoverage(turnCoverage, p ?? null);
+  const coverage = smileCoverage(null, p ?? null) ?? smileCoverage(turnCoverage, null);
   const fields: Partial<ScNewPatient> = {
     id_number: smileIdNumber(p?.dni),
     email: smileEmail(p?.email),
