@@ -65,8 +65,22 @@ describe("datos para crear un paciente en Smile Connect", () => {
   it("pasa el celular de WhatsApp al número nacional sin el 9", () => {
     expect(smilePhone("5492235551234")).toEqual({ phone_country_code: "54", phone_number: "2235551234" });
     expect(smilePhone("541155550000")).toEqual({ phone_country_code: "54", phone_number: "1155550000" });
-    expect(smilePhone("12025550100")).toBeNull();
     expect(smilePhone(null)).toBeNull();
+  });
+
+  it("pasa los teléfonos de otros países con su código", () => {
+    expect(smilePhone("393517339031")).toEqual({ phone_country_code: "39", phone_number: "3517339031" });
+    expect(smilePhone("+1 202 555 0100")).toEqual({ phone_country_code: "1", phone_number: "2025550100" });
+    expect(smilePhone("34612345678")).toEqual({ phone_country_code: "34", phone_number: "612345678" });
+    expect(smilePhone("59899123456")).toEqual({ phone_country_code: "598", phone_number: "99123456" });
+    expect(smilePhone("56912345678")).toEqual({ phone_country_code: "56", phone_number: "912345678" });
+  });
+
+  it("no inventa un teléfono que no sabe separar", () => {
+    expect(smilePhone("549223555")).toBeNull();
+    expect(smilePhone("5422355512345")).toBeNull();
+    expect(smilePhone("1234567")).toBeNull();
+    expect(smilePhone("3935173390311234")).toBeNull();
   });
 });
 
