@@ -22,8 +22,11 @@ try {
     if (!header.subarray(0, MAGIC.length).equals(MAGIC) || size < header.length + 16) throw new Error("Invalid backup");
     const decipher = createDecipheriv("aes-256-gcm", key, header.subarray(MAGIC.length));
     decipher.setAuthTag(tag);
+    // Acquire exclusively before cleanup: never delete an existing output if
+    // createWriteStream would reject it with EEXIST.
+    const outputFile = await fs.open(output, "wx", 0o600);
     try {
-      await pipeline(createReadStream(input, { start: header.length, end: size - 17 }), decipher, createWriteStream(output, { flags: "wx", mode: 0o600 }));
+      await pipeline(createReadStream(input, { start: header.length, end: size - 17 }), decipher, outputFile.createWriteStream());
     } catch (error) { await fs.rm(output, { force: true }); throw error; }
     console.log("Authenticated backup decrypted; restore only to an isolated database first.");
   } else if (mode === "backup") {
