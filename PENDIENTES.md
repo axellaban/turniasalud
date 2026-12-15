@@ -1,10 +1,14 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
-## Base gratuita — migración autorizada, destino pendiente (14/12/2026)
+## Base gratuita — migración completada (14/12/2026, noche)
 
-Axel pidió migrar solamente Turnia a una base gratuita. Mindlin queda en Neon. Supabase Free rechazó crear otra base porque los dos lugares de la cuenta están ocupados por `amoblaia` y `supabase-lorito`; el viejo `n8n` está pausado y no cuenta. Axel eligió usar su Gmail `labanarzubi@gmail.com` y conservar los proyectos actuales; falta completar el alta/ingreso de esa cuenta y comprobar su cupo antes del alta de la base. Se restauró el respaldo en PostgreSQL 17 local y pasaron 109 pruebas sintéticas de agenda e integración en esa versión. No se aceptaron cargos ni se modificó otra aplicación. **Producción sigue en Neon, con sus conexiones y datos intactos.**
+Turnia ya usa **Supabase Free** en la cuenta de Axel `labanarzubi@gmail.com`, proyecto `turniasalud`, São Paulo. Copia final de 90 tablas/23.486 filas verificada por huellas, corte consistente y publicación directa a Supabase. Salud y secciones del panel de Mininni correctas; ningún turno ni mensaje de pacientes se usó como prueba. CI completo en verde, PR #366 integrado. WAHA no se tocó.
 
-Inventario, respaldo privado, alternativas, pruebas y pasos pendientes: [MIGRACION_BASE_GRATUITA_2026-12-14.md](MIGRACION_BASE_GRATUITA_2026-12-14.md). No confundir la autorización para migrar Turnia con permiso para pausar las otras aplicaciones. Axel informó que recuperó la línea con otra IA: no intervenir en WAHA durante esta tarea.
+Respaldo cifrado automático: diario operativo a las 04:00 de Buenos Aires y completo los domingos, siete días de retención. Primera copia completa descargada, autenticada y restaurada en una base aislada. Aproximadamente 127 MB de los 500 MB disponibles. Mindlin sigue en Neon; no cancelar esa instalación compartida.
+
+**Seguimiento pendiente:** revisar crecimiento/egreso de Supabase y consumo residual de Neon en unos días; acordar cuándo retirar el origen antiguo. No volver atrás promoviendo un deploy con Neon: ya entran escrituras en Supabase y se necesita copiar/verificar el delta inverso antes de cualquier reversión. Previews y tests no tienen acceso a la base de producción.
+
+Detalle, respaldo y recuperación: [MIGRACION_BASE_GRATUITA_2026-12-14.md](MIGRACION_BASE_GRATUITA_2026-12-14.md). No pausar otras aplicaciones ni intervenir en WhatsApp por esta migración.
 
 ## Diagnóstico y recuperación de WhatsApp (14/12/2026)
 

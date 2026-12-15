@@ -1,5 +1,8 @@
 # Revisión de costos de Neon y Vercel — 14/12/2026
 
+> **Actualización posterior, 14/12 por la noche:** Turnia ya migró a Supabase Free, sin contratar un plan nuevo. Mindlin queda en Neon Launch. Los importes y proyecciones de abajo son la medición previa al corte: no constituyen consumo posterior ni un cargo nuevo. El acumulado de Neon no se reintegra; la base antigua de Turnia se conserva para recuperación y aún ocupa almacenamiento. Revisar consumo residual y egreso/crecimiento de Supabase tras unos días. Vercel Pro continúa igual. Detalle: [migración completada](MIGRACION_BASE_GRATUITA_2026-12-14.md).
+
+
 Revisión de solo lectura solicitada por Axel. No se migró ni se cambió ningún plan, compute o base. Datos de las consolas autenticadas y de la API de Vercel; los proveedores advierten una demora de hasta una hora.
 
 ## Neon: instalación compartida

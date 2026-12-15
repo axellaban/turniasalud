@@ -1,5 +1,8 @@
 # Turnia Salud — traspaso de configuración
 
+> **Actualización 14/12/2026, noche:** Turnia migró a Supabase Free (cuenta `labanarzubi@gmail.com`, São Paulo). Producción usa el pooler transaccional; Neon quedó como origen protegido de recuperación y Mindlin continúa en su Neon. Respaldo cifrado diario/semanal y primera restauración real verificados. Prevalece sobre las referencias históricas a Neon de este archivo. Ver [cierre y recuperación](MIGRACION_BASE_GRATUITA_2026-12-14.md).
+
+
 Actualizado el 21/10/2026. **Antes del registro histórico, leer [`ESTADO_Y_PRIORIDADES.md`](ESTADO_Y_PRIORIDADES.md)**: audios generados, prueba de voz y webhook confirmados, avisos de demo y bandeja comercial. Luego continuar con `CONTEXTO_PROYECTO.md`.
 
 ## 22/10/2026: la base se actualiza sola en cada deploy

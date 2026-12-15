@@ -1,5 +1,8 @@
 # Turnia Salud — estado operativo y prioridades
 
+> **Actualización 14/12/2026, noche:** Turnia migró a Supabase Free (cuenta `labanarzubi@gmail.com`, São Paulo). Producción usa el pooler transaccional; Neon quedó como origen protegido de recuperación y Mindlin continúa en su Neon. Respaldo cifrado diario/semanal y primera restauración real verificados. Prevalece sobre las referencias históricas a Neon de este archivo. Ver [cierre y recuperación](MIGRACION_BASE_GRATUITA_2026-12-14.md).
+
+
 Actualización: 24/11/2026 (Argentina). Este registro prevalece sobre los pendientes históricos de los otros documentos. No contiene credenciales. **La lista consolidada de lo que falta está en [`PENDIENTES.md`](PENDIENTES.md).**
 
 ## Llamadas y conexión de WhatsApp — 24/11/2026
