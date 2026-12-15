@@ -1,6 +1,6 @@
 # Migración de Turnia a una base gratuita — 14/12/2026
 
-Axel autorizó migrar Turnia a una opción gratuita y pidió conservar el funcionamiento de producción. Mindlin queda en su Neon actual. **Todavía no se cambió ninguna conexión, plan, dominio ni base de producción.**
+Axel autorizó migrar Turnia a una opción gratuita y pidió conservar el funcionamiento de producción. Mindlin queda en su Neon actual. **En curso: producción todavía usa Neon. El destino de Supabase ya está creado y verificado; falta el corte final.**
 
 ## Destino y bloqueo de capacidad
 
@@ -49,3 +49,30 @@ Fuentes oficiales revisadas:
 - https://aiven.io/docs/products/postgresql/concepts/pg-free-tier
 - https://aiven.io/pricing/postgresql
 - https://vercel.com/docs/deployments/promoting-a-deployment
+
+## Destino provisionado y pruebas del corte
+
+- Axel creó/ingresó manualmente con `labanarzubi@gmail.com`. Se verificó esa identidad en el perfil de Supabase y el cupo de la organización Free `a13i`.
+- Proyecto `turniasalud`, referencia `fatqpzrfbzmatdgouqkh`, PostgreSQL 17.12 en São Paulo. No se contrató ningún plan pago. Data API desactivada y sin permisos de lectura para `anon`/`authenticated`.
+- Importación correcta: 90 tablas, 11 políticas, 126.383.795 bytes físicos en ese momento. Las 23.376 filas del snapshot coincidieron individualmente por clave primaria y huella de contenido. Una actualización posterior agregó las novedades recibidas mientras se preparaba el traslado.
+- `DATABASE_HANDOFF_URL` es un secreto temporal exclusivo de Production. Mientras el control diga `primary`, la app sigue usando Neon. La publicación final usará Supabase directamente y retirará esta variable.
+- El puente conserva los objetos de consulta perezosos de postgres.js y sus fragmentos SQL. Cada consulta/transacción sostiene una barrera compartida hasta terminar; el operador toma la barrera exclusiva, copia el delta, verifica todas las huellas y cambia la fase en la misma transacción de control. Los procesos anteriores deben haber drenado durante al menos el máximo de 300 segundos antes del corte.
+- El delta no ejecuta los triggers de negocio del destino al copiar: conserva exactamente sus estados, restituye índices/constraints y verifica las FK antes del commit. Esto evita volver a poner turnos antiguos en la cola de Smile Connect.
+- Seis pruebas de integración nuevas con dos bases locales descartables pasaron: fragmentos/JSON, rollback, trabajo en curso, errores sin fallback al origen, bigint sin pérdida, swaps únicos, FK, triggers y rechazo de escrituras tardías. Typecheck, lint y build pasaron. No se crearon ni modificaron turnos de pacientes como prueba.
+
+## Respaldo y recuperación
+
+Workflow `.github/workflows/database-backup.yml`, habilitado únicamente después del corte mediante `TURNIA_DATABASE_BACKUP_ENABLED=true`:
+
+- Diario a las 04:00 de Buenos Aires: esquema y datos completos, excepto el contenido de dos tablas de medios comerciales regenerables (`sales_outreach_previews`, `web_audios`). No excluye datos clínicos, conversaciones, agenda, configuraciones ni listas de espera.
+- Domingos: copia completa, incluidos esos medios. También permite lanzar una copia completa manual. La distinción evita consumir los 5 GB de egreso Free copiando las mismas imágenes/audio en hexadecimal todos los días.
+- AES-256-GCM con clave aleatoria de 32 bytes; GitHub conserva solo archivos cifrados y manifiestos sin datos personales durante siete días. La prueba sintética verificó descifrado autenticado y rechazo/borrado de la salida si se altera el archivo.
+- Conexión y clave en secretos de Actions; copia de recuperación local con permisos 0700/0600 en `~/.config/turnia/migration-20261214/`. Nunca subir ese directorio al repositorio ni pegarlo en un chat.
+- Restaurar primero en una base aislada: `node scripts/database-backup.mjs decrypt archivo.enc archivo.dump` con `TURNIA_BACKUP_KEY` en el entorno privado. Preparar extensiones/rol `turnia_server`, filtrar la creación/comentario de `public` del TOC, y usar `pg_restore --no-owner --no-acl`. Verificar permisos y huellas antes de conectar una app.
+- Una copia diaria permite recuperar todos los datos de operación de ese día; para recuperar también medios comerciales, extraer únicamente los datos de esas dos tablas de la última copia completa semanal. Los medios creados después de esa copia pueden regenerarse.
+
+## Herramienta de operación (no ejecutar sin revisar el destino)
+
+`scripts/database-handoff.mjs` requiere un directorio privado `TURNIA_MOVE_TASKDIR` con `source.json` y `destination-session.json`, cada uno con `{ "url": "..." }`. Para mutaciones exige también `TURNIA_ALLOW_DATABASE_MOVE=1`. Modos: `inspect`, `precopy`, `install`, `guards`, `cutover`. `cutover` no cambia dominios ni variables: solo confirma la fase tras el delta verificado. Si falla antes de confirmar, Neon sigue siendo el origen y no debe promoverse la publicación final. Los errores se guardan solo en el directorio privado, nunca en CI o Git.
+
+Después de aceptar escrituras en Supabase, **no alcanza con promover un despliegue viejo para volver a Neon**: primero hay que detener/drenar las escrituras en el destino, copiar y verificar el delta inverso y recién entonces cambiar la conexión. No borrar el origen ni la instalación compartida con Mindlin.
