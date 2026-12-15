@@ -1,5 +1,19 @@
 # Migración de Turnia a una base gratuita — 14/12/2026
 
+> **15/12/2026 · baja de Neon autorizada y ejecutada:** Turnia y Mindlin ya usan sus Supabase Free independientes y fueron verificadas. Vercel confirmó la eliminación de la instalación Neon y de las dos bases antiguas; las apps siguieron respondiendo correctamente. La instalación queda temporalmente `Deletion Pending` mientras se liquida el consumo previo, según el cierre de facturación de Marketplace. Se conservaron respaldos cifrados; ya no hay copia de recuperación en Neon. Ver [registro del cierre](MIGRACION_BASE_GRATUITA_2026-12-14.md).
+
+## Retiro de Neon — 15/12/2026
+
+- Axel autorizó eliminar Neon al confirmar Turnia y Mindlin migradas y verificadas. Se verificó `/api/health`: HTTP 200, `database:ok`, y la salud de Mindlin: HTTP 200, configuración completa. El endpoint viejo de Turnia estaba `idle` desde el corte y ya no atendía estas consultas.
+- Vercel confirmó `Integration Deleted` de `icfg_NtoOR4Y5MhCfzGCD8VdpNkOn`, incluidos únicamente `mute-queen-25152948` (Turnia) y `shy-cloud-83860819` (Mindlin). La organización Neon dejó de estar disponible. Se retiraron las variables antiguas y el puente temporal; las cuatro conexiones de Supabase se conservaron solo en Production, manteniendo los previews aislados de esa base.
+- Respaldo completo adicional de Turnia antes de retirar el origen: Actions [49635387376](https://github.com/axellaban/turniasalud/actions/runs/49635387376), correcto, descargado y autenticado AES-GCM; 95.383.729 bytes cifrados. Se conserva fuera del repo con permisos restringidos, junto con la copia inicial cuya restauración ya fue verificada. Los respaldos diarios/semanales siguen habilitados.
+- Después de retirar Neon, Turnia conservó HTTP 200 con `database:ok`, y Mindlin HTTP 200 con configuración completa. No se enviaron mensajes ni se dieron, movieron o cancelaron turnos para comprobarlo.
+- El panel muestra temporalmente `Deletion Pending`: la instalación está en cierre de facturación, no conserva bases operativas. Vercel prevé 24 horas para recibir la factura final; la medición previa mostraba USD 15,33 en diciembre, sujeta al cierre. https://vercel.com/docs/integrations/create-integration/billing#refunds-after-installation-deletion.
+- **Recuperación:** ya no se puede volver a Neon ni usar las conexiones antiguas. Restaurar el respaldo cifrado a una base aislada, verificarlo y coordinar un nuevo cambio si fuera necesario. El registro histórico de abajo describe el traslado anterior, no un origen que siga disponible.
+
+---
+
+
 Axel autorizó migrar Turnia a una opción gratuita y pidió conservar el funcionamiento de producción. Mindlin queda en su Neon actual. **Completada el 14/12/2026 a las 22:53 de Buenos Aires: producción usa Supabase Free. Mindlin sigue en su Neon.**
 
 ## Destino y bloqueo de capacidad
