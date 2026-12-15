@@ -34,10 +34,8 @@ async function synchronize(a,b,meta){
  const triggers=await b`select c.relname as tbl,t.tgname as name,t.tgenabled as enabled from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and not t.tgisinternal`;
  await b.begin(async tx=>{
   await tx`set local statement_timeout='45s'`;await tx`set local lock_timeout='5s'`;
-  for(const t of triggers)await tx.unsafe(`alter table ${table(t.tbl)} disable trigger ${qi(t.name)}`);
-  for(const c of constraints.filter(c=>c.contype==='f'))await tx.unsafe(`alter table ${table(c.tbl)} drop constraint ${qi(c.name)}`);
-  for(const c of constraints.filter(c=>c.contype==='u'))await tx.unsafe(`alter table ${table(c.tbl)} drop constraint ${qi(c.name)}`);
-  for(const i of unique)await tx.unsafe(`drop index public.${qi(i.name)}`);
+  const prepareDDL=[...triggers.map(t=>`alter table ${table(t.tbl)} disable trigger ${qi(t.name)}`), ...constraints.filter(c=>c.contype==='f').map(c=>`alter table ${table(c.tbl)} drop constraint ${qi(c.name)}`), ...constraints.filter(c=>c.contype==='u').map(c=>`alter table ${table(c.tbl)} drop constraint ${qi(c.name)}`), ...unique.map(i=>`drop index public.${qi(i.name)}`)];
+  if(prepareDDL.length)await tx.unsafe(prepareDDL.join(';'));
   for(const w of work){const t=meta.find(t=>t.name===w.table);
    if(w.deleted.length)await tx.unsafe(`delete from ${table(t.name)} t where ${key(t)} in (select value from jsonb_array_elements($1::text::jsonb))`,['['+w.deleted.join(',')+']']);
    if(w.changed.length){
@@ -46,10 +44,8 @@ async function synchronize(a,b,meta){
     await tx.unsafe(`insert into ${table(t.name)} select * from json_populate_recordset(null::${table(t.name)},$1::text::json) on conflict (${t.pk.map(qi).join(',')}) do ${update?'update set '+update:'nothing'}`,['['+rows.map(r=>r.payload).join(',')+']']);
    }
   }
-  for(const c of constraints.filter(c=>c.contype==='u'))await tx.unsafe(`alter table ${table(c.tbl)} add constraint ${qi(c.name)} ${c.ddl}`);
-  for(const i of unique)await tx.unsafe(i.ddl);
-  for(const c of constraints.filter(c=>c.contype==='f'))await tx.unsafe(`alter table ${table(c.tbl)} add constraint ${qi(c.name)} ${c.ddl}`);
-  for(const t of triggers){const mode={O:'enable',A:'enable always',R:'enable replica',D:'disable'}[t.enabled];await tx.unsafe(`alter table ${table(t.tbl)} ${mode} trigger ${qi(t.name)}`);}
+  const restoreDDL=[...constraints.filter(c=>c.contype==='u').map(c=>`alter table ${table(c.tbl)} add constraint ${qi(c.name)} ${c.ddl}`), ...unique.map(i=>i.ddl), ...constraints.filter(c=>c.contype==='f').map(c=>`alter table ${table(c.tbl)} add constraint ${qi(c.name)} ${c.ddl}`), ...triggers.map(t=>`alter table ${table(t.tbl)} ${{O:'enable',A:'enable always',R:'enable replica',D:'disable'}[t.enabled]} trigger ${qi(t.name)}`)];
+  if(restoreDDL.length)await tx.unsafe(restoreDDL.join(';'));
   const result=index(await hashes(tx,meta));if(result.size!==ah.size||[...ah].some(([k,v])=>result.get(k)!==v))throw Error('Fingerprint mismatch; target transaction aborted');
   const seq=await a`select schemaname,sequencename from pg_sequences where schemaname='public'`;
   for(const s of seq){const [v]=await a.unsafe(`select last_value::text,is_called from public.${qi(s.sequencename)}`);await tx`select setval(${`public.${s.sequencename}`}::regclass,${v.last_value}::bigint,${v.is_called})`;}

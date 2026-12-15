@@ -1,6 +1,6 @@
 # Migración de Turnia a una base gratuita — 14/12/2026
 
-Axel autorizó migrar Turnia a una opción gratuita y pidió conservar el funcionamiento de producción. Mindlin queda en su Neon actual. **En curso: producción todavía usa Neon. El destino de Supabase ya está creado y verificado; falta el corte final.**
+Axel autorizó migrar Turnia a una opción gratuita y pidió conservar el funcionamiento de producción. Mindlin queda en su Neon actual. **Completada el 14/12/2026 a las 22:53 de Buenos Aires: producción usa Supabase Free. Mindlin sigue en su Neon.**
 
 ## Destino y bloqueo de capacidad
 
@@ -32,7 +32,7 @@ Antes de pausar otro proyecto, Axel debe confirmar cuál puede quedar inactivo. 
 - **Prisma Free:** 200.000 sentencias al mes; al agotarlas deja de aceptar consultas. Una muestra corta del origen registró 18 transacciones confirmadas en 1,56 minutos, descontando la consulta de diagnóstico; extrapoladas rondarían 498.000/mes. Transacciones y sentencias facturables no son equivalentes, y la muestra no es una medición mensual. Hay riesgo suficiente para no elegirlo sin una medición mayor y reducción comprobada del consumo.
 - **Aiven Free:** 1 GB, backups, 20 conexiones, sin pooler ni elección de región. Requiere validar latencia y conexiones agregadas de Vercel antes de considerarlo para esta aplicación.
 
-## Qué falta antes de cambiar producción
+## Pasos del cambio (completados el 14/12, ver cierre al final)
 
 1. Resolver el destino gratuito sin afectar una aplicación no autorizada.
 2. Importar y verificar todas las tablas, datos, secuencias, índices, funciones, triggers, políticas y permisos contra el mismo snapshot. Probar la biblioteca real y las transacciones en destino con escrituras sintéticas revertidas.
@@ -55,7 +55,7 @@ Fuentes oficiales revisadas:
 - Axel creó/ingresó manualmente con `labanarzubi@gmail.com`. Se verificó esa identidad en el perfil de Supabase y el cupo de la organización Free `a13i`.
 - Proyecto `turniasalud`, referencia `fatqpzrfbzmatdgouqkh`, PostgreSQL 17.12 en São Paulo. No se contrató ningún plan pago. Data API desactivada y sin permisos de lectura para `anon`/`authenticated`.
 - Importación correcta: 90 tablas, 11 políticas, 126.383.795 bytes físicos en ese momento. Las 23.376 filas del snapshot coincidieron individualmente por clave primaria y huella de contenido. Una actualización posterior agregó las novedades recibidas mientras se preparaba el traslado.
-- `DATABASE_HANDOFF_URL` es un secreto temporal exclusivo de Production. Mientras el control diga `primary`, la app sigue usando Neon. La publicación final usará Supabase directamente y retirará esta variable.
+- `DATABASE_HANDOFF_URL` fue un secreto temporal exclusivo de Production. El control quedó en `destination`; la publicación final conecta directamente a Supabase y la variable quedó vacía (puente desactivado). No restaurar su valor en la app actual: el origen ya no es la base operativa.
 - El puente conserva los objetos de consulta perezosos de postgres.js y sus fragmentos SQL. Cada consulta/transacción sostiene una barrera compartida hasta terminar; el operador toma la barrera exclusiva, copia el delta, verifica todas las huellas y cambia la fase en la misma transacción de control. Los procesos anteriores deben haber drenado durante al menos el máximo de 300 segundos antes del corte.
 - El delta no ejecuta los triggers de negocio del destino al copiar: conserva exactamente sus estados, restituye índices/constraints y verifica las FK antes del commit. Esto evita volver a poner turnos antiguos en la cola de Smile Connect.
 - Seis pruebas de integración nuevas con dos bases locales descartables pasaron: fragmentos/JSON, rollback, trabajo en curso, errores sin fallback al origen, bigint sin pérdida, swaps únicos, FK, triggers y rechazo de escrituras tardías. Typecheck, lint y build pasaron. No se crearon ni modificaron turnos de pacientes como prueba.
@@ -76,3 +76,17 @@ Workflow `.github/workflows/database-backup.yml`, habilitado únicamente despué
 `scripts/database-handoff.mjs` requiere un directorio privado `TURNIA_MOVE_TASKDIR` con `source.json` y `destination-session.json`, cada uno con `{ "url": "..." }`. Para mutaciones exige también `TURNIA_ALLOW_DATABASE_MOVE=1`. Modos: `inspect`, `precopy`, `install`, `guards`, `cutover`. `cutover` no cambia dominios ni variables: solo confirma la fase tras el delta verificado. Si falla antes de confirmar, Neon sigue siendo el origen y no debe promoverse la publicación final. Los errores se guardan solo en el directorio privado, nunca en CI o Git.
 
 Después de aceptar escrituras en Supabase, **no alcanza con promover un despliegue viejo para volver a Neon**: primero hay que detener/drenar las escrituras en el destino, copiar y verificar el delta inverso y recién entonces cambiar la conexión. No borrar el origen ni la instalación compartida con Mindlin.
+
+## Cierre de producción — 14/12/2026, 22:53–23:00 Buenos Aires
+
+- PR #366 integrado en `main` (`d3313b3`) con CI completo en verde. Publicación final `dpl_C9EZJ5NUoMr4CXgUFbbhuUR9c8Uf`, preparada sin dominios, comprobada y promovida. Los despliegues normales vuelven a asignar dominios automáticamente.
+- Copia final consistente: **90 tablas, 23.486 filas**, cero diferencias por clave primaria/huella antes de habilitar el destino. Delta final: ocho filas cambiadas, cero borradas. La barrera exclusiva y el cambio de fase tardaron **11,476 s**. Un intento anterior se abortó por dos consultas abiertas; la fase siguió en `primary` y solo se reintentó cuando habían terminado.
+- `DATABASE_URL` y `POSTGRES_URL`: pooler transaccional de Supabase (6543), solo Production. Las dos variantes de sesión/no-pooling usan el pooler de sesión (5432). Se retiró el acceso a producción de las variables de conexión usadas por previews; las pruebas usan bases aisladas locales/CI. Las variables heredadas de Neon que el código no usa no habilitan ninguna consulta.
+- `DATABASE_HANDOFF_URL` vacío: la app final no consulta el control en Neon. El origen quedó protegido contra escrituras tardías mediante guardas y conserva sus datos como referencia de recuperación. No promover despliegues viejos ni ejecutar scripts con una conexión local antigua.
+- Salud de producción HTTP 200, `database:ok`, unos 0,8 s desde esta computadora. Sesión autenticada de Mininni: agenda, conversaciones, lista de espera e integraciones devolvieron 200 sin error de render. No se enviaron mensajes ni se dieron/movieron/cancelaron turnos como prueba. WAHA no se modificó.
+- Posverificación en Supabase: 90 tablas, 11 políticas, ninguna constraint sin validar, ningún trigger de usuario desactivado y cero tablas legibles por `anon`. Tamaño físico consultado: **126.949.043 bytes**, aproximadamente 127 MB de los 500 MB del plan.
+- Respaldo automático completo ejecutado y descargado desde Actions (`49441185072`): SHA del cifrado y autenticación GCM correctos; restauración real en PostgreSQL 17 aislado, 90 tablas, 11 políticas y cero constraints sin validar. Copia cifrada inicial conservada también en el directorio privado local de recuperación.
+- Respaldo posterior al corte (`49442181132`) terminado correctamente. Diario operativo a las 04:00 y completo los domingos, siete días de retención. Revisar el estado en Actions → Encrypted database backup.
+- No se canceló Neon Launch porque lo comparte Mindlin. El consumo acumulado del mes no desaparece; medir el consumo residual de Turnia después de drenar los procesos anteriores. El origen sigue ocupando almacenamiento hasta que se acuerde retirarlo, sin volver a usarlo desde la app.
+
+Seguimiento: comprobar crecimiento/egreso de Supabase y el consumo residual de Neon tras unos días. Free no ofrece capacidad ilimitada ni backups del proveedor; el respaldo externo probado es parte de esta configuración.
