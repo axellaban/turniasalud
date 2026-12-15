@@ -1,5 +1,11 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Base gratuita — migración autorizada, destino pendiente (14/12/2026)
+
+Axel pidió migrar solamente Turnia a una base gratuita. Mindlin queda en Neon. Supabase Free rechazó crear otra base porque los dos lugares de la cuenta están ocupados por `amoblaia` y `supabase-lorito`; el viejo `n8n` está pausado y no cuenta. Axel eligió usar su Gmail `labanarzubi@gmail.com` y conservar los proyectos actuales; falta completar el alta/ingreso de esa cuenta y comprobar su cupo antes del alta de la base. Se restauró el respaldo en PostgreSQL 17 local y pasaron 109 pruebas sintéticas de agenda e integración en esa versión. No se aceptaron cargos ni se modificó otra aplicación. **Producción sigue en Neon, con sus conexiones y datos intactos.**
+
+Inventario, respaldo privado, alternativas, pruebas y pasos pendientes: [MIGRACION_BASE_GRATUITA_2026-12-14.md](MIGRACION_BASE_GRATUITA_2026-12-14.md). No confundir la autorización para migrar Turnia con permiso para pausar las otras aplicaciones. Axel informó que recuperó la línea con otra IA: no intervenir en WAHA durante esta tarea.
+
 ## Diagnóstico y recuperación de WhatsApp (14/12/2026)
 
 ### Cierre operativo del 14/12, mediodía

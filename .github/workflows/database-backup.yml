@@ -1,0 +1,43 @@
+name: Encrypted database backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Include rebuildable marketing media (weekly copy)
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 7 * * *" # 04:00 Buenos Aires
+
+permissions:
+  contents: read
+
+concurrency:
+  group: turnia-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.TURNIA_DATABASE_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Create authenticated encrypted backup
+        env:
+          TURNIA_BACKUP_DATABASE_URL: ${{ secrets.TURNIA_BACKUP_DATABASE_URL }}
+          TURNIA_BACKUP_KEY: ${{ secrets.TURNIA_BACKUP_KEY }}
+          TURNIA_BACKUP_FULL: ${{ inputs.full }}
+        run: node scripts/database-backup.mjs backup "$RUNNER_TEMP/turnia.dump.enc"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: turnia-database-encrypted-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/turnia.dump.enc
+            ${{ runner.temp }}/turnia.dump.enc.json
+          retention-days: 7
+          if-no-files-found: error

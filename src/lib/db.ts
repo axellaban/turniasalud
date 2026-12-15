@@ -1,5 +1,6 @@
 import "server-only";
 import postgres from "postgres";
+import { handoffSql } from "./db-handoff";
 
 // Conexión directa a Postgres (Neon, Supabase o local) con consultas
 // parametrizadas. Solo corre en el servidor: el navegador nunca recibe la URL.
@@ -13,8 +14,7 @@ export function databaseUrl(): string | null {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || null;
 }
 
-function connect(): Sql {
-  const raw = databaseUrl();
+function connect(raw = databaseUrl()): Sql {
   if (!raw) throw new Error("Falta la variable de entorno DATABASE_URL. Revisá la configuración en Vercel.");
   const url = new URL(raw);
   // channel_binding es de libpq: si se manda como parámetro de inicio, Postgres lo rechaza.
@@ -42,10 +42,18 @@ function connect(): Sql {
   });
 }
 
-const cache = globalThis as unknown as { turniaSql?: Sql };
+const cache = globalThis as unknown as { turniaSql?: Sql; turniaDestinationSql?: Sql };
 
 function client(): Sql {
-  return (cache.turniaSql ??= connect());
+  if (!cache.turniaSql) {
+    const primary = connect();
+    const destination = process.env.DATABASE_HANDOFF_URL;
+    if (destination) {
+      cache.turniaDestinationSql = connect(destination);
+      cache.turniaSql = handoffSql(primary, cache.turniaDestinationSql);
+    } else cache.turniaSql = primary;
+  }
+  return cache.turniaSql;
 }
 
 /**
@@ -65,6 +73,9 @@ export async function closeDb(): Promise<void> {
   const current = cache.turniaSql;
   cache.turniaSql = undefined;
   await current?.end({ timeout: 5 });
+  const destination = cache.turniaDestinationSql;
+  cache.turniaDestinationSql = undefined;
+  await destination?.end({ timeout: 5 });
 }
 
 /** Código de error de Postgres, si lo hay (23P01 = superposición, 23505 = duplicado). */
