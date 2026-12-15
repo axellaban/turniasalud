@@ -343,15 +343,31 @@ export function splitName(full: string | null | undefined): { name: string; surn
 }
 
 /**
+ * Códigos de país de dos cifras (UIT). Los códigos no se pisan entre sí: el 1 y el 7 son de una
+ * cifra, estos de dos y todos los demás de tres. Con eso alcanza para separar cualquier número.
+ */
+const TWO_DIGIT_COUNTRY_CODES = new Set([
+  "20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46", "47", "48", "49",
+  "51", "52", "53", "54", "55", "56", "57", "58", "60", "61", "62", "63", "64", "65", "66",
+  "81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98",
+]);
+
+/**
  * Teléfono de Turnia (549…, como WhatsApp) al formato de Smile Connect: código de país y número
- * nacional sin el 9 de celular (Argentina: 10 dígitos, característica + número).
+ * nacional. Argentina va sin el 9 de celular (10 dígitos, característica + número); los demás
+ * países, con el número tal como sigue al código (+39 351 733 9031 → «39» y «3517339031»).
  */
 export function smilePhone(phone: string | null | undefined): { phone_country_code: string; phone_number: string } | null {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (/^549\d{10}$/.test(digits)) return { phone_country_code: "54", phone_number: digits.slice(3) };
   if (/^54\d{10}$/.test(digits)) return { phone_country_code: "54", phone_number: digits.slice(2) };
-  // Otro país: sin una tabla de códigos no se separa con certeza. La ficha se crea sin teléfono.
-  return null;
+  // Otro país. Un número internacional tiene a lo sumo 15 dígitos (E.164).
+  if (digits.length < 8 || digits.length > 15 || digits.startsWith("0")) return null;
+  const codeLength = /^[17]/.test(digits) ? 1 : TWO_DIGIT_COUNTRY_CODES.has(digits.slice(0, 2)) ? 2 : 3;
+  const national = digits.slice(codeLength);
+  // Un 54 que no tiene la forma de un número argentino no se adivina: mejor sin teléfono que uno roto.
+  if (digits.startsWith("54") || national.length < 4) return null;
+  return { phone_country_code: digits.slice(0, codeLength), phone_number: national };
 }
 
 /** El mail, solo si Smile Connect lo acepta (su patrón es más estricto): uno inválido haría fallar el alta. */
