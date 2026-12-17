@@ -127,6 +127,24 @@ describe.runIf(base)("migraciones sobre una agenda ya sincronizada", () => {
     await db`delete from clinics where id = ${mininni}`;
   }, 60000);
 
+  it("Guerra–Mininni recibe una vez el aviso al instante de 72 h en los celulares que ya tenía", async () => {
+    const mininni = "67c3954a-8df8-46c2-a604-f818832bee36";
+    const schema = readFileSync("supabase/schema.sql", "utf8");
+    await db`insert into clinics (id, name) values (${mininni}, 'Guerra–Mininni ficticia')`;
+    await db`insert into clinic_notice_phones (clinic_id, phone, name) values (${mininni}, '5491100008801', 'Dr.'), (${mininni}, '5491100008802', 'Recepción'),
+      ('00000000-0000-4000-8000-000000000001', '5491100008803', 'Otra clínica')`;
+    await db`delete from data_migrations where name = '2026-12-17-guerra-mininni-aviso-72h'`;
+    await db.unsafe(schema);
+    const windows = async () => (await db`select phone, within_hours from clinic_notice_phones where phone like '54911000088%' order by phone`).map((r) => r.within_hours);
+    expect(await windows()).toEqual([72, 72, null]);
+    // Si después lo cambian desde el panel, el próximo deploy no lo pisa.
+    await db`update clinic_notice_phones set within_hours = null where phone = '5491100008801'`;
+    await db.unsafe(schema);
+    expect(await windows()).toEqual([null, 72, null]);
+    await db`delete from clinic_notice_phones where phone like '54911000088%'`;
+    await db`delete from clinics where id = ${mininni}`;
+  }, 60000);
+
   it("el feedback de Guerra–Mininni cambia solo esas frases de sus instrucciones, una sola vez", async () => {
     const mininni = "67c3954a-8df8-46c2-a604-f818832bee36";
     const schema = readFileSync("supabase/schema.sql", "utf8");
