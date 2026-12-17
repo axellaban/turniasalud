@@ -813,6 +813,29 @@ describe.runIf(baseUrl)("WhatsApp por WAHA + Custom Channel", () => {
     expect((fake.sent("channel").at(-1)!.body as { conversation_id?: string }).conversation_id).toBeUndefined();
   });
 
+  it("Sofi sabe qué aviso automático ya le llegó al paciente después de su última respuesta", async () => {
+    const PHONE = "5491155550091";
+    fake.nextConversation = "conv_aviso_1";
+    await inbound(wahaRequest(textMessage("av1", "Paso el turno al 3/2 a las 14:30", `${PHONE}@c.us`)));
+    await reply(replyRequest(agentSays("conv_aviso_1", ["av1"], "Le pedí el cambio. Le aviso por acá apenas quede hecho.")));
+    // La confirmación de Smile Connect sale sola por WhatsApp (Micaela, 17/12/2026).
+    await sql`insert into clinic_notices (clinic_id, phone, kind, body, status, sent_at)
+      values (${CLINIC}, ${PHONE}, 'smile_confirmado', 'Reprogramación confirmada. Tu turno quedó para el miércoles 3-2 14:30.', 'enviado', now())`;
+    fake.calls = [];
+    await inbound(wahaRequest(textMessage("av2", "Gracias!", `${PHONE}@c.us`)));
+    const text = (fake.sent("channel")[0].body as { data: { text: string } }).data.text;
+    expect(text).toMatch(/^Gracias!\n\[Ya le llegó por este chat, en un aviso automático: «Reprogramación confirmada\./);
+    expect(text).toContain("no le digas que le vas a avisar");
+    // En la charla queda lo que escribió el paciente, sin la nota.
+    const [conv] = await sql<Array<{ transcript: Array<{ message: string }> }>>`select transcript from channel_conversations where phone = ${PHONE} and closed_at is null`;
+    expect(conv.transcript.at(-1)?.message).toBe("Gracias!");
+    // Después de la próxima respuesta de Sofi, ya no se repite.
+    await reply(replyRequest(agentSays("conv_aviso_1", ["av2"], "De nada, nos vemos el 3/2.")));
+    fake.calls = [];
+    await inbound(wahaRequest(textMessage("av3", "Una consulta más", `${PHONE}@c.us`)));
+    expect((fake.sent("channel")[0].body as { data: { text: string } }).data.text).toBe("Una consulta más");
+  });
+
   it("rescate: si ElevenLabs acepta el mensaje y nunca contesta, se lo vuelve a mandar en otra conversación y, si tampoco, avisa", async () => {
     const { rescueUnanswered, REPLY_WAIT_SECONDS } = await import("@/lib/channel");
     const PHONE = "5491155550090";

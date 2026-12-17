@@ -196,9 +196,20 @@ export async function forwardToAgent(
     vars.campaign_id = open?.campaign_id ?? "ninguna";
     // El webhook decide: un audio del paciente, o un pedido de audio en una línea propia con voz.
     const voiceForMessage = Boolean(opts.voiceForMessage);
-    const text = voiceForMessage
-      ? `${guard.text}\n[Canal: esta respuesta se enviará como nota de voz. Respondé a lo que pide con frases breves para escuchar.]`
-      : guard.text;
+    // Los avisos automáticos que le llegaron por este chat después de la última respuesta de Sofi (la
+    // confirmación de Smile Connect, por ejemplo). Sin esto, Sofi le volvía a decir «le aviso apenas quede
+    // hecho» a una paciente que ya tenía la confirmación (Micaela, 17/12/2026).
+    const lastAgentAt = open?.transcript.findLast((l) => l.role === "agent")?.at;
+    const sentNotices = await tx<Array<{ body: string }>>`
+      select body from clinic_notices
+      where clinic_id = ${clinic.id} and phone = ${input.phone} and status = 'enviado'
+        and kind = any(${["smile_paciente", "smile_confirmado", "smile_cancelado"]}::text[])
+        and sent_at > greatest(${lastAgentAt ?? null}::timestamptz, now() - interval '6 hours')
+      order by sent_at`;
+    const noticeNote = sentNotices.length
+      ? `\n[Ya le llegó por este chat, en un aviso automático: ${sentNotices.map((n) => `«${n.body.replace(/\s+/g, " ").trim().slice(0, 400)}»`).join(" ")}. Tenelo en cuenta: no le digas que le vas a avisar de eso ni lo repitas.]`
+      : "";
+    const text = `${guard.text}${noticeNote}${voiceForMessage ? "\n[Canal: esta respuesta se enviará como nota de voz. Respondé a lo que pide con frases breves para escuchar.]" : ""}`;
     const res = await sendChannelMessage({
       messageId: input.messageId,
       text,
