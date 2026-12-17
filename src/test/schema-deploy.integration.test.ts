@@ -6,7 +6,7 @@ const base = testDatabaseUrl();
 describe.runIf(base)("publicaciones de esquema sin esperas indefinidas", () => {
   let url: string, db: postgres.Sql;
   const run = (force = false) => spawnSync(process.execPath, ["scripts/migrate-db.mjs", ...(force ? ["--force"] : [])], {
-    env: { ...process.env, DATABASE_URL: url, VERCEL: "1", VERCEL_ENV: "production", SKIP_DB_MIGRATION: "", MIGRATE_RETRY_MS: "100" }, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, DATABASE_URL: url, VERCEL: "1", VERCEL_ENV: "production", SKIP_DB_MIGRATION: "", MIGRATE_RETRY_MS: "20", MIGRATE_ATTEMPTS: "5", MIGRATE_ALERT: "0" }, encoding: "utf8", timeout: 30000,
   });
   beforeAll(async () => { url = await scratchDatabase(base!, "turnia_schema_deploy_test"); await resetTestDatabase(url); db = postgres(url, { max: 1, onnotice() {} }); });
   afterAll(async () => { await db?.end(); });
@@ -23,7 +23,10 @@ describe.runIf(base)("publicaciones de esquema sin esperas indefinidas", () => {
       await tx`lock table clinics in access share mode`;
       const result = run(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toContain("lock timeout");
       // Reintentó antes de cortar.
-      expect(result.stderr).toContain("Intento 4 de 5: 55P03");
+      expect(result.stderr).toContain("Intento 4 de 5");
+      // Dice qué tabla esperaba y quién la tenía tomada.
+      expect(result.stderr).toContain("Esperaba: clinics (AccessExclusiveLock)");
+      expect(result.stderr).toMatch(/Lo tenía: pid \d+ · idle in transaction/);
       expect((await tx`select count(*)::int as n from clinics`)[0].n).toBeGreaterThan(0);
     });
     expect((await db`select digest from turnia_deploy_schema where name = 'main'`)[0].digest).toBe("version-anterior");
@@ -39,7 +42,7 @@ describe.runIf(base)("publicaciones de esquema sin esperas indefinidas", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
     const child = spawn(process.execPath, ["scripts/migrate-db.mjs"], {
-      env: { ...process.env, DATABASE_URL: url, VERCEL: "1", VERCEL_ENV: "production", SKIP_DB_MIGRATION: "", MIGRATE_RETRY_MS: "1500" },
+      env: { ...process.env, DATABASE_URL: url, VERCEL: "1", VERCEL_ENV: "production", SKIP_DB_MIGRATION: "", MIGRATE_RETRY_MS: "300", MIGRATE_ATTEMPTS: "5", MIGRATE_ALERT: "0" },
     });
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
@@ -51,7 +54,8 @@ describe.runIf(base)("publicaciones de esquema sin esperas indefinidas", () => {
     await held;
     await lock.end();
     expect(await done, stderr).toBe(0);
-    expect(stderr).toContain("Intento 1 de 5: 55P03");
+    expect(stderr).toContain("Intento 1 de 5");
+    expect(stderr).toContain("[55P03]");
     expect(stdout).toContain("Base actualizada");
     expect((await db`select digest from turnia_deploy_schema where name = 'main'`)[0].digest).not.toBe("version-anterior");
   }, 60000);
