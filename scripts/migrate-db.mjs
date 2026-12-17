@@ -46,10 +46,63 @@ const digest = hash.digest("hex");
 
 // Un bloqueo de producción (lock_timeout) o un deadlock suelen durar segundos: se reintenta antes de cortar
 // el build (17/12/2026: la publicación del #372 se cortó y la anterior siguió en línea).
+// Con cinco intentos en un minuto no alcanzó (dos publicaciones seguidas del 17/12): ahora son doce, en unos
+// tres minutos, y si igual se corta queda dicho qué tabla esperaba y qué consulta la tenía tomada.
 const RETRYABLE = new Set(["55P03", "40P01"]);
-const ATTEMPTS = 5;
-// Espera entre intentos (se multiplica por el número de intento). Las pruebas la acortan.
-const RETRY_MS = Number(process.env.MIGRATE_RETRY_MS) || 5_000;
+const ATTEMPTS = Number(process.env.MIGRATE_ATTEMPTS) || 12;
+// Espera entre intentos (crece con cada intento, hasta 20 veces la base). Las pruebas la acortan.
+const RETRY_MS = Number(process.env.MIGRATE_RETRY_MS) || 1_000;
+const pause = (attempt) => Math.min(attempt * 5, 20) * RETRY_MS;
+
+// Mientras se aplica el esquema, otra conexión mira si la del deploy espera un bloqueo y quién lo tiene.
+let blocked = null;
+async function watchLocks(pid, stop) {
+  const watcher = postgres(target.toString(), { max: 1, connect_timeout: 10, prepare: false, onnotice: () => {} });
+  try {
+    while (!stop.done) {
+      const [row] = await watcher`
+        select coalesce(l.relation::regclass::text, l.locktype) as tabla, l.mode as modo,
+          (select json_agg(json_build_object(
+             'pid', b.pid, 'estado', b.state, 'app', b.application_name, 'usuario', b.usename,
+             'segundos', round(extract(epoch from now() - coalesce(b.xact_start, b.query_start)))::int,
+             'espera', b.wait_event_type, 'consulta', left(regexp_replace(b.query, '\s+', ' ', 'g'), 160)))
+           from pg_stat_activity b where b.pid = any(pg_blocking_pids(${pid}))) as bloquean
+        from pg_locks l where l.pid = ${pid} and not l.granted limit 1`.catch(() => []);
+      if (row) blocked = row;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  } finally {
+    await watcher.end({ timeout: 2 }).catch(() => {});
+  }
+}
+
+/** Texto corto de lo que bloqueó (o del error), para el log y el aviso. */
+function diagnosis(e) {
+  const lines = [`Error: ${e?.code ? `[${e.code}] ` : ""}${e instanceof Error ? e.message : e}`];
+  for (const key of ["detail", "hint", "where", "table_name", "constraint_name"]) if (e?.[key]) lines.push(`${key}: ${String(e[key]).slice(0, 300)}`);
+  if (blocked) {
+    lines.push(`Esperaba: ${blocked.tabla} (${blocked.modo})`);
+    for (const b of blocked.bloquean ?? []) lines.push(`Lo tenía: pid ${b.pid} · ${b.estado ?? "?"} · ${b.app || "sin app"} · ${b.usuario ?? "?"} · ${b.segundos ?? "?"} s · ${b.espera ?? ""} · ${b.consulta ?? ""}`);
+  }
+  return lines.join("\n");
+}
+
+/** Aviso a Axel por la línea general de WhatsApp (la misma de los avisos técnicos), solo en producción. */
+async function alertAxel(text) {
+  const url = process.env.WAHA_URL?.replace(/\/$/, "");
+  if (!url || !process.env.WAHA_API_KEY || process.env.MIGRATE_ALERT === "0" || process.env.VERCEL_ENV !== "production") return;
+  try {
+    const res = await fetch(`${url}/api/sendText`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Api-Key": process.env.WAHA_API_KEY },
+      body: JSON.stringify({ session: process.env.WAHA_SESSION || "default", chatId: "5491164090022@c.us", text }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    console.log(`[db] Aviso a Axel por WhatsApp: HTTP ${res.status}.`);
+  } catch (err) {
+    console.error(`[db] No se pudo avisar a Axel: ${err instanceof Error ? err.message : err}`);
+  }
+}
 
 async function apply() {
   return sql.begin(async (tx) => {
@@ -62,8 +115,16 @@ async function apply() {
     await tx`create table if not exists turnia_deploy_schema (name text primary key, digest text not null, applied_at timestamptz not null default now())`;
     const [last] = await tx`select digest from turnia_deploy_schema where name = 'main'`;
     if (!forced && last?.digest === digest) return false;
-    await tx.unsafe(schema);
-    for (const { content } of dataScripts) await tx.unsafe(content);
+    const [{ pid }] = await tx`select pg_backend_pid() as pid`;
+    const stop = { done: false };
+    const watching = watchLocks(pid, stop);
+    try {
+      await tx.unsafe(schema);
+      for (const { content } of dataScripts) await tx.unsafe(content);
+    } finally {
+      stop.done = true;
+      await watching;
+    }
     await tx`insert into turnia_deploy_schema (name, digest) values ('main', ${digest}) on conflict (name) do update set digest = excluded.digest, applied_at = now()`;
     return true;
   });
@@ -73,14 +134,15 @@ try {
   const started = Date.now();
   let applied;
   for (let attempt = 1; ; attempt++) {
+    blocked = null;
     try {
       applied = await apply();
       break;
     } catch (e) {
       const code = e && typeof e === "object" && "code" in e ? e.code : null;
       if (!RETRYABLE.has(code) || attempt >= ATTEMPTS) throw e;
-      console.warn(`[db] Intento ${attempt} de ${ATTEMPTS}: ${code} (${e.message}). Reintento en ${(attempt * RETRY_MS) / 1000} s.`);
-      await new Promise((resolve) => setTimeout(resolve, attempt * RETRY_MS));
+      console.warn(`[db] Intento ${attempt} de ${ATTEMPTS}, reintento en ${pause(attempt) / 1000} s.\n${diagnosis(e)}`);
+      await new Promise((resolve) => setTimeout(resolve, pause(attempt)));
     }
   }
   if (!applied) console.log("[db] Sin cambios en el esquema o los datos: no se reaplica DDL.");
@@ -88,6 +150,8 @@ try {
 } catch (e) {
   const code = e && typeof e === "object" && "code" in e ? ` [${e.code}]` : "";
   console.error(`[db] No se pudo actualizar la base (${target.hostname})${code}: ${e instanceof Error ? e.message : e}`);
+  console.error(`[db] Diagnóstico:\n${diagnosis(e)}`);
+  await alertAxel(`⚠️ *Deploy de Turnia cortado: no se pudo actualizar la base*\nCommit: ${(process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)}\n${diagnosis(e)}\n\nSigue publicada la versión anterior.`);
   console.error("[db] El build se corta para no publicar código con la base vieja. Si necesitás publicar igual, cargá SKIP_DB_MIGRATION=1 en Vercel.");
   process.exitCode = 1;
 } finally {
