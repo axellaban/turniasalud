@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/clinic";
-import { NOTICE_KINDS, sendTestNotice, type NoticeKind } from "@/lib/clinic-notices";
+import { NOTICE_KINDS, NOTICE_WINDOWS, sendTestNotice, type NoticeKind } from "@/lib/clinic-notices";
 import { sql } from "@/lib/db";
 import { getPanelClinic, requirePanelSession, touchClinic } from "@/lib/panel-clinic";
 import { normalizePhone } from "@/lib/phone";
@@ -14,6 +14,12 @@ import type { FormState } from "./actions";
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" && value.trim() ? value.trim() : null;
+};
+
+/** La ventana elegida (horas), o null: todos los turnos. Un valor raro cuenta como todos. */
+const noticeWindow = (form: FormData): number | null => {
+  const hours = Number(text(form, "within_hours"));
+  return (NOTICE_WINDOWS as readonly number[]).includes(hours) ? hours : null;
 };
 
 const isState = (value: { id: string } | FormState): value is FormState => !("id" in value);
@@ -65,6 +71,9 @@ export async function setNoticeEvents(form: FormData): Promise<void> {
   if (isUuid(id) && events.length) {
     await sql`update clinic_notice_phones set events = ${events} where id = ${id} and clinic_id = ${clinic.id}`;
   }
+  if (isUuid(id) && form.has("within_hours")) {
+    await sql`update clinic_notice_phones set within_hours = ${noticeWindow(form)} where id = ${id} and clinic_id = ${clinic.id}`;
+  }
   revalidatePath("/panel/configuracion", "layout");
 }
 
@@ -99,8 +108,8 @@ export async function addTeamMember(_previous: FormState, form: FormData): Promi
   if (!events.length && !access) return { ok: false, message: "Elegí qué recibe: avisos de turnos o acceso total." };
   if (events.length) {
     await sql`
-      insert into clinic_notice_phones (clinic_id, phone, name, events) values (${clinic.id}, ${phone}, ${name}, ${events})
-      on conflict (clinic_id, phone) do update set name = excluded.name, events = excluded.events`;
+      insert into clinic_notice_phones (clinic_id, phone, name, events, within_hours) values (${clinic.id}, ${phone}, ${name}, ${events}, ${noticeWindow(form)})
+      on conflict (clinic_id, phone) do update set name = excluded.name, events = excluded.events, within_hours = excluded.within_hours`;
   }
   if (access) {
     await sql`

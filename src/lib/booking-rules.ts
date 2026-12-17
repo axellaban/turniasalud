@@ -61,6 +61,16 @@ export function agentBookingDayAllowed(weekdays: number[] | null | undefined, da
   return weekdays == null || weekdays.includes(weekdayOfKey(localDateKey(date, timeZone)));
 }
 
+/** ¿Sofi puede dar un turno que empieza en este momento? Con agent_same_day en false, nada de hoy. Puro. */
+export function agentSameDayAllowed(sameDay: boolean | null | undefined, start: Date, now: Date, timeZone: string): boolean {
+  return sameDay !== false || localDateKey(start, timeZone) > localDateKey(now, timeZone);
+}
+
+/** Lo que Sofi le dice al paciente que quiere un turno para hoy. Puro. */
+export function sameDayText(phone: string | null): string {
+  return `Por este medio no se dan turnos para el mismo día: los da recepción.${phone ? ` Si lo necesita para hoy, que llame al ${phone}.` : ""} Ofrecé buscar desde mañana. No digas que hoy no hay lugar.`;
+}
+
 export function bookingDaysText(weekdays: number[] | null | undefined): string | null {
   if (weekdays == null) return null;
   const names = BOOKING_WEEKDAYS.filter(([d]) => weekdays.includes(d)).map(([, name]) => name);

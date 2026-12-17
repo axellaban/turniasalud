@@ -95,6 +95,7 @@ export async function saveBookingRules(_previous: FormState, form: FormData): Pr
     if (value === undefined) return { ok: false, message };
     fields[key] = value;
   }
+  if (form.has("agent_same_day_field")) fields.agent_same_day = form.get("agent_same_day") === "on";
   if (form.has("first_slot_cutoff_hour")) {
     const raw = text(form, "first_slot_cutoff_hour");
     const hour = raw === null ? null : Number(raw);

@@ -90,6 +90,19 @@ describe.runIf(url)("equipo por WhatsApp", () => {
     expect(await sql`select count(*)::int as n from clinic_staff_phones where phone = '5491100007001'`).toEqual([{ n: 0 }]);
   });
 
+  it("cada celular elige si recibe todos los turnos o solo los de las próximas horas", async () => {
+    await asClinic();
+    expect(await actions.addTeamMember({}, form({ clinic_id: clinicId, name: "Dr. Cercano", phone: "11 0000-7011", event_nuevo: "on", within_hours: "72" }))).toMatchObject({ ok: true });
+    const [row] = await sql`select id, within_hours from clinic_notice_phones where phone = '5491100007011'`;
+    expect(row.within_hours).toBe(72);
+    await actions.setNoticeEvents(form({ clinic_id: clinicId, id: row.id, event_nuevo: "on", event_movido: "on", within_hours: "" }));
+    expect(await sql`select events, within_hours from clinic_notice_phones where id = ${row.id}`).toEqual([{ events: ["nuevo", "movido"], within_hours: null }]);
+    // Un valor que no está en la lista cuenta como todos los turnos.
+    await actions.setNoticeEvents(form({ clinic_id: clinicId, id: row.id, event_nuevo: "on", within_hours: "5" }));
+    expect(await sql`select within_hours from clinic_notice_phones where id = ${row.id}`).toEqual([{ within_hours: null }]);
+    await sql`delete from clinic_notice_phones where id = ${row.id}`;
+  });
+
   it("cada celular aparece una vez, con lo de las dos listas", async () => {
     const { teamMembers } = await import("@/app/panel/(app)/configuracion/notice-card");
     const notice = { id: "n1", clinic_id: clinicId, phone: "5491100007009", name: "Recepción", events: ["nuevo"], created_at: "" };

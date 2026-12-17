@@ -87,6 +87,8 @@ export type Clinic = {
    * (0: todo ese día) o el mismo día. Null: sin regla (booking-rules.ts, firstSlotOfDayBlocked).
    */
   first_slot_cutoff_hour: number | null;
+  /** Sofi da turnos para el mismo día. False: los da solo el consultorio (Sofi pasa el teléfono de recepción). */
+  agent_same_day?: boolean;
   /** Días en que Sofi ofrece, reserva y mueve turnos (0 = domingo). Null: todos los de la agenda. */
   booking_weekdays: number[] | null;
   created_at: string;

@@ -32,6 +32,19 @@ describe("reglas del servidor sobre las respuestas fijas", () => {
     expect(r.turnos.map((t) => t.inicio)).toEqual(["2026-12-03T11:00:00-03:00"]);
   });
 
+  it("sin turnos para el mismo día, como el servidor: no ofrece hoy ni reserva o mueve a hoy", () => {
+    const noToday: SimWorld = { ...world, sameDay: false, receptionPhone: "+54 9 11 2403-7668" };
+    const coldeira = "Dra. María Emilia Coldeira";
+    const mock = { ok: true, turnos: [turno("2026-12-01T15:00:00-03:00", coldeira), turno("2026-12-02T11:00:00-03:00", coldeira)] };
+    const r = applyServerRules("consultar_disponibilidad", {}, mock, noToday, new Map()) as { turnos: Array<{ inicio: string }> };
+    expect(r.turnos.map((t) => t.inicio)).toEqual(["2026-12-02T11:00:00-03:00"]);
+    expect(applyServerRules("reservar_turno", { inicio: "2026-12-01T15:00:00-03:00" }, { ok: true, mensaje: "Listo" }, noToday, new Map()))
+      .toMatchObject({ ok: false, error: expect.stringContaining("+54 9 11 2403-7668") });
+    expect(applyServerRules("reservar_turno", { inicio: "2026-12-02T11:00:00-03:00" }, { ok: true, mensaje: "Listo" }, noToday, new Map())).toMatchObject({ ok: true });
+    // Con la opción prendida (lo de siempre), hoy se ofrece.
+    expect((applyServerRules("consultar_disponibilidad", {}, mock, world, new Map()) as { turnos: unknown[] }).turnos).toHaveLength(2);
+  });
+
   it("si el filtro deja la lista vacía, lo dice en vez de devolver lo que no cumple", () => {
     const mock = { ok: true, turnos: [turno("2026-12-03T11:00:00-03:00")] };
     const r = applyServerRules("consultar_disponibilidad", { profesional_genero: "mujer" }, mock, world, new Map()) as { turnos: unknown[]; mensaje: string };

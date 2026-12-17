@@ -112,6 +112,21 @@ describe.runIf(base)("migraciones sobre una agenda ya sincronizada", () => {
     await db`delete from clinics where id = ${mininni}`;
   }, 60000);
 
+  it("Guerra–Mininni deja de dar turnos para el mismo día una sola vez; las demás clínicas siguen igual", async () => {
+    const mininni = "67c3954a-8df8-46c2-a604-f818832bee36";
+    const schema = readFileSync("supabase/schema.sql", "utf8");
+    await db`insert into clinics (id, name) values (${mininni}, 'Guerra–Mininni ficticia')`;
+    await db`delete from data_migrations where name = '2026-12-17-guerra-mininni-sin-mismo-dia'`;
+    await db.unsafe(schema);
+    const sameDay = async (id: string) => (await db`select agent_same_day from clinics where id = ${id}`)[0].agent_same_day;
+    expect(await sameDay(mininni)).toBe(false);
+    expect(await sameDay("00000000-0000-4000-8000-000000000001")).toBe(true);
+    await db`update clinics set agent_same_day = true where id = ${mininni}`;
+    await db.unsafe(schema);
+    expect(await sameDay(mininni)).toBe(true);
+    await db`delete from clinics where id = ${mininni}`;
+  }, 60000);
+
   it("el feedback de Guerra–Mininni cambia solo esas frases de sus instrucciones, una sola vez", async () => {
     const mininni = "67c3954a-8df8-46c2-a604-f818832bee36";
     const schema = readFileSync("supabase/schema.sql", "utf8");

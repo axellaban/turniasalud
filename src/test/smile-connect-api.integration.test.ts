@@ -1285,6 +1285,58 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
       expect(fake.whatsapps.at(-1)?.text).toContain("ya no está disponible");
     });
 
+    it("los turnos de las próximas horas se avisan al instante, aunque Smile Connect no haya confirmado, sin repetirlos", async () => {
+      const dr = "5491100006201", recepcion = "5491100006202";
+      await sql`insert into clinic_notice_phones (clinic_id, phone, name, within_hours) values (${gm}, ${dr}, 'Dr. de prueba', 72), (${gm}, ${recepcion}, 'Recepción de prueba', null)`;
+      const notices = async (id: string) => [...(await sql`
+        select phone, kind, awaiting_smile, body from clinic_notices where appointment_id = ${id} and kind in ('nuevo', 'movido', 'smile') order by created_at, phone`)];
+      try {
+        // Para pasado mañana: al Dr. le llega ya; a recepción (todos los turnos), cuando Smile Connect confirma.
+        const near = await book(2);
+        expect(near).toMatchObject({ ok: false, pendiente_confirmacion: true });
+        expect(await notices(near.turno_id!)).toEqual([
+          { phone: dr, kind: "nuevo", awaiting_smile: true, body: expect.stringContaining("Todavía no figura en Smile Connect") },
+        ]);
+        expect(await push.pushPendingSmile(gm, near.turno_id)).toMatchObject({ ok: 1 });
+        expect((await notices(near.turno_id!)).map((n) => [n.phone, n.kind, n.awaiting_smile])).toEqual([[dr, "nuevo", false], [recepcion, "nuevo", false]]);
+
+        // Para dentro de una semana: el Dr. no lo recibe; recepción, al confirmar.
+        const far = await book(7);
+        expect(await notices(far.turno_id!)).toEqual([]);
+        await push.pushPendingSmile(gm, far.turno_id);
+        expect((await notices(far.turno_id!)).map((n) => n.phone)).toEqual([recepcion]);
+
+        // Un cambio a un horario cercano: aviso al instante con el horario pedido.
+        await link.setSmileMode(gm, "completa");
+        await send();
+        await sql`update smile_connect_changes set created_at = now() - interval '2 hours' where appointment_id = ${far.turno_id!}`;
+        expect(await tool("reprogramar_turno", { clinic_id: gm, turno_id: far.turno_id, nuevo_inicio: at(2, "14:00"), profesional_id: gmPro }))
+          .toMatchObject({ pendiente_confirmacion: true });
+        const moved = (await notices(far.turno_id!)).filter((n) => n.kind === "movido");
+        expect(moved).toEqual([{ phone: dr, kind: "movido", awaiting_smile: true, body: expect.stringMatching(/Ahora: .* 14:00 a 14:30[\s\S]*Todavía no figura/) }]);
+        // Smile Connect no lo acepta: al Dr. le llega que no quedó.
+        fake.rejectMoveSlot = true;
+        try {
+          await push.pushPendingSmile(gm, far.turno_id);
+        } finally { fake.rejectMoveSlot = false; }
+        expect((await notices(far.turno_id!)).filter((n) => n.kind === "smile")).toEqual([
+          { phone: dr, kind: "smile", awaiting_smile: false, body: expect.stringContaining("No quedó el cambio que te avisamos") },
+        ]);
+
+        // Un turno nuevo cercano que recepción ocupó antes: tampoco quedó, y se le avisa.
+        const taken = await book(1);
+        fake.appointments.set(80510, scAppt(80510, 5002, 1, "10:00", "10:30"));
+        await push.pushPendingSmile(gm, taken.turno_id);
+        expect(await smileSync(taken.turno_id!)).toMatchObject({ status: "cancelado" });
+        expect((await notices(taken.turno_id!)).map((n) => [n.phone, n.kind, n.awaiting_smile])).toEqual([[dr, "nuevo", false], [dr, "smile", false]]);
+        expect((await notices(taken.turno_id!)).at(-1)?.body).toContain("No quedó el turno que te avisamos");
+      } finally {
+        await link.setSmileMode(gm, "crear");
+        await sql`delete from clinic_notice_phones where clinic_id = ${gm} and phone in (${dr}, ${recepcion})`;
+        await sql`update clinic_notices set status = 'vencido' where clinic_id = ${gm} and phone in (${dr}, ${recepcion})`;
+      }
+    });
+
     it("espacia los errores transitorios, deriva tras ocho intentos y recupera el mismo pedido sin avisos viejos", async () => {
       const pending = await book(22);
       fake.status = 503;

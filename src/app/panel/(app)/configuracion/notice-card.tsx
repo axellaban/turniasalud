@@ -1,5 +1,5 @@
 import { ErrorText } from "./error-text";
-import { NOTICE_KINDS, NOTICE_LABEL, listNoticePhones, noticeLine, recentNotices, type NoticePhone, type NoticeRow } from "@/lib/clinic-notices";
+import { NOTICE_KINDS, NOTICE_LABEL, NOTICE_WINDOWS, listNoticePhones, noticeWindowLabel, noticeLine, recentNotices, type NoticePhone, type NoticeRow } from "@/lib/clinic-notices";
 import { listStaffPhones, type StaffPhone } from "@/lib/staff";
 import { SUMMARY_HOUR, summaryDaysLabel } from "@/lib/daily-summary";
 import { displayPhone } from "@/lib/phone";
@@ -50,6 +50,14 @@ export function teamMembers(phones: NoticePhone[], staff: StaffPhone[]): Member[
   return [...byPhone.values()];
 }
 
+/** De qué turnos recibe avisos: todos, o solo los de las próximas horas (esos salen al instante). */
+const windowSelect = (value: number | null, id: string) => (
+  <select id={id} name="within_hours" defaultValue={value == null ? "" : String(value)} aria-label="De qué turnos recibe avisos" className={`${inputClass} w-auto py-1 text-xs`}>
+    <option value="">{noticeWindowLabel(null)}</option>
+    {NOTICE_WINDOWS.map((h) => <option key={h} value={h}>{noticeWindowLabel(h)}</option>)}
+  </select>
+);
+
 const hidden = (clinicId: string, fields: Record<string, string>) => (
   <>
     <input type="hidden" name="clinic_id" value={clinicId} />
@@ -75,7 +83,7 @@ export function NoticeCard({ clinic, admin, data: { phones, staff, recent, line,
       </Notice>}
       <p className="mt-1 text-sm text-brand-900/60">Los celulares del consultorio y lo que recibe cada uno:</p>
       <ul className="mt-2 space-y-1 text-xs text-brand-900/70">
-        <li><span className="font-medium text-brand-950">Avisos:</span> el detalle de cada turno que {agent} da, mueve o cancela a pedido de un paciente. Lo que hace el equipo desde el panel no se avisa.</li>
+        <li><span className="font-medium text-brand-950">Avisos:</span> el detalle de cada turno que {agent} da, mueve o cancela a pedido de un paciente. Lo que hace el equipo desde el panel no se avisa. Con «Solo turnos de las próximas…», recibe nada más los turnos cercanos, y al instante, aunque Smile Connect todavía no los muestre.</li>
         <li><span className="font-medium text-brand-950">Resumen de las {SUMMARY_HOUR}:</span> de {summaryDaysLabel(clinic)}, lo que {agent} dio, movió y canceló, con los datos para pasarlo a la agenda del consultorio.</li>
         <li><span className="font-medium text-brand-950">Acceso total:</span> al escribirle a {agent}, ve la agenda y los pacientes, da, mueve y cancela turnos, bloquea la agenda y responde pedidos. Solo por WhatsApp: el número de una llamada se puede falsear.</li>
       </ul>
@@ -105,6 +113,7 @@ export function NoticeCard({ clinic, admin, data: { phones, staff, recent, line,
                     {NOTICE_KINDS.map((k) => <label key={k} className="inline-flex items-center gap-1.5 text-brand-900/80">
                       <input type="checkbox" name={`event_${k}`} defaultChecked={m.notice!.events.includes(k)} /> {NOTICE_LABEL[k]}
                     </label>)}
+                    {windowSelect(m.notice.within_hours, `ventana-${m.notice.id}`)}
                     <button className={smallButtonClass}>Guardar</button>
                   </form>
                 ) : (
@@ -155,6 +164,7 @@ export function NoticeCard({ clinic, admin, data: { phones, staff, recent, line,
         <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand-900/80">
           <legend className="mb-1 text-sm font-medium text-brand-950">Qué recibe</legend>
           {NOTICE_KINDS.map((k) => <label key={k} className="inline-flex items-center gap-1.5"><input type="checkbox" name={`event_${k}`} defaultChecked /> Aviso: {NOTICE_LABEL[k].toLowerCase()}</label>)}
+          <span className="inline-flex items-center gap-1.5">{windowSelect(null, "ventana-nuevo")}</span>
           {admin && <>
             <label className="inline-flex items-center gap-1.5"><input type="checkbox" name="access" /> Acceso total</label>
             <label className="inline-flex items-center gap-1.5"><input type="checkbox" name="summary" /> Resumen de las {SUMMARY_HOUR} (con acceso total)</label>

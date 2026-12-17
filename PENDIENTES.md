@@ -1,5 +1,13 @@
 # Turnia Salud — qué falta (traspaso para la próxima IA)
 
+## Turnos del mismo día y avisos de turnos cercanos (Guerra–Mininni) — 17/12/2026
+
+Pedido de Axel: «los turnos en el mismo día no los puede dar Sofi» y, para los turnos de las próximas 72 horas, avisar al Dr. Mininni y a Graciela (recepción), sobre todo cuando Smile Connect tarda en mostrarlos.
+
+- **Hecho, sin turnos para el mismo día:** con la opción nueva `agent_same_day` en false, Sofi busca desde mañana, no reserva ni mueve un turno a hoy, no ofrece un hueco de hoy a la lista de espera y le pasa al paciente el teléfono de recepción. El consultorio los sigue dando desde la Agenda o por WhatsApp con acceso total. Se cambia en Configuración → Turnos → «Turnos con poco aviso». En Guerra–Mininni queda apagada con una migración de una sola vez. El simulador del laboratorio aplica la misma regla.
+- **Hecho, avisos de turnos cercanos:** cada celular de Configuración → Equipo por WhatsApp elige «De todos los turnos» o «Solo turnos de las próximas 24, 48 o 72 h / de la próxima semana». Con una ventana elegida, recibe solo esos turnos, y al instante, aunque Smile Connect todavía no los haya confirmado (con la línea «⏳ Todavía no figura en Smile Connect»). Cuando Smile Connect confirma, a ese celular no se le repite. Si Smile Connect no lo acepta (horario ocupado), le llega «No quedó el turno / el cambio que te avisamos».
+- **Falta (lo hace el consultorio o Axel):** cargar en Configuración → Equipo por WhatsApp el celular del Dr. Mininni y el de Graciela con «Solo turnos de las próximas 72 h» (o editar los que ya estén) y mandarles un aviso de prueba. El número de Graciela no está en el repositorio.
+
 ## Ficha de Smile Connect y atención particular — 15/12/2026
 
 - Feedback de Guerra–Mininni: siempre conservar la obra social, el plan y el afiliado informados, aunque no exista convenio y el turno se atienda como particular.
