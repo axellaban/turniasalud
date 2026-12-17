@@ -17,6 +17,21 @@ export function isPrivatePath(pathname: string): boolean {
 }
 
 /**
+ * ¿La carga es del equipo? Se mira en cada evento, antes de mandarlo. La marca que deja
+ * interaction-tracking.ts llega tarde para la primera vista de página (PostHog la manda al arrancar
+ * y ese módulo se carga después): cada visita del equipo sumaba una visita «real» (QA 17/12/2026).
+ * ?turnia_interno=0 la desmarca, =1 la marca; una demo vista desde el panel (?vista=panel) es del equipo.
+ */
+export function isInternalLoad(pathname: string, search: string, stored: string | null): boolean {
+  const params = new URLSearchParams(search);
+  const param = params.get("turnia_interno");
+  if (param === "0") return false;
+  if (param === "1") return true;
+  if (/^\/p\//.test(pathname) && params.get("vista") === "panel") return true;
+  return Boolean(stored);
+}
+
+/**
  * Los tokens de una demo del navegador o de su llamada abren esa demo (y gastan minutos de
  * ElevenLabs): nunca llegan a la analítica, tampoco dentro de una URL o del referrer.
  */

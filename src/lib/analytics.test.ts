@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanAnalyticsId, cta, isPrivatePath, prospectDistinctId, redactTokens, surfaceOf } from "./analytics-shared";
+import { cleanAnalyticsId, cta, isInternalLoad, isPrivatePath, prospectDistinctId, redactTokens, surfaceOf } from "./analytics-shared";
 import { captureBody, captureLater, captureServer, serverAnalyticsEnabled } from "./analytics-server";
 import { ctaProperties } from "./interaction-tracking";
 
@@ -44,6 +44,18 @@ describe("analítica: lo que nunca sale y cómo se nombra", () => {
     expect(cleanAnalyticsId("0192f3a1-7b2c-7d4e-8f00-123456789abc")).toBe("0192f3a1-7b2c-7d4e-8f00-123456789abc");
     expect(cleanAnalyticsId(prospectDistinctId("pagani-ats"))).toBe("prospecto:pagani-ats");
     for (const bad of ["", "a b", "<script>", "x".repeat(201), 42, null]) expect(cleanAnalyticsId(bad)).toBeNull();
+  });
+});
+
+describe("analítica: el tráfico del equipo, marcado desde el primer evento", () => {
+  it("un dispositivo del equipo, una demo vista desde el panel o ?turnia_interno=1 van como internos", () => {
+    // La primera vista de página de un dispositivo marcado salía sin is_internal (QA 17/12/2026).
+    expect(isInternalLoad("/pricing", "", "panel")).toBe(true);
+    expect(isInternalLoad("/p/abc", "?vista=panel", null)).toBe(true);
+    expect(isInternalLoad("/", "?turnia_interno=1", null)).toBe(true);
+    expect(isInternalLoad("/", "?turnia_interno=0", "panel")).toBe(false);
+    expect(isInternalLoad("/p/abc", "", null)).toBe(false);
+    expect(isInternalLoad("/", "?vista=panel", null)).toBe(false);
   });
 });
 
