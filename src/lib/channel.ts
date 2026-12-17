@@ -167,6 +167,15 @@ export async function forwardToAgent(
   // WhatsApp garantiza el número: si es del equipo del consultorio, Sofi lo sabe.
   const vars = await buildDynamicVariables(clinic, input.phone, { verifiedPhone: true });
   const staff = Boolean(await staffForPhone(clinic.id, input.phone));
+  // Los avisos automáticos que le llegaron por este chat en las últimas horas (la confirmación de Smile
+  // Connect, por ejemplo). Se leen antes de la transacción, que queda abierta mientras ElevenLabs responde:
+  // así clinic_notices no queda tomada todo ese rato (frenaba los deploys, 17/12/2026).
+  const recentNotices = await sql<Array<{ body: string; sent_at: Date }>>`
+    select body, sent_at from clinic_notices
+    where clinic_id = ${clinic.id} and phone = ${input.phone} and status = 'enviado'
+      and kind = any(${["smile_paciente", "smile_confirmado", "smile_cancelado"]}::text[])
+      and sent_at > now() - interval '6 hours'
+    order by sent_at`;
   const result = await sql.begin(async (tx): Promise<ForwardResult> => {
     // Dos mensajes seguidos del mismo paciente no pueden abrir dos conversaciones.
     await tx`select pg_advisory_xact_lock(hashtextextended(${`${clinic.id}:${input.phone}`}, 0))`;
@@ -200,12 +209,7 @@ export async function forwardToAgent(
     // confirmación de Smile Connect, por ejemplo). Sin esto, Sofi le volvía a decir «le aviso apenas quede
     // hecho» a una paciente que ya tenía la confirmación (Micaela, 17/12/2026).
     const lastAgentAt = open?.transcript.findLast((l) => l.role === "agent")?.at;
-    const sentNotices = await tx<Array<{ body: string }>>`
-      select body from clinic_notices
-      where clinic_id = ${clinic.id} and phone = ${input.phone} and status = 'enviado'
-        and kind = any(${["smile_paciente", "smile_confirmado", "smile_cancelado"]}::text[])
-        and sent_at > greatest(${lastAgentAt ?? null}::timestamptz, now() - interval '6 hours')
-      order by sent_at`;
+    const sentNotices = recentNotices.filter((n) => !lastAgentAt || new Date(n.sent_at).getTime() > new Date(lastAgentAt).getTime());
     const noticeNote = sentNotices.length
       ? `\n[Ya le llegó por este chat, en un aviso automático: ${sentNotices.map((n) => `«${n.body.replace(/\s+/g, " ").trim().slice(0, 400)}»`).join(" ")}. Tenelo en cuenta: no le digas que le vas a avisar de eso ni lo repitas.]`
       : "";
