@@ -65,6 +65,8 @@ Ventana: desde `PostHog revisado hasta` del registro anterior (o 72 h). Sin trá
 ### 4. Playwright
 Chromium del entorno (`require("playwright")`). Pantallas: escritorio 1366×900, `iPhone 13`, `Galaxy S8` e `iPad (gen 7)`.
 
+- **PostHog descarta los navegadores automatizados** (`navigator.webdriver` y la marca «HeadlessChrome» de `navigator.userAgentData`). En una corrida normal no sale ningún evento, y eso es lo esperable. Para comprobar que la web manda eventos, sobreescribir en `addInitScript` `navigator.webdriver` (false) y `navigator.userAgentData` (marcas de Chrome), con `turnia_internal` marcado. Contar los POST a `/ingest/e/` o `/ingest/i/v0/e/` (los GET de `/ingest/static` no son eventos) y buscarlos en PostHog al minuto, con `is_internal`.
+
 - **Red lenta** con CDP: `latency 150`, bajada de 1,6 Mbps, subida de 750 kbps.
 - **Navegador de WhatsApp:** user agent de Android con `WhatsApp/`.
 - **En cada página:**

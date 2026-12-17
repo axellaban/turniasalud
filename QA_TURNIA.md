@@ -40,13 +40,14 @@ Buscá `### QA <fecha de hoy> am` o `pm`, con la fecha de Argentina. Mirá `Esta
 - **UX-002.** Rebote rápido en `/p/<código>`: salen en menos de 10 s sin tocar nada (`repetido`, celular y escritorio).
 - **UX-003.** `/probar-demo`: entran, ven el formulario y se van sin escribir (`repetido`, escritorio).
 - **UX-004.** En el chat de la demo no hay indicador mientras Sofi responde. En la prueba del 13/11, la respuesta tardó unos 13 s; durante el primer segundo no se ve ni el mensaje enviado, y después solo «En línea».
-- **UX-005.** La página 404 le ofrece «Ir al panel» a cualquier visitante, también a un prospecto que llegó por un link roto de su demo.
-- **UX-006.** Contraste insuficiente (axe, `serious`): la lista que rota en la home y las etiquetas de `/pricing` (`text-brand-950/50`, `/60` y las etiquetas verdes).
+- **UX-005.** La página 404 le ofrece «Ir al panel» a cualquier visitante, también a un prospecto que llegó por un link roto de su demo. Se repite el 17/12.
+- **UX-006.** Contraste insuficiente (axe, `serious`): la lista que rota en la home y las etiquetas de `/pricing` (`text-brand-950/50`, `/60` y las etiquetas verdes). Se repite el 17/12 en la home (escritorio e iPhone). La demo personal no tiene problemas de contraste.
 - **UX-007.** Zonas táctiles chicas en celular:
   - el botón del menú (36×40);
   - «Voz / Chat» en la demo (28 px de alto);
   - las pestañas de la home (34 px);
   - la barra del audio (6 px).
+  - **17/12, se repite y suma:** la lista de especialidades de la home en celular (24 px de alto) y las sugerencias del chat de la demo (36 px).
 - **UX-008.** Velocidad real de la demo personal (web vitals de PostHog): el LCP en escritorio supera los 3 s, aunque en el laboratorio carga en menos de 1 s. La respuesta al toque (INP) en celular ronda los 260 ms.
 
 ## Plantilla de cada corrida
@@ -65,6 +66,25 @@ Buscá `### QA <fecha de hoy> am` o `pm`, con la fecha de Argentina. Mirá `Esta
 ```
 
 ## Resultados
+
+### QA 2026-12-17 pm
+
+- **Inicio y fin:** 20:16 a 21:00, hora de Argentina (a pedido, después de publicar los turnos del mismo día, el aviso de 72 h y el deploy nuevo del esquema).
+- **Commit y despliegue:** `ac589df` (#378). Vercel en verde según GitHub. `/api/health` responde `ok` en base, ElevenLabs y herramientas.
+- **Estado:** `parcial`. Faltó:
+  - el panel (sin `PANEL_PASSWORD`);
+  - los errores de Vercel (sin acceso);
+  - ver en vivo lo publicado hoy: desde los deploys no entró ninguna charla nueva a Sofi, así que no hubo turnos con los que mirar la regla del mismo día ni el aviso de 72 h. Los cubren los tests del PR #372, #377 y #378.
+- **Tipo de corrida y pantallas:** liviana (tarde). Demo personal en escritorio e iPhone 13, con red lenta y con el navegador de WhatsApp (Galaxy S8). Home en escritorio e iPhone 13. Link con signos al final y `/p/<inexistente>` en escritorio.
+- **Flujos revisados:**
+  - La demo personal abre en el chat. El campo, Enviar y las sugerencias se ven sin scrollear. La ficha abre y cierra con Escape. El link con signos al final redirige a la demo. Sin errores de consola ni de página, sin respuestas ≥ 400, sin scroll horizontal ni textos con `undefined`.
+  - El dominio de las herramientas: un POST sin clave da 401 (no 308). El dominio anterior conserva su 308.
+  - Sofi en Guerra–Mininni: la línea está conectada (WORKING) y su webhook apunta a producción. En todos los chats, el último mensaje es una respuesta de Sofi: ningún paciente quedó esperando. Las herramientas y el webhook de inicio del agente apuntan a `turniasalud.app`.
+  - El deploy del esquema por tabla (#378) salió en verde en producción.
+- **Bugs corregidos (PR):** la primera vista de página de un dispositivo del equipo llegaba a PostHog sin `is_internal`: la marca la pone `interaction-tracking.ts`, que se carga después de que PostHog manda esa primera vista. Cada visita del equipo sumaba una visita real en los tableros y el embudo. Ahora `before_send` marca cada evento (`isInternalLoad`, con test).
+- **Observaciones y propuestas nuevas:** ninguna. Se repiten UX-005, UX-006 y UX-007 (con dos zonas táctiles chicas más).
+- **PostHog revisado hasta:** 2026-12-17T23:45Z · cobertura: los últimos 14 días en detalle, sin tráfico interno. Entre el 13/11 y el 3/12 solo se miró el volumen por día. Muy pocas visitas reales a la web y a las demos desde fines de noviembre, y ningún link de demo roto. La medición funciona: se comprobó que la web manda los eventos y que llegan.
+- **Esperado, no es bug:** PostHog descarta los navegadores automatizados. Las corridas de Playwright no mandan eventos salvo que se simule un navegador común (ver el procedimiento). El 404 de `/p/<inexistente>`.
 
 ### Verificación dirigida 2026-11-27 — motivo y lista unificada
 

@@ -1,5 +1,5 @@
 import posthog from "posthog-js";
-import { POSTHOG_PROJECT_KEY, isPrivatePath, redactTokens } from "@/lib/analytics-shared";
+import { POSTHOG_PROJECT_KEY, isInternalLoad, isPrivatePath, redactTokens } from "@/lib/analytics-shared";
 
 // PostHog: eventos de la web, las demos y la prospección (catálogo en ANALITICA.md).
 // Solo producción envía eventos, salvo que se defina NEXT_PUBLIC_POSTHOG_KEY a mano.
@@ -12,6 +12,16 @@ const pathOf = (url: unknown) => {
   } catch {
     return "";
   }
+};
+
+const internalLoad = () => {
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem("turnia_internal");
+  } catch {
+    /* Almacenamiento bloqueado. */
+  }
+  return isInternalLoad(window.location.pathname, window.location.search, stored);
 };
 
 /** La grabación se pausa en el panel y en /demo; se retoma al volver a la web. */
@@ -30,6 +40,8 @@ if (enabled && typeof window !== "undefined") {
         if (!event) return event;
         // Nada del panel ni de la demo interna: ahí hay datos de pacientes y de cada consultorio.
         if (isPrivatePath(pathOf(event.properties?.$current_url ?? window.location.href))) return null;
+        // El tráfico del equipo va marcado desde el primer evento (ver isInternalLoad).
+        if (event.properties && internalLoad()) event.properties.is_internal = true;
         for (const bag of [event.properties, event.$set, event.$set_once] as (Record<string, unknown> | undefined)[])
           if (bag) for (const k of Object.keys(bag)) if (typeof bag[k] === "string") bag[k] = redactTokens(bag[k] as string);
         return event;

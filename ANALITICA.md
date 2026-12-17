@@ -53,6 +53,8 @@ Lleva `is_internal = true` en los eventos y en la persona:
 
 Un dispositivo marcado nunca se identifica como un prospecto, aunque abra su link. En los tableros se filtra `is_internal` ≠ `true` (ver 6).
 
+La marca se pone en cada evento antes de mandarlo (`before_send` en `instrumentation-client.ts`, con `isInternalLoad`), también en la primera vista de página. Hasta el 17/12/2026 esa primera vista salía sin la marca: en los datos de antes, cada visita del equipo puede sumar una vista de página «real».
+
 ## 4. Privacidad
 
 - Radar de WhatsApp (14/12): los detalles de diagnóstico, evidencia y recuperación de Panel → Sistema son privados, sin eventos de PostHog ni grabaciones. No enviar logs ni identificadores de conexiones a analítica.
