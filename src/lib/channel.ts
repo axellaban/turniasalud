@@ -369,6 +369,14 @@ async function deliverReply(reply: ChannelReply, conv: ChannelConversation): Pro
     }
   }
 
+  // Sofi contestó sin texto (a propósito): el mensaje del paciente no quedó perdido, no hay que rescatarlo.
+  const unanswered = delivered ? undefined : unansweredLines(conv.transcript).at(-1);
+  if (unanswered) {
+    const mark = `${conv.id}:${Date.parse(unanswered.at)}`;
+    await claimEvent(`rescate:${mark}`);
+    await claimEvent(`rescate-aviso:${mark}`);
+  }
+
   const [updated] = await sql<ChannelConversation[]>`
     update channel_conversations set
       transcript = transcript || ${json(delivered ? [line("agent", delivered)] : [])},
@@ -501,4 +509,115 @@ async function savePanelConversation(conv: ChannelConversation, ended: boolean):
       satisfaction: null,
     });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Rescate: el mensaje del paciente que quedó sin respuesta
+// ---------------------------------------------------------------------------
+
+/** Si en este tiempo Sofi no contestó, el mensaje del paciente se le vuelve a mandar. */
+export const REPLY_WAIT_SECONDS = 90;
+/** Más viejo que esto ya no se rescata solo: lo sigue una persona. */
+const RESCUE_WINDOW_HOURS = 2;
+
+/**
+ * Lo que escribió el paciente después de la última respuesta de Sofi (vacío si ella ya contestó). Puro.
+ */
+export function unansweredLines(transcript: TranscriptLine[]): TranscriptLine[] {
+  const lastAgent = transcript.findLastIndex((l) => l.role === "agent");
+  return transcript.slice(lastAgent + 1).filter((l) => l.role === "user");
+}
+
+/**
+ * ElevenLabs recibe el mensaje (202) y lo procesa después. El 17/12 aceptó dos mensajes de pacientes
+ * que seguían una charla («Jueves 17/12 a las 17 hs.», «14:30») y nunca corrió el turno: no hubo
+ * respuesta ni error, y las dos quedaron esperando. Acá se busca la charla abierta cuyo último
+ * mensaje es del paciente y lleva más de REPLY_WAIT_SECONDS sin respuesta: se le vuelve a mandar a
+ * Sofi en una conversación nueva con lo que ya se habló. Si tampoco contesta, se avisa a Axel.
+ * Corre a los 90 segundos de cada mensaje y en la tarea de cada 10 minutos.
+ */
+export async function rescueUnanswered(opts: { clinicId?: string; phone?: string; now?: Date } = {}): Promise<{ reintentados: number; avisados: number }> {
+  const now = opts.now ?? new Date();
+  const rows = await sql<ChannelConversation[]>`
+    select * from channel_conversations
+    where closed_at is null and elevenlabs_conversation_id is not null
+      and last_activity_at > now() - make_interval(hours => ${RESCUE_WINDOW_HOURS})
+      ${opts.clinicId ? sql`and clinic_id = ${opts.clinicId}` : sql``}
+      ${opts.phone ? sql`and phone = ${opts.phone}` : sql``}`;
+  const result = { reintentados: 0, avisados: 0 };
+  for (const conv of rows) {
+    const pending = unansweredLines(conv.transcript);
+    const last = pending.at(-1);
+    if (!last) continue;
+    const age = now.getTime() - Date.parse(last.at);
+    if (!(age >= REPLY_WAIT_SECONDS * 1000 && age <= RESCUE_WINDOW_HOURS * 3600_000)) continue;
+    try {
+      const outcome = await inConversationLine(conv, () => rescueOne(conv, pending, age));
+      if (outcome === "reintentado") result.reintentados++;
+      if (outcome === "avisado") result.avisados++;
+    } catch (e) {
+      console.error("Rescate: no se pudo volver a mandar el mensaje", e instanceof Error ? e.message : e);
+    }
+  }
+  return result;
+}
+
+/** Corre `work` con la línea de WhatsApp de la conversación (la de la clínica, la de demos o la general). */
+async function inConversationLine<T>(conv: ChannelConversation, work: () => Promise<T>): Promise<T | "inactivo"> {
+  if (conv.waha_connection_id === "demo-estetica") {
+    const demo = demoWahaConnection();
+    return demo?.enabled ? withDemoWaha(demo, work) : "inactivo";
+  }
+  if (conv.waha_connection_id) {
+    const own = wahaConnectionById(conv.waha_connection_id);
+    return own?.enabled && own.clinicId === conv.clinic_id ? withWahaConnection(own, work) : "inactivo";
+  }
+  return work();
+}
+
+async function rescueOne(conv: ChannelConversation, pending: TranscriptLine[], age: number): Promise<"reintentado" | "avisado" | "nada"> {
+  if (!(await chatIsActive(conv.chat_id, conv.channel_revision))) return "nada";
+  // Si el equipo pausó el chat (o contestó desde el celular), no es un mensaje perdido.
+  if (await isMuted(conv.clinic_id, conv.phone)) return "nada";
+  const last = pending.at(-1)!;
+  const mark = `${conv.id}:${Date.parse(last.at)}`;
+  const clinic = await getClinic(conv.clinic_id);
+  if (await claimEvent(`rescate:${mark}`)) {
+    const vars = await buildDynamicVariables(clinic, conv.phone, { verifiedPhone: true });
+    const before = conv.transcript.slice(0, conv.transcript.length - pending.length);
+    const minutes = before.length ? Math.round((Date.parse(last.at) - Date.parse(before.at(-1)!.at)) / 60_000) : 0;
+    vars.conversation_context = (conv.context ?? INBOUND_CONTEXT) + (before.length ? resumeContext(minutes, before) : "");
+    vars.campaign_id = conv.campaign_id ?? "ninguna";
+    let res: { conversation_id: string };
+    try {
+      res = await sendChannelMessage({
+        messageId: `rescate-${mark}`,
+        text: pending.map((l) => l.message).join("\n"),
+        userIdentifier: conv.phone,
+        dynamicVariables: vars,
+      });
+    } catch (e) {
+      await releaseEvent(`rescate:${mark}`);
+      throw e;
+    }
+    // La respuesta tardía de la conversación anterior, si llegara, ya no encuentra esta charla y no se duplica.
+    await sql`
+      update channel_conversations set elevenlabs_conversation_id = ${res.conversation_id}, context_revision = ${clinic.context_revision ?? null}
+      where id = ${conv.id} and closed_at is null`;
+    console.warn(JSON.stringify({
+      evento: "rescate-sin-respuesta", clinica: conv.clinic_id, conversacion_anterior: conv.elevenlabs_conversation_id,
+      conversacion_nueva: res.conversation_id, segundos_sin_respuesta: Math.round(age / 1000),
+    }));
+    return "reintentado";
+  }
+  // Ya se reintentó y Sofi sigue sin contestar: que lo sepa una persona.
+  if (age >= 2 * REPLY_WAIT_SECONDS * 1000 && (await claimEvent(`rescate-aviso:${mark}`))) {
+    const patient = await findPatientByPhone(conv.clinic_id, conv.phone).catch(() => null);
+    await notifyAxel(
+      `⚠️ Turnia · ${clinic.name}: ${clinic.agent_name || "Sofi"} no le contestó a ${patient?.full_name ?? "un paciente"} (+${conv.phone}), ni al volver a mandarle el mensaje. ` +
+      `Lo último que escribió: «${last.message.slice(0, 200)}». Escribile desde el WhatsApp del consultorio.`,
+    );
+    return "avisado";
+  }
+  return "nada";
 }

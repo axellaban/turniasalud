@@ -8,6 +8,27 @@ Pedido de Axel: «los turnos en el mismo día no los puede dar Sofi» y, para lo
 - **Hecho, avisos de turnos cercanos:** cada celular de Configuración → Equipo por WhatsApp elige «De todos los turnos» o «Solo turnos de las próximas 24, 48 o 72 h / de la próxima semana». Con una ventana elegida, recibe solo esos turnos, y al instante, aunque Smile Connect todavía no los haya confirmado (con la línea «⏳ Todavía no figura en Smile Connect»). Cuando Smile Connect confirma, a ese celular no se le repite. Si Smile Connect no lo acepta (horario ocupado), le llega «No quedó el turno / el cambio que te avisamos».
 - **Falta (lo hace el consultorio o Axel):** cargar en Configuración → Equipo por WhatsApp el celular del Dr. Mininni y el de Graciela con «Solo turnos de las próximas 72 h» (o editar los que ya estén) y mandarles un aviso de prueba. El número de Graciela no está en el repositorio.
 
+## Pacientes sin respuesta de Sofi — 17/12/2026
+
+- **Qué pasó:** dos pacientes de Guerra–Mininni eligieron horario y Sofi no les contestó.
+  - Susana Alcon: «Jueves 17/12 a las 17 hs.», a las 9:19.
+  - Micaela: «14:30», a las 10:56, para mover su turno con la Dra. Coldeira.
+- **Diagnóstico:** Turnia recibió los dos mensajes y los marcó como procesados. En ElevenLabs, en cambio, las dos conversaciones tienen solo los mensajes anteriores: el turno nunca corrió, sin respuesta ni error.
+  - ElevenLabs acepta cada mensaje (202) y lo procesa después.
+  - Los dos llegaron cerca de un minuto después de la última respuesta de Sofi.
+  - En los dos casos falló el mensaje que seguía una charla.
+  - La causa exacta del lado de ElevenLabs no se pudo ver: no había acceso a los logs de Turnia.
+- **Lo que se hizo:** se reenviaron los dos mensajes a Sofi en una conversación nueva, con OK de Axel.
+  - Susana: Sofi le confirmó el turno de hoy a las 17:00 (Smile 107776, confirmado). El 107714, cargado primero a mano, quedó cancelado.
+  - Micaela: Sofi le preguntó si le pasa el turno al miércoles 3/2 a las 14:30 y espera su respuesta.
+- **Arreglo, `rescueUnanswered` en `src/lib/channel.ts`:**
+  - Si el último mensaje de una charla abierta es del paciente y pasaron 90 segundos sin respuesta, se le vuelve a mandar a Sofi en una conversación nueva, con lo que ya se habló.
+  - Si tampoco contesta, se avisa a Axel una vez.
+  - Corre a los 90 segundos de cada mensaje (`after` en el webhook de WAHA) y como respaldo en `/api/automations/calendario`.
+  - No toca los chats en pausa ni los que el equipo tomó.
+  - La respuesta tardía de la conversación vieja ya no se entrega, así no se duplica.
+- [ ] Mirar en los logs de Vercel los eventos `rescate-sin-respuesta`. Si se repiten seguido, reportarlo a ElevenLabs con los ids de conversación `conv_4401ma1z0nfrex2tqc1rr9gggmn6` y `conv_9301ma24b9vtfn9b1n3x5m4bqakd`.
+
 ## Ficha de Smile Connect y atención particular — 15/12/2026
 
 - Feedback de Guerra–Mininni: siempre conservar la obra social, el plan y el afiliado informados, aunque no exista convenio y el turno se atienda como particular.

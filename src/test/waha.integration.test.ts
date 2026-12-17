@@ -813,6 +813,62 @@ describe.runIf(baseUrl)("WhatsApp por WAHA + Custom Channel", () => {
     expect((fake.sent("channel").at(-1)!.body as { conversation_id?: string }).conversation_id).toBeUndefined();
   });
 
+  it("rescate: si ElevenLabs acepta el mensaje y nunca contesta, se lo vuelve a mandar en otra conversación y, si tampoco, avisa", async () => {
+    const { rescueUnanswered, REPLY_WAIT_SECONDS } = await import("@/lib/channel");
+    const PHONE = "5491155550090";
+    const later = (seconds: number) => new Date(Date.now() + seconds * 1000);
+    fake.nextConversation = "conv_rescate_1";
+    await inbound(wahaRequest(textMessage("res1", "Quiero mover mi turno", `${PHONE}@c.us`)));
+    await reply(replyRequest(agentSays("conv_rescate_1", ["res1"], "Tengo el miércoles 3/2 a las 14:30 o a las 16:00. Qué horario prefiere?")));
+    // El paciente elige; ElevenLabs lo acepta (202) pero el turno nunca corre (17/12, Susana y Micaela).
+    await inbound(wahaRequest(textMessage("res2", "14:30", `${PHONE}@c.us`)));
+    fake.calls = [];
+
+    // Antes de tiempo no se toca: Sofi puede estar pensando.
+    expect(await rescueUnanswered({ phone: PHONE, now: later(REPLY_WAIT_SECONDS - 30) })).toEqual({ reintentados: 0, avisados: 0 });
+    fake.nextConversation = "conv_rescate_2";
+    expect(await rescueUnanswered({ phone: PHONE, now: later(REPLY_WAIT_SECONDS + 10) })).toEqual({ reintentados: 1, avisados: 0 });
+    const [retry] = fake.sent("channel");
+    const body = retry.body as { conversation_id?: string; user_message_id: string; data: { text: string }; dynamic_variables: Record<string, string> };
+    expect(body.conversation_id).toBeUndefined();
+    expect(body.data.text).toBe("14:30");
+    expect(body.dynamic_variables.conversation_context).toContain("Lo último que se habló");
+    expect(body.dynamic_variables.conversation_context).toContain("miércoles 3/2 a las 14:30");
+    // Otra corrida no lo repite.
+    expect(await rescueUnanswered({ phone: PHONE, now: later(REPLY_WAIT_SECONDS + 20) })).toEqual({ reintentados: 0, avisados: 0 });
+    expect(fake.sent("channel")).toHaveLength(1);
+
+    // La respuesta tardía de la conversación vieja no se entrega; la de la nueva, sí, en la misma charla.
+    expect((await reply(replyRequest(agentSays("conv_rescate_1", ["res2"], "Listo, quedó el 3/2.")))).status).toBe(409);
+    expect((await reply(replyRequest(agentSays("conv_rescate_2", [body.user_message_id], "Listo, su turno quedó el miércoles 3/2 a las 14:30.")))).status).toBe(200);
+    expect(fake.sent("sendText").map((c) => (c.body as { text: string }).text)).toEqual(["Listo, su turno quedó el miércoles 3/2 a las 14:30."]);
+    const [conv] = await sql<Array<{ transcript: Array<{ role: string; message: string }> }>>`
+      select transcript from channel_conversations where phone = ${PHONE} and closed_at is null`;
+    expect(conv.transcript.map((t) => t.message)).toEqual([
+      "Quiero mover mi turno", "Tengo el miércoles 3/2 a las 14:30 o a las 16:00. Qué horario prefiere?", "14:30", "Listo, su turno quedó el miércoles 3/2 a las 14:30.",
+    ]);
+    expect(await rescueUnanswered({ phone: PHONE, now: later(REPLY_WAIT_SECONDS + 30) })).toEqual({ reintentados: 0, avisados: 0 });
+
+    // Si tampoco contesta después del reintento, le llega un aviso a Axel (una sola vez).
+    await inbound(wahaRequest(textMessage("res3", "Gracias, otra consulta: hacen blanqueamiento?", `${PHONE}@c.us`)));
+    fake.calls = [];
+    fake.nextConversation = "conv_rescate_3";
+    expect(await rescueUnanswered({ phone: PHONE, now: later(REPLY_WAIT_SECONDS + 10) })).toMatchObject({ reintentados: 1 });
+    expect(await rescueUnanswered({ phone: PHONE, now: later(2 * REPLY_WAIT_SECONDS + 10) })).toEqual({ reintentados: 0, avisados: 1 });
+    expect(await rescueUnanswered({ phone: PHONE, now: later(2 * REPLY_WAIT_SECONDS + 60) })).toEqual({ reintentados: 0, avisados: 0 });
+    const alert = fake.sent("sendText").map((c) => (c.body as { text: string }).text).find((t) => t.includes("no le contestó"));
+    expect(alert).toContain(`+${PHONE}`);
+    expect(alert).toContain("hacen blanqueamiento?");
+
+    // Con el chat en pausa (lo tomó el equipo), no se rescata nada.
+    await inbound(wahaRequest(textMessage("res4", "Hola?", `${PHONE}@c.us`)));
+    const { muteNumber } = await import("@/lib/chat-guard");
+    await muteNumber(CLINIC, PHONE, "equipo", "Le contestó el equipo desde el WhatsApp del consultorio.", 4);
+    fake.calls = [];
+    expect(await rescueUnanswered({ phone: PHONE, now: later(REPLY_WAIT_SECONDS + 10) })).toEqual({ reintentados: 0, avisados: 0 });
+    expect(fake.sent("channel")).toHaveLength(0);
+  });
+
   it("Sistema muestra el proveedor y qué variables faltan, sin mostrar valores", async () => {
     const actions = await import("@/app/panel/actions");
     const page = (await import("@/app/panel/(app)/sistema/page")).default;

@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { env } from "@/lib/env";
 import { normalizePhone } from "@/lib/phone";
 import { transcribeAudio } from "@/lib/elevenlabs";
-import { AUDIO_FAILED_REPLY, MEDIA_ONLY_REPLY, claimEvent, forwardToAgent, releaseEvent, requestsVoiceReply, whatsappClinic } from "@/lib/channel";
+import { AUDIO_FAILED_REPLY, MEDIA_ONLY_REPLY, REPLY_WAIT_SECONDS, claimEvent, forwardToAgent, releaseEvent, requestsVoiceReply, rescueUnanswered, whatsappClinic } from "@/lib/channel";
 import { analyzeDemo, handleDemoMessage } from "@/lib/demo/session";
 import { parseOwnMessage, parseWahaEvent, verifyWahaHmac, wahaDownloadMedia, wahaPhoneForLid, wahaSendText, type WahaEvent } from "@/lib/waha";
 import { handleOwnMessage } from "@/lib/waha-own";
@@ -10,7 +10,7 @@ import { sql } from "@/lib/db";
 
 import { messagingSettings } from "@/lib/messaging-settings";
 import { readPatientDocument, type DocumentRead } from "@/lib/documents";
-import { currentWahaConnection } from "@/lib/waha-connections";
+import { currentWahaConnection, withWahaConnection } from "@/lib/waha-connections";
 import { getClinic } from "@/lib/clinic";
 import { phoneFromJid } from "@/lib/waha";
 import { claimDocumentRead, isMuted } from "@/lib/chat-guard";
@@ -144,6 +144,7 @@ export async function POST(request: Request) {
       // Nota de voz si habló por audio, o si la pidió en una línea propia con voz configurada.
       voiceForMessage: Boolean(parsed.audio) || Boolean(own && clinic.elevenlabs_voice_id && !parsed.otherMedia && requestsVoiceReply(text)),
     });
+    if (res.conversation_id && !res.blocked) scheduleRescue(clinic.id, phone);
     return NextResponse.json({ ok: true, conversation_id: res.conversation_id, continued: res.continued, ...(res.blocked && { limite: res.blocked }) });
   } catch (e) {
     // Sin marcar como procesado: si WAHA reintenta, se vuelve a intentar.
@@ -151,4 +152,19 @@ export async function POST(request: Request) {
     console.error("WAHA: no se pudo pasar el mensaje al agente", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "No se pudo procesar el mensaje" }, { status: 502 });
   }
+}
+
+/**
+ * A los 90 segundos, si Sofi no le contestó a este paciente, se le vuelve a mandar su mensaje (ver
+ * rescueUnanswered). Con la línea de la clínica, que fuera de la respuesta ya no está en contexto.
+ */
+function scheduleRescue(clinicId: string, phone: string) {
+  if (process.env.VITEST) return;
+  const own = currentWahaConnection();
+  after(async () => {
+    await new Promise((resolve) => setTimeout(resolve, (REPLY_WAIT_SECONDS + 5) * 1000));
+    const run = () => rescueUnanswered({ clinicId, phone });
+    await (own ? withWahaConnection(own, run) : run())
+      .catch((e) => console.error("Rescate: falló la revisión del mensaje", e instanceof Error ? e.message : e));
+  });
 }
