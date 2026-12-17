@@ -1609,6 +1609,11 @@ alter table clinic_notice_phones drop constraint if exists clinic_notice_phones_
 alter table clinic_notice_phones add constraint clinic_notice_phones_events_check
   check (events <@ array['nuevo', 'movido', 'cancelado']::text[]);
 alter table clinic_notice_phones enable row level security;
+-- Ventana de avisos (17/12/2026): con un número, ese celular solo recibe los avisos de turnos que empiezan
+-- dentro de esas horas, y los recibe al instante aunque Smile Connect todavía no haya confirmado el turno
+-- (Guerra–Mininni: el Dr. y recepción quieren saber enseguida de los turnos de las próximas 72 horas).
+-- Null: todos los turnos, como antes.
+alter table clinic_notice_phones add column if not exists within_hours integer check (within_hours between 1 and 720);
 
 create table if not exists clinic_notices (
   id uuid primary key default gen_random_uuid(),
@@ -1623,6 +1628,8 @@ create table if not exists clinic_notices (
   created_at timestamptz not null default now(),
   sent_at timestamptz
 );
+-- Aviso que salió antes de que Smile Connect confirmara el turno: cuando confirma, no se repite.
+alter table clinic_notices add column if not exists awaiting_smile boolean not null default false;
 alter table clinic_notices drop constraint if exists clinic_notices_kind_check;
 alter table clinic_notices add constraint clinic_notices_kind_check check (kind in ('nuevo', 'movido', 'cancelado', 'prueba', 'smile', 'smile_paciente', 'smile_confirmado', 'smile_cancelado'));
 alter table clinic_notices add column if not exists attempted_at timestamptz;
@@ -1890,6 +1897,20 @@ begin
   if not exists (select 1 from data_migrations where name = '2026-11-18-primer-turno-guerra-mininni') then
     update clinics set first_slot_cutoff_hour = 0 where id = '67c3954a-8df8-46c2-a604-f818832bee36';
     insert into data_migrations (name) values ('2026-11-18-primer-turno-guerra-mininni');
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Turnos para el mismo día (17/12/2026): con false, Sofi no ofrece, reserva ni mueve turnos para hoy; le pasa
+-- al paciente el teléfono de recepción. El consultorio los da igual desde el panel. Lo pidió Guerra–Mininni
+-- después de que Smile Connect tardara en mostrar un turno dado para las 17 del mismo día.
+-- ---------------------------------------------------------------------------
+alter table clinics add column if not exists agent_same_day boolean not null default true;
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-12-17-guerra-mininni-sin-mismo-dia') then
+    update clinics set agent_same_day = false where id = '67c3954a-8df8-46c2-a604-f818832bee36';
+    insert into data_migrations (name) values ('2026-12-17-guerra-mininni-sin-mismo-dia');
   end if;
 end $$;
 

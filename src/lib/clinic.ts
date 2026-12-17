@@ -155,6 +155,8 @@ export function clinicInfoText(clinic: Clinic, openNow?: boolean, opts: { dental
     clinic.tone === "vos" && "Trato: de vos.",
     clinic.tone === "espejo" && "Trato: como escribe el paciente (de vos si vosea o tutea, de usted si usa usted).",
     bookingDaysText(clinic.booking_weekdays),
+    clinic.agent_same_day === false &&
+      `Turnos para el mismo día: no los ofrecés, no los reservás ni movés un turno a hoy; los da recepción${receptionPhoneOf(clinic) ? ` (${receptionPhoneOf(clinic)})` : ""}. Si el paciente quiere uno para hoy, pasale ese teléfono y ofrecé buscar desde mañana.`,
     rescheduleRulesText(clinic),
     clinic.collect_visit_reason && `Motivo del turno (obligatorio al reservar): ${CONSULTATION_INSTRUCTIONS}`,
     clinic.dental_protocol && dental && DENTAL_PROTOCOL,

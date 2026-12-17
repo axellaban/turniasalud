@@ -10,6 +10,7 @@ import { addDaysKey, humanSlot, localDateKey, parseDateKey, timeToMinutes, weekd
 import { PAST_APPOINTMENT, pastAppointmentDate } from "../agent/past-date";
 import { URGENT_TASK_CREATED, cancelNeedsReception, goesByPhone, receptionPhone, rescheduleNeedsReception, taskNotCreated, urgentNoSlots, withoutOutdated } from "../agent/tool-messages";
 import { hasTimeWindow, nearestMessage, nearestToWindow } from "../agent/nearest-slots";
+import { sameDayText } from "../booking-rules";
 
 /** Un horario de atención cargado: día de la semana y minutos desde la medianoche (de «from» a «to»). */
 export type SimHours = { weekday: number; from: number; to: number };
@@ -32,6 +33,8 @@ export type SimWorld = {
   rescheduleNoticeHours: number | null;
   /** El teléfono de recepción que Sofi le pasa al paciente cuando el plazo no alcanza (vacío: deja una tarea). */
   receptionPhone?: string | null;
+  /** False: el servidor no da turnos para el mismo día (agent_same_day). */
+  sameDay?: boolean;
 };
 
 /**
@@ -42,7 +45,7 @@ export type SimWorld = {
 export function simWorldOf(
   clinic: {
     timezone: string; booking_weekdays: number[] | null; cancel_notice_hours: number | null; reschedule_notice_hours: number | null;
-    handoff_phone?: string | null; phone?: string | null;
+    handoff_phone?: string | null; phone?: string | null; agent_same_day?: boolean;
   },
   catalog: {
     professionals: Array<{ id: string; full_name: string; gender: "mujer" | "hombre" | null }>;
@@ -59,6 +62,7 @@ export function simWorldOf(
     cancelNoticeHours: clinic.cancel_notice_hours,
     rescheduleNoticeHours: clinic.reschedule_notice_hours,
     receptionPhone: receptionPhone(clinic),
+    ...(clinic.agent_same_day === false && { sameDay: false }),
     professionals: catalog.professionals.map((p) => {
       const own = catalog.schedules.filter((s) => s.professional_id === p.id && (allowed == null || allowed.includes(s.weekday)));
       return {
@@ -191,6 +195,14 @@ function applyRules(tool: string, params: Record<string, unknown>, result: unkno
     }
   }
 
+  // reservar_turno y reprogramar_turno: sin turnos para el mismo día, el mismo rechazo que el servidor.
+  if ((tool === "reservar_turno" || tool === "reprogramar_turno") && world.sameDay === false) {
+    const start = slotStart({ inicio: params[tool === "reservar_turno" ? "inicio" : "nuevo_inicio"] }, world);
+    if (start !== null && localDateKey(new Date(start), world.timeZone) <= today) {
+      return { ok: false, error: `${sameDayText(world.receptionPhone ?? null)} No reserves ni muevas el turno a hoy. El turno original, si existe, se conserva.` };
+    }
+  }
+
   // crear_tarea urgente: el mismo texto que el servidor (sin «prioridad urgente» para repetir).
   if (tool === "crear_tarea" && result && typeof result === "object" && (result as Record<string, unknown>).ok === true
     && (result as Record<string, unknown>).estado !== "ya_existia") {
@@ -307,6 +319,7 @@ function searchedUntil(buscado: unknown, open: SimSlot[], world: SimWorld): { bu
 /** Lo que el servidor nunca devuelve: lo que ya pasó (con su hora de margen), un día u hora en que el profesional no atiende, o un día sin atención. */
 function openAt(pro: SimProfessional | null, start: number, world: SimWorld, durationMin: number): boolean {
   if (start < world.now + 60 * 60_000) return false;
+  if (world.sameDay === false && localDateKey(new Date(start), world.timeZone) <= localDateKey(new Date(world.now), world.timeZone)) return false;
   if (!pro) return true;
   const p = zonedParts(new Date(start), world.timeZone);
   const minute = p.hour * 60 + p.minute;

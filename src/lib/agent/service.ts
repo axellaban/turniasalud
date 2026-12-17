@@ -4,7 +4,7 @@ import { json, sql, pgErrorCode, type TransactionSql } from "../db";
 import { getCatalog, getClinic, findPatientByPhone, getScheduleBlocks, isUuid, patientContextText, type Catalog } from "../clinic";
 import { addHouseholdMember, findOrCreatePatientForPhone, identifyByAppointment, identifyPatient, namesMatch, normalizeDni, sameCoverage, type Identification } from "../patients";
 import { computeSlots, expandBlocks, isOpenAt, isSlotFree, type BusyInterval, type ScheduleBlock, type SlotQuery } from "../slots";
-import { agentBookingDayAllowed, agentCanMove, agentSchedules, bookingDaysText, checkCoverage, coverageKey, durationPhrase, firstSlotOfDayBlocked, isParticular, parseTerms, professionalDoes, receptionOnlyTerm, schedulesForTypes } from "../booking-rules";
+import { agentBookingDayAllowed, agentCanMove, agentSameDayAllowed, sameDayText, agentSchedules, bookingDaysText, checkCoverage, coverageKey, durationPhrase, firstSlotOfDayBlocked, isParticular, parseTerms, professionalDoes, receptionOnlyTerm, schedulesForTypes } from "../booking-rules";
 import { env } from "../env";
 import { addDaysKey, formatDate, humanSlot, localDateKey, parseClockTime, parseDateKey, weekdayOfKey, zonedParts } from "../time";
 import { PAST_APPOINTMENT, pastAppointmentDate } from "./past-date";
@@ -604,6 +604,15 @@ export async function checkAvailability(
   const span = urgent && !input.desde && !input.hasta ? 1 : wide ? SEARCH_HORIZON_DAYS : 14;
   let fromKey = parseDateKey(input.desde) ?? today;
   if (fromKey < today) fromKey = today;
+  // Sin turnos para el mismo día (agent_same_day en false): Sofi busca desde mañana; hoy lo da recepción.
+  const sameDayOff = !asClinic && clinic.agent_same_day === false;
+  const askedToday = sameDayOff && fromKey === today && Boolean(parseDateKey(input.desde) || urgent);
+  if (sameDayOff && fromKey === today) {
+    if (parseDateKey(input.hasta) === today) {
+      return { ok: true, turnos: [], mensaje: sameDayText(receptionPhone(clinic)), ...(exactTime && { hora_solicitada: { hora: exactTime, disponible: false } }) };
+    }
+    fromKey = addDaysKey(today, 1);
+  }
   let toKey = parseDateKey(input.hasta) ?? addDaysKey(fromKey, span);
   if (toKey < fromKey) toKey = addDaysKey(fromKey, span);
   if (toKey > addDaysKey(fromKey, 60)) toKey = addDaysKey(fromKey, 60);
@@ -701,7 +710,10 @@ export async function checkAvailability(
   const timeMessage = !exactTime ? "" : matches.length
     ? `Hay disponibilidad a las ${exactTime}. Ofrecé el horario solicitado. `
     : `La hora solicitada (${exactTime}) no está disponible entre el ${dayMonth(fromKey)} y el ${dayMonth(toKey)}.${keepGoing ? ` Si le sirve más adelante, buscala con desde=${keepGoing.desde} y hasta=${keepGoing.hasta} antes de decirle que no hay.` : ""} Si hay opciones, ofrecelas como alternativas. `;
-  const extraNotices = genderNotice ? { aviso_preferencias: genderNotice } : {};
+  const extraNotices = {
+    ...(genderNotice && { aviso_preferencias: genderNotice }),
+    ...(askedToday && { aviso_hoy: sameDayText(receptionPhone(clinic)) }),
+  };
 
   const names = new Map(professionals.map((p) => [p.id, p.full_name]));
   // Días que la agenda del consultorio no confirmó a tiempo: no se dan por llenos ante el paciente.
@@ -1025,6 +1037,9 @@ async function assertBookable(clinic: Clinic, professionalId: string, typeId: st
   if (startsAt.getTime() < Date.now()) throw new ToolError("Ese horario ya pasó.");
   if (!opts.byPanel && !agentBookingDayAllowed(clinic.booking_weekdays, startsAt, clinic.timezone)) {
     throw new ToolError(`${bookingDaysText(clinic.booking_weekdays)} No reserves ni muevas el turno a ese día. El turno original, si existe, se conserva.`);
+  }
+  if (!opts.byPanel && !agentSameDayAllowed(clinic.agent_same_day, startsAt, new Date(), clinic.timezone)) {
+    throw new ToolError(`${sameDayText(receptionPhone(clinic))} No reserves ni muevas el turno a hoy. El turno original, si existe, se conserva.`);
   }
 
   let second = null as (typeof catalog.professionals)[number] | null;
@@ -1717,6 +1732,7 @@ export async function cancelClinicAppointment(clinicId: string, appointmentId: s
 /** Cuando se libera un turno, se lo ofrecemos por WhatsApp a quienes esperan (flujo "Activa"). */
 export async function offerFreedSlot(clinic: Clinic, appt: Appointment): Promise<number> {
   if (!agentBookingDayAllowed(clinic.booking_weekdays, new Date(appt.starts_at), clinic.timezone)) return 0;
+  if (!agentSameDayAllowed(clinic.agent_same_day, new Date(appt.starts_at), new Date(), clinic.timezone)) return 0;
   if (new Date(appt.starts_at).getTime() < Date.now() + 2 * 3600_000) return 0;
   const template = clinic.templates?.lista_espera ?? (clinic.whatsapp_provider === "waha" ? "lista_espera" : null);
   if (!template || whatsappReadiness(clinic)) return 0;

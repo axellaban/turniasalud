@@ -56,7 +56,7 @@ export default async function BookingRulesPage() {
             </div>
           </fieldset>
         </Section>
-        <Section id="primer-turno" title="Primer turno del día" description={`Para que nadie se encuentre a la mañana con un turno que no vio. ${agent} no ofrece ni reserva el primer horario del día de cada profesional cuando se lo piden con poco aviso. El consultorio lo puede dar igual desde la Agenda. Para el lunes cuenta el último día de atención anterior (por ejemplo, el viernes).`}>
+        <Section id="primer-turno" title="Turnos con poco aviso" description={`Para que nadie se encuentre a la mañana con un turno que no vio. ${agent} no ofrece ni reserva el primer horario del día de cada profesional cuando se lo piden con poco aviso. El consultorio lo puede dar igual desde la Agenda. Para el lunes cuenta el último día de atención anterior (por ejemplo, el viernes).`}>
           <Field label="Desde cuándo deja de darlo" hint="El mismo día, tampoco lo da.">
             <select name="first_slot_cutoff_hour" defaultValue={clinic.first_slot_cutoff_hour === null ? "" : String(clinic.first_slot_cutoff_hour)} className={inputClass}>
               <option value="">Lo da siempre (sin regla)</option>
@@ -65,6 +65,11 @@ export default async function BookingRulesPage() {
               ))}
             </select>
           </Field>
+          <input type="hidden" name="agent_same_day_field" value="1" />
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="agent_same_day" defaultChecked={clinic.agent_same_day !== false} className="mt-1" />
+            <span>{agent} da turnos para el mismo día. Si lo apagás, para hoy le pasa al paciente el teléfono de recepción y busca desde mañana. El consultorio los sigue dando desde la Agenda.</span>
+          </label>
         </Section>
 
         <Section id="mover" title="Mover y cancelar turnos" description={`Si no se cumple una regla, ${agent} no toca el turno: crea una tarea para recepción y le dice al paciente que lo conserva.`}>

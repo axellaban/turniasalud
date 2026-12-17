@@ -321,6 +321,54 @@ describe.runIf(url)("reglas de turnos del panel en las herramientas de Sofi", ()
     }
   });
 
+  it("sin turnos para el mismo día: Sofi busca desde mañana, no reserva ni mueve a hoy; el consultorio, sí", async () => {
+    const [{ id: todoElDia }] = await sql`insert into professionals (clinic_id, full_name, specialty) values (${clinicId}, 'Dra. Todo el Día', 'Odontología') returning id`;
+    await sql`
+      insert into schedules (professional_id, weekday, start_time, end_time)
+      select ${todoElDia}::uuid, d, '00:00', '23:59' from generate_series(0, 6) d`;
+    // Un horario de hoy con margen (si ya es muy tarde, hoy no queda ninguno y se prueba el resto).
+    const soon = new Date(Math.ceil((Date.now() + 2 * 3600_000) / 3600_000) * 3600_000);
+    const todayLeft = localDay(soon.toISOString()) === day(0);
+    await sql`update clinics set agent_same_day = false, handoff_phone = '+54 9 223 555-0000' where id = ${clinicId}`;
+    try {
+      const onlyToday = await tool("consultar_disponibilidad", { tipo_turno_id: consulta, profesional_id: todoElDia, desde: day(0), hasta: day(0) });
+      expect(onlyToday.turnos).toEqual([]);
+      expect(onlyToday.mensaje).toContain("no se dan turnos para el mismo día");
+      expect(onlyToday.mensaje).toContain("+54 9 223 555-0000");
+      const fromToday = await tool("consultar_disponibilidad", { tipo_turno_id: consulta, profesional_id: todoElDia, desde: day(0), hasta: day(2) }) as Result & { aviso_hoy?: string };
+      expect(fromToday.turnos.length).toBeGreaterThan(0);
+      expect(fromToday.turnos.every((t) => localDay(t.inicio) > day(0))).toBe(true);
+      expect(fromToday.aviso_hoy).toContain("mismo día");
+      // Sin fecha pedida, busca desde mañana sin avisar nada de hoy.
+      const any = await tool("consultar_disponibilidad", { tipo_turno_id: consulta, profesional_id: todoElDia }) as Result & { aviso_hoy?: string };
+      expect(any.turnos.every((t) => localDay(t.inicio) > day(0))).toBe(true);
+      expect(any.aviso_hoy).toBeUndefined();
+      expect(clinicLib.clinicInfoText(await clinic())).toContain("Turnos para el mismo día: no los ofrecés");
+      if (todayLeft) {
+        expect(await tool("reservar_turno", { tipo_turno_id: consulta, profesional_id: todoElDia, inicio: soon.toISOString() }))
+          .toMatchObject({ ok: false, error: expect.stringContaining("mismo día") });
+        const booked = await tool("reservar_turno", { tipo_turno_id: consulta, profesional_id: todoElDia, inicio: at(3, "10:00") });
+        expect(booked.ok).toBe(true);
+        expect(await tool("reprogramar_turno", { turno_id: booked.turno_id, nuevo_inicio: soon.toISOString() }))
+          .toMatchObject({ ok: false, error: expect.stringContaining("mismo día") });
+        await clearAppointments();
+        // El consultorio lo da igual desde la Agenda.
+        const panel = await service.bookAppointment({ clinicId, patientPhone: plain, channel: "panel" }, { tipo_turno_id: consulta, profesional_id: todoElDia, inicio: soon.toISOString() });
+        expect(panel.ok).toBe(true);
+        await clearAppointments();
+        // Prendido (lo de siempre), Sofi lo ofrece.
+        await sql`update clinics set agent_same_day = true where id = ${clinicId}`;
+        const on = await tool("consultar_disponibilidad", { tipo_turno_id: consulta, profesional_id: todoElDia, desde: day(0), hasta: day(0) });
+        expect(on.turnos.some((t) => localDay(t.inicio) === day(0))).toBe(true);
+        expect(clinicLib.clinicInfoText(await clinic())).not.toContain("Turnos para el mismo día");
+      }
+    } finally {
+      await sql`update clinics set agent_same_day = true, handoff_phone = null where id = ${clinicId}`;
+      await sql`update professionals set active = false where id = ${todoElDia}`;
+      await clearAppointments();
+    }
+  });
+
   it("una prestación que pide otra antes: no la ofrece hasta que el paciente tiene esa otra", async () => {
     await sql`update appointment_types set requires_type_id = ${implantConsult} where id = ${colocacion}`;
     try {

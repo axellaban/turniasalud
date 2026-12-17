@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { adminAlertText, alertAdminLater } from "./admin-alert";
 import { syncPendingCalendar } from "./calendar/sync";
-import { queueAppointmentNotice, sendPendingNotices } from "./clinic-notices";
+import { queueAppointmentNotice, retractEarlyNotices, sendPendingNotices } from "./clinic-notices";
 import { json, pgErrorCode, retryTransaction, sql, type TransactionSql } from "./db";
 import { notifyN8n } from "./n8n";
 import { displayPhone } from "./phone";
@@ -973,6 +973,7 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
             await tx`update appointments set smile_management = null where id = ${row.id}`;
             if (e instanceof SlotUnavailable) {
               await tx`update appointments set smile_sync = 'ok', smile_error = null where id = ${row.id}`;
+              await retractEarlyNotices(tx, row.id, `El horario pedido ya estaba ocupado en Smile Connect: el turno sigue el ${describe(row)}.`);
               await finishManagementNotice(tx, row, management,
                 "Ese horario ya no está disponible. El turno original sigue reservado. Respondé este mensaje si querés buscar otro horario.", "smile_paciente");
             } else {
@@ -986,6 +987,7 @@ export async function pushPendingSmile(clinicId: string, appointmentId?: string)
             }
           } else if (deferred) {
             await finishDeferredBooking(tx, row, e instanceof SlotUnavailable ? "occupied" : "review", message);
+            if (e instanceof SlotUnavailable) await retractEarlyNotices(tx, row.id, `Ese horario ya estaba ocupado en Smile Connect: el turno del ${describe(row)} no se dio. ${row.smile_reply_phone ? "Al paciente se le avisa por WhatsApp." : "Hay que avisarle al paciente."}`);
             if (row.source !== "panel" && !(e instanceof SlotUnavailable)) await noticeReview(tx, row, message);
           } else await noticeReview(tx, row, message);
         }

@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { getClinic } from "./clinic";
-import { sql } from "./db";
+import { sql, type TransactionSql } from "./db";
 import { displayPhone, normalizePhone } from "./phone";
 import type { Clinic } from "./types";
 import { chatIdForPhone, wahaSendBubbles, wahaSendText } from "./waha";
@@ -22,7 +22,24 @@ export const NOTICE_LABEL: Record<NoticeKind, string> = { nuevo: "Turnos nuevos"
 const MAX_ATTEMPTS = 5;
 const FOOTER = "_Aviso automático de Turnia. No hace falta responder._";
 
-export type NoticePhone = { id: string; clinic_id: string; phone: string; name: string; events: NoticeKind[]; created_at: string };
+export type NoticePhone = {
+  id: string; clinic_id: string; phone: string; name: string; events: NoticeKind[];
+  /** Solo los turnos que empiezan dentro de estas horas, y al instante aunque Smile Connect no haya confirmado. Null: todos. */
+  within_hours: number | null;
+  created_at: string;
+};
+
+/** Las ventanas que se eligen en el panel (horas). */
+export const NOTICE_WINDOWS = [24, 48, 72, 168] as const;
+export const noticeWindowLabel = (hours: number | null) =>
+  hours == null ? "De todos los turnos" : hours === 168 ? "Solo turnos de la próxima semana" : `Solo turnos de las próximas ${hours} h`;
+
+/** ¿El turno que empieza a esta hora entra en la ventana del celular? Puro. */
+export function inNoticeWindow(hours: number | null, startsAt: string | Date, now = Date.now()): boolean {
+  if (hours == null) return true;
+  const start = new Date(startsAt).getTime();
+  return start - now <= hours * 3600_000;
+}
 export type NoticeRow = {
   id: string;
   clinic_id: string;
@@ -68,6 +85,8 @@ export type NoticeInput = {
   before?: { startsAt: string; professional: string } | null;
   /** Turno cancelado: el motivo que dio el paciente. */
   reason?: string | null;
+  /** Sale antes de que Smile Connect confirme el turno (o el cambio). */
+  awaitingSmile?: boolean;
 };
 
 const VIA: Record<string, string> = { whatsapp: " por WhatsApp", telefono: " por teléfono", web: " en la web" };
@@ -128,6 +147,11 @@ export function noticeText(input: NoticeInput): string {
   } else if (notes.length) {
     lines.push(`Motivo: ${notes.join(" | ")}`);
   }
+  if (input.awaitingSmile) {
+    lines.push(input.kind === "movido"
+      ? "⏳ Todavía no figura en Smile Connect: se está cargando el cambio. Si en un rato no lo ves, revisalo."
+      : "⏳ Todavía no figura en Smile Connect: se está cargando. Si en un rato no lo ves, revisalo.");
+  }
   lines.push("", FOOTER);
   return lines.join("\n");
 }
@@ -157,6 +181,7 @@ type ApptDetail = {
   type_name: string;
   professional: string;
   second_professional: string | null;
+  smile_management: import("./types").SmileManagement | null;
   patient_name: string | null;
   patient_phone: string | null;
   patient_dni: string | null;
@@ -166,7 +191,7 @@ async function details(clinicId: string, ids: string[]): Promise<ApptDetail[]> {
   if (!ids.length) return [];
   return [
     ...(await sql<ApptDetail[]>`
-      select a.id, a.patient_id, a.starts_at, a.ends_at, a.status, a.source, a.coverage, a.notes, a.title, a.created_at,
+      select a.id, a.patient_id, a.starts_at, a.ends_at, a.status, a.source, a.coverage, a.notes, a.title, a.created_at, a.smile_management,
              t.name as type_name, pr.full_name as professional, sp.full_name as second_professional,
              p.full_name as patient_name, p.phone as patient_phone, p.dni as patient_dni
       from appointments a
@@ -192,14 +217,20 @@ const partOf = (a: ApptDetail): NoticePart => ({
  * Deja en la cola el aviso de un cambio de agenda que hizo Sofi, uno por cada celular que lo quiere
  * recibir. `ids`: los turnos (nuevo o movido: los de ahora; cancelado: el cancelado). `beforeId`: el
  * turno de antes, si se movió. Devuelve cuántos avisos quedaron en la cola.
+ *
+ * Cada celular puede pedir solo los turnos de las próximas horas (`within_hours`). Esos, además, reciben
+ * el aviso al instante, con `awaitingSmile`, cuando Smile Connect todavía no confirmó el turno o el
+ * cambio (17/12/2026: Guerra–Mininni quiere saber enseguida de los turnos de las próximas 72 horas). Cuando
+ * Smile Connect confirma, a esos celulares no se les repite.
  */
 export async function queueAppointmentNotice(
   clinicId: string,
   kind: NoticeKind,
-  opts: { ids: string[]; beforeId?: string | null; reason?: string | null },
+  opts: { ids: string[]; beforeId?: string | null; reason?: string | null; awaitingSmile?: boolean },
 ): Promise<number> {
-  const phones = (await listNoticePhones(clinicId)).filter((p) => p.events.includes(kind));
-  if (!phones.length) return 0;
+  const awaiting = Boolean(opts.awaitingSmile);
+  const subscribed = (await listNoticePhones(clinicId)).filter((p) => p.events.includes(kind) && (!awaiting || p.within_hours != null));
+  if (!subscribed.length) return 0;
   const ids = [...new Set(opts.ids.filter(Boolean))];
   let rows = await details(clinicId, ids);
   if (!rows.length) return 0;
@@ -208,9 +239,31 @@ export async function queueAppointmentNotice(
     const fresh = rows.filter((r) => Date.now() - Date.parse(r.created_at) < 10 * 60_000);
     if (fresh.length) rows = fresh;
   }
-  const [before] = opts.beforeId ? await details(clinicId, [opts.beforeId]) : [];
-  const clinic = await getClinic(clinicId);
+  let [before] = opts.beforeId ? await details(clinicId, [opts.beforeId]) : [];
+  // Cambio pedido a Smile Connect y todavía sin confirmar: el turno sigue donde estaba y el horario nuevo está en el pedido.
+  if (awaiting && kind === "movido") {
+    const request = rows[0].smile_management;
+    if (request?.operation !== "mover") return 0;
+    const [pro] = await sql<Array<{ full_name: string }>>`select full_name from professionals where id = ${request.professionalId} and clinic_id = ${clinicId}`;
+    before = rows[0];
+    rows = [{ ...rows[0], starts_at: request.startsAt, ends_at: request.endsAt, professional: pro?.full_name ?? rows[0].professional, second_professional: rows[0].second_professional }];
+  }
+  // La ventana cuenta el turno de ahora y, si se movió, también el de antes (se liberó un horario cercano).
+  const starts = [...rows.map((r) => r.starts_at), ...(before ? [before.starts_at] : [])];
+  let phones = subscribed.filter((p) => starts.some((start) => inNoticeWindow(p.within_hours, start)));
   const head = rows[0];
+  const related = [...new Set([...rows.map((r) => r.id), ...(before ? [before.id] : [])])];
+  if (!awaiting) {
+    // Ya les llegó al instante, antes de que Smile Connect confirmara: no se repite.
+    const early = await sql<Array<{ phone: string }>>`
+      update clinic_notices set awaiting_smile = false
+      where clinic_id = ${clinicId} and kind = ${kind} and awaiting_smile and appointment_id = any(${related}::uuid[])
+      returning phone`;
+    const told = new Set(early.map((r) => r.phone));
+    phones = phones.filter((p) => !told.has(p.phone));
+  }
+  if (!phones.length) return 0;
+  const clinic = await getClinic(clinicId);
   const body = noticeText({
     kind,
     agentName: clinic.agent_name || "Sofi",
@@ -221,10 +274,32 @@ export async function queueAppointmentNotice(
     parts: rows.map(partOf),
     before: before ? { startsAt: before.starts_at, professional: partOf(before).professional } : null,
     reason: opts.reason ?? null,
+    awaitingSmile: awaiting,
   });
   await sql`
-    insert into clinic_notices ${sql(phones.map((p) => ({ clinic_id: clinicId, phone: p.phone, kind, appointment_id: head.id, body })))}`;
+    insert into clinic_notices ${sql(phones.map((p) => ({ clinic_id: clinicId, phone: p.phone, kind, appointment_id: head.id, body, awaiting_smile: awaiting })))}`;
   return phones.length;
+}
+
+/**
+ * Smile Connect no aceptó un turno (o un cambio) que ya se había avisado al instante: a esos celulares les
+ * llega que no quedó. Va en la misma transacción que deja el turno como corresponde.
+ */
+export async function retractEarlyNotices(tx: TransactionSql, appointmentId: string, what: string): Promise<number> {
+  const early = await tx<Array<{ clinic_id: string; phone: string; kind: string }>>`
+    update clinic_notices set awaiting_smile = false
+    where appointment_id = ${appointmentId} and awaiting_smile
+    returning clinic_id, phone, kind`;
+  if (!early.length) return 0;
+  const [p] = await tx<Array<{ full_name: string | null; phone: string | null }>>`
+    select p.full_name, p.phone from appointments a join patients p on p.id = a.patient_id where a.id = ${appointmentId}`;
+  const patient = [p?.full_name || "Paciente sin nombre", p?.phone ? displayPhone(p.phone) : null].filter(Boolean).join(" · ");
+  const rows = [...new Map(early.map((r) => [r.phone, r])).values()].map((r) => ({
+    clinic_id: r.clinic_id, phone: r.phone, kind: "smile", appointment_id: appointmentId,
+    body: [`↩️ *No quedó ${r.kind === "movido" ? "el cambio" : "el turno"} que te avisamos*`, what, `Paciente: ${patient}`, "", FOOTER].join("\n"),
+  }));
+  await tx`insert into clinic_notices ${tx(rows)}`;
+  return rows.length;
 }
 
 /** Línea por la que salen los avisos de la clínica, o por qué no pueden salir. */

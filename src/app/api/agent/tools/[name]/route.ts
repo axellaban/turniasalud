@@ -233,6 +233,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
     }
     if (CHANGES_AGENDA.has(name) && (result as { ok?: boolean }).ok === false) {
       log("pendiente");
+      // Smile Connect todavía no lo confirmó: a quienes piden los turnos de las próximas horas, el aviso sale ya.
+      const pending = result as { pendiente_confirmacion?: boolean; turno_id?: string; segundo_turno_id?: string };
+      const early = NOTICE_OF[name];
+      if (pending.pendiente_confirmacion && pending.turno_id && !staff && (early === "nuevo" || early === "movido")) {
+        try {
+          const queued = await queueAppointmentNotice(ctx.data.clinic_id, early, {
+            ids: [pending.turno_id, pending.segundo_turno_id ?? ""], awaitingSmile: true,
+          });
+          if (queued) sendNoticesLater(ctx.data.clinic_id);
+        } catch (e) {
+          console.error("Aviso al consultorio: no se pudo dejar en la cola", e instanceof Error ? e.message : e);
+        }
+      }
       return NextResponse.json(result);
     }
     log("ok");
