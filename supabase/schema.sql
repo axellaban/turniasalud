@@ -1609,11 +1609,19 @@ alter table clinic_notice_phones drop constraint if exists clinic_notice_phones_
 alter table clinic_notice_phones add constraint clinic_notice_phones_events_check
   check (events <@ array['nuevo', 'movido', 'cancelado']::text[]);
 alter table clinic_notice_phones enable row level security;
--- Ventana de avisos (17/12/2026): con un número, ese celular solo recibe los avisos de turnos que empiezan
--- dentro de esas horas, y los recibe al instante aunque Smile Connect todavía no haya confirmado el turno
--- (Guerra–Mininni: el Dr. y recepción quieren saber enseguida de los turnos de las próximas 72 horas).
--- Null: todos los turnos, como antes.
+-- Aviso al instante (17/12/2026): con un número, ese celular recibe enseguida los turnos que empiezan
+-- dentro de esas horas, aunque Smile Connect todavía no los haya confirmado. Los demás avisos le siguen
+-- llegando como siempre. Null: sin aviso al instante. Guerra–Mininni (el Dr. y recepción) lo quiere para las
+-- próximas 72 horas: se prende una vez para los celulares que ya tenía cargados.
 alter table clinic_notice_phones add column if not exists within_hours integer check (within_hours between 1 and 720);
+do $$
+begin
+  if not exists (select 1 from data_migrations where name = '2026-12-17-guerra-mininni-aviso-72h') then
+    update clinic_notice_phones set within_hours = 72
+    where clinic_id = '67c3954a-8df8-46c2-a604-f818832bee36' and within_hours is null;
+    insert into data_migrations (name) values ('2026-12-17-guerra-mininni-aviso-72h');
+  end if;
+end $$;
 
 create table if not exists clinic_notices (
   id uuid primary key default gen_random_uuid(),

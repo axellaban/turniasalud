@@ -50,9 +50,9 @@ export function teamMembers(phones: NoticePhone[], staff: StaffPhone[]): Member[
   return [...byPhone.values()];
 }
 
-/** De qué turnos recibe avisos: todos, o solo los de las próximas horas (esos salen al instante). */
+/** Aviso al instante de los turnos cercanos (además de los avisos de siempre). */
 const windowSelect = (value: number | null, id: string) => (
-  <select id={id} name="within_hours" defaultValue={value == null ? "" : String(value)} aria-label="De qué turnos recibe avisos" className={`${inputClass} w-auto py-1 text-xs`}>
+  <select id={id} name="within_hours" defaultValue={value == null ? "" : String(value)} aria-label="Aviso al instante de los turnos cercanos" className={`${inputClass} w-auto py-1 text-xs`}>
     <option value="">{noticeWindowLabel(null)}</option>
     {NOTICE_WINDOWS.map((h) => <option key={h} value={h}>{noticeWindowLabel(h)}</option>)}
   </select>
@@ -83,7 +83,7 @@ export function NoticeCard({ clinic, admin, data: { phones, staff, recent, line,
       </Notice>}
       <p className="mt-1 text-sm text-brand-900/60">Los celulares del consultorio y lo que recibe cada uno:</p>
       <ul className="mt-2 space-y-1 text-xs text-brand-900/70">
-        <li><span className="font-medium text-brand-950">Avisos:</span> el detalle de cada turno que {agent} da, mueve o cancela a pedido de un paciente. Lo que hace el equipo desde el panel no se avisa. Con «Solo turnos de las próximas…», recibe nada más los turnos cercanos, y al instante, aunque Smile Connect todavía no los muestre.</li>
+        <li><span className="font-medium text-brand-950">Avisos:</span> el detalle de cada turno que {agent} da, mueve o cancela a pedido de un paciente. Lo que hace el equipo desde el panel no se avisa. Con «Al instante: turnos de las próximas…», los turnos cercanos le llegan enseguida, aunque Smile Connect todavía no los muestre.</li>
         <li><span className="font-medium text-brand-950">Resumen de las {SUMMARY_HOUR}:</span> de {summaryDaysLabel(clinic)}, lo que {agent} dio, movió y canceló, con los datos para pasarlo a la agenda del consultorio.</li>
         <li><span className="font-medium text-brand-950">Acceso total:</span> al escribirle a {agent}, ve la agenda y los pacientes, da, mueve y cancela turnos, bloquea la agenda y responde pedidos. Solo por WhatsApp: el número de una llamada se puede falsear.</li>
       </ul>

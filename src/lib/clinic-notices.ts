@@ -24,7 +24,7 @@ const FOOTER = "_Aviso automático de Turnia. No hace falta responder._";
 
 export type NoticePhone = {
   id: string; clinic_id: string; phone: string; name: string; events: NoticeKind[];
-  /** Solo los turnos que empiezan dentro de estas horas, y al instante aunque Smile Connect no haya confirmado. Null: todos. */
+  /** Aviso al instante (antes de que Smile Connect confirme) de los turnos que empiezan dentro de estas horas. Null: no. */
   within_hours: number | null;
   created_at: string;
 };
@@ -32,7 +32,7 @@ export type NoticePhone = {
 /** Las ventanas que se eligen en el panel (horas). */
 export const NOTICE_WINDOWS = [24, 48, 72, 168] as const;
 export const noticeWindowLabel = (hours: number | null) =>
-  hours == null ? "De todos los turnos" : hours === 168 ? "Solo turnos de la próxima semana" : `Solo turnos de las próximas ${hours} h`;
+  hours == null ? "Sin aviso al instante" : hours === 168 ? "Al instante: turnos de la próxima semana" : `Al instante: turnos de las próximas ${hours} h`;
 
 /** ¿El turno que empieza a esta hora entra en la ventana del celular? Puro. */
 export function inNoticeWindow(hours: number | null, startsAt: string | Date, now = Date.now()): boolean {
@@ -218,10 +218,10 @@ const partOf = (a: ApptDetail): NoticePart => ({
  * recibir. `ids`: los turnos (nuevo o movido: los de ahora; cancelado: el cancelado). `beforeId`: el
  * turno de antes, si se movió. Devuelve cuántos avisos quedaron en la cola.
  *
- * Cada celular puede pedir solo los turnos de las próximas horas (`within_hours`). Esos, además, reciben
- * el aviso al instante, con `awaitingSmile`, cuando Smile Connect todavía no confirmó el turno o el
- * cambio (17/12/2026: Guerra–Mininni quiere saber enseguida de los turnos de las próximas 72 horas). Cuando
- * Smile Connect confirma, a esos celulares no se les repite.
+ * Todos los celulares reciben todos los avisos. Los que eligieron el aviso al instante (`within_hours`)
+ * además lo reciben enseguida, con `awaitingSmile`, cuando Smile Connect todavía no confirmó un turno (o
+ * un cambio) que empieza dentro de esas horas (17/12/2026: Guerra–Mininni quiere saber enseguida de los
+ * turnos de las próximas 72 horas). Cuando Smile Connect confirma, a esos celulares no se les repite.
  */
 export async function queueAppointmentNotice(
   clinicId: string,
@@ -250,7 +250,7 @@ export async function queueAppointmentNotice(
   }
   // La ventana cuenta el turno de ahora y, si se movió, también el de antes (se liberó un horario cercano).
   const starts = [...rows.map((r) => r.starts_at), ...(before ? [before.starts_at] : [])];
-  let phones = subscribed.filter((p) => starts.some((start) => inNoticeWindow(p.within_hours, start)));
+  let phones = awaiting ? subscribed.filter((p) => starts.some((start) => inNoticeWindow(p.within_hours, start))) : subscribed;
   const head = rows[0];
   const related = [...new Set([...rows.map((r) => r.id), ...(before ? [before.id] : [])])];
   if (!awaiting) {

@@ -1300,11 +1300,11 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         expect(await push.pushPendingSmile(gm, near.turno_id)).toMatchObject({ ok: 1 });
         expect((await notices(near.turno_id!)).map((n) => [n.phone, n.kind, n.awaiting_smile])).toEqual([[dr, "nuevo", false], [recepcion, "nuevo", false]]);
 
-        // Para dentro de una semana: el Dr. no lo recibe; recepción, al confirmar.
+        // Para dentro de una semana: nada al instante; al confirmar, a los dos (los avisos de siempre no cambian).
         const far = await book(7);
         expect(await notices(far.turno_id!)).toEqual([]);
         await push.pushPendingSmile(gm, far.turno_id);
-        expect((await notices(far.turno_id!)).map((n) => n.phone)).toEqual([recepcion]);
+        expect((await notices(far.turno_id!)).map((n) => n.phone)).toEqual([dr, recepcion]);
 
         // Un cambio a un horario cercano: aviso al instante con el horario pedido.
         await link.setSmileMode(gm, "completa");
@@ -1312,7 +1312,7 @@ describe.runIf(url)("Smile Connect por API (simulado)", () => {
         await sql`update smile_connect_changes set created_at = now() - interval '2 hours' where appointment_id = ${far.turno_id!}`;
         expect(await tool("reprogramar_turno", { clinic_id: gm, turno_id: far.turno_id, nuevo_inicio: at(2, "14:00"), profesional_id: gmPro }))
           .toMatchObject({ pendiente_confirmacion: true });
-        const moved = (await notices(far.turno_id!)).filter((n) => n.kind === "movido");
+        const moved = (await notices(far.turno_id!)).filter((n) => n.kind === "movido" && n.awaiting_smile);
         expect(moved).toEqual([{ phone: dr, kind: "movido", awaiting_smile: true, body: expect.stringMatching(/Ahora: .* 14:00 a 14:30[\s\S]*Todavía no figura/) }]);
         // Smile Connect no lo acepta: al Dr. le llega que no quedó.
         fake.rejectMoveSlot = true;
