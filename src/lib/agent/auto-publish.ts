@@ -11,15 +11,17 @@ import type { Clinic } from "../types";
 //
 // Cuando arranca la versión nueva en producción (src/instrumentation.ts) y cada 10 minutos desde el cron
 // (/api/automations/calendario), se compara la huella de lo publicado en ElevenLabs con la que da el código
-// de ahora más las mejoras aprobadas. Si cambió, se publica una vez, las charlas abiertas arrancan con el
-// agente nuevo y le llega el aviso a Axel por WhatsApp. Los previews y el desarrollo local nunca publican.
-// Si algo falla, queda el error en Panel → Sistema y el cron lo reintenta. Volver atrás: el deploy anterior
+// de ahora más las mejoras aprobadas. Si cambió, se publica una vez y las charlas abiertas arrancan con el
+// agente nuevo. Los previews y el desarrollo local nunca publican. Si algo falla, queda el error en Panel →
+// Sistema, el cron lo reintenta y le llega un aviso a Axel por WhatsApp, uno por falla (no uno cada 10
+// minutos). Que se publicó bien no se avisa: es rutina (pedido de Axel, 18/12/2026). Volver atrás: el deploy anterior
 // en Vercel (al arrancar vuelve a publicar su versión) o el historial de versiones del Laboratorio.
 
 /** Cuánto dura el turno de una instancia para publicar: si se cae a mitad, otra lo toma después. */
 const LEASE_MINUTES = 5;
 
-export type AgentSyncResult = { clinic: string; agentId?: string; error?: string };
+/** `repeated`: ya había fallado antes y se avisó (el error seguía en la clínica). */
+export type AgentSyncResult = { clinic: string; agentId?: string; error?: string; repeated?: boolean };
 
 /** ¿Este proceso puede publicar? Solo producción en Vercel (o forzado a mano con AGENT_AUTOPUBLISH=1). */
 export function autoPublishEnabled(envVars: Record<string, string | undefined> = process.env): boolean {
@@ -81,21 +83,24 @@ export async function syncAgentsIfStale(reason: "deploy" | "cron"): Promise<Agen
       const error = e instanceof Error ? e.message : String(e);
       console.error(JSON.stringify({ evento: "sofi_publicacion_fallida", clinica: clinic.id, motivo: reason, error }));
       await sql`update clinics set agent_publish_error = ${error.slice(0, 500)}, agent_publish_started_at = null where id = ${clinic.id}`;
-      results.push({ clinic: clinic.name, error });
+      results.push({ clinic: clinic.name, error, repeated: Boolean(clinic.agent_publish_error) });
     }
   }
-  if (results.length) await notifyAxel(syncMessage(results, version.hash, reason)).catch(() => false);
+  const message = syncMessage(results, reason);
+  if (message) await notifyAxel(message).catch(() => false);
   return results;
 }
 
-/** El aviso por WhatsApp. Puro. */
-export function syncMessage(results: AgentSyncResult[], promptHash: string, reason: "deploy" | "cron", commit = process.env.VERCEL_GIT_COMMIT_SHA): string {
-  const ok = results.filter((r) => !r.error);
-  const failed = results.filter((r) => r.error);
+/**
+ * El aviso por WhatsApp, solo si una publicación falló por primera vez (null si no hay nada grave). Que
+ * Sofi se actualizó bien queda en Panel → Sistema y en los logs, sin aviso. Puro.
+ */
+export function syncMessage(results: AgentSyncResult[], reason: "deploy" | "cron", commit = process.env.VERCEL_GIT_COMMIT_SHA): string | null {
+  const failed = results.filter((r) => r.error && !r.repeated);
+  if (!failed.length) return null;
   const origin = reason === "deploy" ? `con el deploy${commit ? ` ${commit.slice(0, 7)}` : ""}` : "en el control de cada 10 minutos";
-  const lines = [
-    ok.length ? `Sofi se actualizó sola ${origin} (prompt ${promptHash}): ${ok.map((r) => r.clinic).join(", ")}.` : `Sofi no se pudo actualizar ${origin}.`,
-    ...failed.map((r) => `No se pudo publicar ${r.clinic}: ${r.error}. Se reintenta cada 10 minutos; el error está en Panel → Sistema.`),
-  ];
-  return lines.join("\n");
+  return [
+    `⚠️ Turnia: Sofi no se pudo actualizar ${origin}. Sigue atendiendo con la versión anterior.`,
+    ...failed.map((r) => `${r.clinic}: ${r.error}. Se reintenta cada 10 minutos; el error está en Panel → Sistema.`),
+  ].join("\n");
 }
