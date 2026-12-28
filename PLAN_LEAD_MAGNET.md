@@ -21,6 +21,11 @@
   - las casillas automáticas (`domains@`, `seo@`, `noreply@`);
   - las ofertas de SEO o de dominios.
   No se guardan ni avisan. Los que ya entraron se borran a mano con «Borrar pedido».
+- **Bots que no abren la página (28/12/2026):** seguían entrando pedidos sin ninguna visita en PostHog. Mandaban el formulario de `/pedi-una-demo` directo, y algunos con los acentos rotos («Cl�nica»). Ahora:
+  - el HTML ya no trae a dónde mandar el formulario: lo envía una función del navegador, que agrega el campo `enviado_desde`;
+  - sin ese campo, o con texto mal codificado, el servidor no guarda ni avisa, y responde «No pudimos verificar el envío»;
+  - el filtro de texto suma las ofertas de «SEO strategies» y «Search Index».
+  - Sin JavaScript el formulario no se puede enviar. Si un bot con navegador real vuelve a entrar, el paso siguiente es un control como Vercel BotID o Turnstile.
 
 ## Recorrido
 
