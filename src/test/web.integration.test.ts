@@ -42,7 +42,7 @@ describe.runIf(baseUrl)("Pedí una demo", () => {
   });
 
   it("guarda el pedido y avisa a n8n", async () => {
-    const res = await pedirDemo(undefined, form({ nombre: "Laura Gómez", email: "laura@clinica.com.ar", organizacion: "Centro Plaza", origen: "/pedi-una-demo" }));
+    const res = await pedirDemo(undefined, form({ nombre: "Laura Gómez", email: "laura@clinica.com.ar", organizacion: "Centro Plaza", origen: "/pedi-una-demo", enviado_desde: "navegador" }));
     expect(res).toEqual({ ok: true });
     const rows = await sql`select name, email, organization, source from leads`;
     expect(rows).toEqual([{ name: "Laura Gómez", email: "laura@clinica.com.ar", organization: "Centro Plaza", source: "/pedi-una-demo" }]);
@@ -50,8 +50,12 @@ describe.runIf(baseUrl)("Pedí una demo", () => {
   });
 
   it("valida el email y descarta bots sin guardar", async () => {
-    expect((await pedirDemo(undefined, form({ nombre: "Ana", email: "no-es-email" }))).error).toBe("Revisá el email.");
+    expect((await pedirDemo(undefined, form({ nombre: "Ana", email: "no-es-email", enviado_desde: "navegador" }))).error).toBe("Revisá el email.");
     expect(await pedirDemo(undefined, form({ nombre: "Bot", email: "bot@spam.com", empresa_web: "x" }))).toEqual({ ok: true });
+    // Mandado directo, sin pasar por la página, o con acentos rotos: no se guarda ni avisa.
+    expect((await pedirDemo(undefined, form({ nombre: "Bot", email: "bot@gmail.com" }))).error).toContain("verificar");
+    expect((await pedirDemo(undefined, form({ nombre: "Bot", email: "bot@gmail.com", especialidad: "Cl\uFFFDnica médica", enviado_desde: "navegador" }))).error).toContain("verificar");
+    expect(mocks.notifyN8n).not.toHaveBeenCalled();
     const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from leads`;
     expect(n).toBe(1);
   });

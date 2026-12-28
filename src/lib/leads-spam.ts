@@ -7,7 +7,14 @@ const BRAND = /turnia/i;
 /** Casillas que mandan avisos automáticos, nunca un consultorio pidiendo una demo. */
 const ROBOT_INBOX = /^(domains?|domain-?(service|registration|notice)s?|seo|backlinks?|webmaster|search|listings?|registration|no-?reply|mailer-daemon)$/i;
 const SPAM_TEXT =
-  /\b(domain (name )?(registration|expir\w*|renewal|listing|notice)|search engine (submission|registration|listing)|seo (services?|agency|ranking)|backlinks?|guest post|link building|crypto|bitcoin|casino|forex|viagra|cialis|loan offer)\b/i;
+  /\b(domain (name )?(registration|expir\w*|renewal|listing|notice)|search engine (submission|registration|listing)|seo (services?|agency|ranking|strateg\w*|packages?|experts?|optimi[sz]ation)|search index|search engines|(web|online) search results|backlinks?|guest post|link building|crypto|bitcoin|casino|forex|viagra|cialis|loan offer)\b/i;
+
+/** Lo agrega el formulario al enviarse desde el navegador. Un bot que manda el pedido sin abrir la página no lo trae. */
+export const BROWSER_FIELD = "enviado_desde";
+export const BROWSER_VALUE = "navegador";
+
+/** Texto mal codificado («Cl\uFFFDnica»): un navegador manda siempre UTF-8, esto solo lo hace un bot. */
+export const hasBrokenText = (values: Array<string | null | undefined>) => values.some((v) => v?.includes("\uFFFD"));
 
 const domainOf = (email: string) => email.split("@")[1]?.toLowerCase().replace(/\.$/, "") ?? "";
 

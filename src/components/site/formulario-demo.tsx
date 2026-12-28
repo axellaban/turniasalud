@@ -5,6 +5,7 @@ import { pedirDemo, type EstadoLead } from "@/app/(marketing)/pedi-una-demo/acti
 import { ESPECIALIDADES } from "@/content/especialidades";
 import { track } from "@/lib/analytics";
 import { useFormTracking } from "@/lib/form-tracking";
+import { BROWSER_FIELD, BROWSER_VALUE } from "@/lib/leads-spam";
 
 const input =
   "mt-1.5 w-full rounded-lg border border-brand-950/12 bg-white px-3.5 py-2.5 text-sm text-brand-950 outline-none placeholder:text-brand-950/35 focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
@@ -33,6 +34,13 @@ export function FormularioDemo({
     else if (estado.error) form.failed("rejected");
   }, [estado, form, origen]);
 
+  // Una función del navegador, y no la acción directa: así el HTML no trae a dónde mandar el
+  // formulario y un bot que solo lee la página no puede enviarlo.
+  const enviarDesdeNavegador = (datos: FormData) => {
+    datos.set(BROWSER_FIELD, BROWSER_VALUE);
+    enviar(datos);
+  };
+
   if (estado?.ok)
     return (
       <div className="rounded-2xl bg-white p-8 text-center shadow-[0_20px_50px_rgb(8_24_63/0.12)] ring-1 ring-brand-950/5" role="status">
@@ -43,7 +51,7 @@ export function FormularioDemo({
     );
 
   return (
-    <form action={enviar} onSubmit={() => form.submitted()} onInputCapture={form.onInput} className="rounded-2xl bg-white p-6 text-left shadow-[0_20px_50px_rgb(8_24_63/0.12)] ring-1 ring-brand-950/5 sm:p-8">
+    <form action={enviarDesdeNavegador} onSubmit={() => form.submitted()} onInputCapture={form.onInput} className="rounded-2xl bg-white p-6 text-left shadow-[0_20px_50px_rgb(8_24_63/0.12)] ring-1 ring-brand-950/5 sm:p-8">
       <h2 className="text-xl font-medium tracking-tight text-brand-950">{titulo}</h2>
       <input type="hidden" name="origen" value={origen} />
       <div className="absolute -left-[9999px]" aria-hidden="true">

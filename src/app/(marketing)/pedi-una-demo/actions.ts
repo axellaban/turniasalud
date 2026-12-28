@@ -5,7 +5,7 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { isConfigured } from "@/lib/env";
 import { syncLeadsToSheet } from "@/lib/leads-sheet";
-import { looksLikeSpamLead } from "@/lib/leads-spam";
+import { BROWSER_FIELD, BROWSER_VALUE, hasBrokenText, looksLikeSpamLead } from "@/lib/leads-spam";
 import { notifyN8n } from "@/lib/n8n";
 import { queueTurniaSheetSync } from "@/lib/sheets/turnia-sheet";
 
@@ -32,6 +32,12 @@ const campo = (form: FormData, key: string) => {
 export async function pedirDemo(_prev: EstadoLead | undefined, form: FormData): Promise<EstadoLead> {
   // Campo trampa para bots: los humanos no lo ven.
   if (campo(form, "empresa_web")) return { ok: true };
+  // Los bots mandan el formulario directo, sin abrir la página. Se avisa el error (y no un «listo»
+  // falso) por si alguna vez le pasa a una persona.
+  if (campo(form, BROWSER_FIELD) !== BROWSER_VALUE || hasBrokenText([...form.values()].map((v) => (typeof v === "string" ? v : null)))) {
+    console.warn("Pedido de demo rechazado: no salió del formulario de la web");
+    return { error: "No pudimos verificar el envío. Recargá la página y probá de nuevo." };
+  }
   const parsed = Lead.safeParse({
     nombre: campo(form, "nombre"),
     email: campo(form, "email"),
@@ -46,7 +52,10 @@ export async function pedirDemo(_prev: EstadoLead | undefined, form: FormData): 
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisá los datos." };
   const l = parsed.data;
   // Avisos falsos de dominios, SEO y similares: no se guardan ni avisan (el bot ve «listo»).
-  if (looksLikeSpamLead(l)) return { ok: true };
+  if (looksLikeSpamLead(l)) {
+    console.warn("Pedido de demo descartado por spam");
+    return { ok: true };
+  }
   if (!isConfigured().database) return { error: "El formulario todavía no está conectado. Probá de nuevo más tarde." };
   try {
     const [row] = await sql<{ id: string }[]>`

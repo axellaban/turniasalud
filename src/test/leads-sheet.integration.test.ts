@@ -84,7 +84,7 @@ describe.runIf(base)("pedidos de demo en Google Sheets", () => {
   });
 
   const pedir = () =>
-    pedirDemo(undefined, form({ nombre: "Laura Gómez", email: "laura@clinica.com.ar", telefono: "11 5555-0000", organizacion: "Centro Médico Plaza", especialidad: "Odontología", tamano: "2 a 5", mensaje: "No damos abasto con el WhatsApp", origen: "pedi-una-demo" }));
+    pedirDemo(undefined, form({ nombre: "Laura Gómez", email: "laura@clinica.com.ar", telefono: "11 5555-0000", organizacion: "Centro Médico Plaza", especialidad: "Odontología", tamano: "2 a 5", mensaje: "No damos abasto con el WhatsApp", origen: "pedi-una-demo", enviado_desde: "navegador" }));
 
   it("sin planilla conectada el formulario anda igual y no manda nada", async () => {
     expect(await pedir()).toEqual({ ok: true });
